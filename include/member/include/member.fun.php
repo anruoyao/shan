@@ -1,12 +1,108 @@
 <?php
 global $uid,$my,$page,$QUERY_STRING_ARR,$is4wap;
-$x='QUERY_STRING';
-$x=$_SERVER[ $x ];
-$x=str_replace('member/','',$x);
+$x=$_SERVER['QUERY_STRING'] ?? '';
+$memberPath=ltrim(defined('P') && P ? P : explode('&',$x,2)[0],'/');
+if(strpos($memberPath,'member/')!==0){
+	$route=$_GET['p'] ?? ($_SERVER['PATH_INFO'] ?? '');
+	$memberPath=is_string($route)?ltrim($route,'/'):'';
+}
+if(strpos($memberPath,'member/')===0){
+	$x=substr($memberPath,strlen('member/'));
+}
 $QUERY_STRING_ARR=explode('/',$x);
 $my=$QUERY_STRING_ARR[0];
-$page=$QUERY_STRING_ARR[1];
+$page=$QUERY_STRING_ARR[1] ?? '';
 $is4wap=is_mobile();
+
+function author_csrf_token(){
+	$uid=session('pboot_ucode');
+	$csrf=session('author_csrf_token');
+	if(($csrf['uid'] ?? null)!==$uid || !is_string($csrf['token'] ?? null) || $csrf['token']===''){
+		$csrf=array('uid'=>$uid,'token'=>bin2hex(random_bytes(32)));
+		session('author_csrf_token',$csrf);
+	}
+	return $csrf['token'];
+}
+
+function author_csrf_valid(){
+	$csrf=session('author_csrf_token');
+	$submitted=$_POST['author_csrf_token'] ?? null;
+	return ($_SERVER['REQUEST_METHOD'] ?? '')==='POST'
+		&& ($csrf['uid'] ?? null)===session('pboot_ucode')
+		&& is_string($csrf['token'] ?? null) && $csrf['token']!=='' && is_string($submitted)
+		&& hash_equals($csrf['token'],$submitted);
+}
+
+function author_require_csrf(){
+	if(!author_csrf_valid()){
+		http_response_code(403);
+		error('请求验证失败，请刷新页面后重试！',-1,3);
+	}
+}
+
+function author_object_id($value){
+	if((!is_string($value) && !is_int($value)) || !ctype_digit((string)$value)){
+		return 0;
+	}
+	$id=(int)$value;
+	return $id>0 && (string)$id===ltrim((string)$value,'0') ? $id : 0;
+}
+
+function author_book_url($action,$bookId,$xid=0){
+	return pbcode('member',$action.'/'.$bookId.($xid?'/'.$xid:''));
+}
+
+function author_require_book($uid,$bookId,$forUpdate=false){
+	global $dsql;
+	$uid=author_object_id($uid);
+	$bookId=author_object_id($bookId);
+	$book=null;
+	if($uid && $bookId){
+		$sql="select * from ay_content where id=$bookId and uid=$uid limit 1".($forUpdate?' for update':'');
+		$book=$dsql->query($sql)->fetch_assoc();
+	}
+	if(!$book){
+		if($forUpdate){
+			$dsql->query('ROLLBACK');
+		}
+		http_response_code(404);
+		error('作品不存在或无权访问！',pbcode('member','yc'),3);
+	}
+	return $book;
+}
+
+function author_require_chapter($uid,$bookId,$xid,$forUpdate=false){
+	global $dsql;
+	$xid=author_object_id($xid);
+	$chapter=null;
+	if($xid){
+		$sql="select a.xid,a.xtitle,a.content,a.author_say from ay_article a inner join ay_content c on c.id=a.id where a.xid=$xid and a.id=$bookId and c.uid=$uid limit 1".($forUpdate?' for update':'');
+		$chapter=$dsql->query($sql)->fetch_assoc();
+	}
+	if(!$chapter){
+		if($forUpdate){
+			$dsql->query('ROLLBACK');
+		}
+		http_response_code(404);
+		error('章节不存在或无权访问！',author_book_url('yc_chapter',$bookId),3);
+	}
+	return $chapter;
+}
+
+// 用 MySQL 十六进制字面量保留编辑器提交的原始文本。
+function author_sql_text($value){
+	return "CONVERT(X'".bin2hex((string)$value)."' USING utf8mb4)";
+}
+
+function author_post_text($name){
+	$value=$_POST[$name] ?? '';
+	return is_string($value)?$value:'';
+}
+
+function author_chapter_length($content){
+	$text=str_replace(array(' ',"　","\t","\n","\r"),'',strip_tags($content));
+	return (int)ceil(strlen($text)/3);
+}
 
 // 作者端工作台图标（内联 SVG，避免额外图片与 CDN 依赖）
 function aw_icon($name=''){
@@ -474,17 +570,17 @@ function author_recent_works($uid=0,$limit=3,$showActions=false){
 		$status_class=$status==1?'is-ok':($status==2?'is-pending':'is-bad');
 		$cover=$xx['ico']?ico($xx['ico']):ico();
 		$title=htmlspecialchars($xx['title'],ENT_QUOTES,'UTF-8');
-		$url=pbcode('member','yc_edit',$xx['id']);
+		$url=author_book_url('yc_edit',$xx['id']);
 		$xxx.='<div class="aw-work-mini">';
 		$xxx.='<a class="aw-work-mini__cover" href="'.$url.'"><img crs="'.$cover.'" src="template/tpl/image/blank.gif" onerror="this.src=&#39;uploads/empty.jpg&#39;" alt="'.$title.'"></a>';
 		$xxx.='<div class="aw-work-mini__body"><a class="aw-work-mini__title" href="'.$url.'">'.$title.'</a><span class="aw-work-mini__meta">'.$xx['visits'].' 次访问 · '.aw_num($xx['subscode']).' 字</span>';
 		if($showActions){
 			$xxx.='<div class="aw-work-mini__actions">';
-			$xxx.='<a href="'.pbcode('member','yc_add',$xx['id']).'">发布章节</a>';
-			$xxx.='<a href="'.pbcode('member','yc_chapter',$xx['id']).'">章节管理</a>';
+			$xxx.='<a href="'.author_book_url('yc_add',$xx['id']).'">发布章节</a>';
+			$xxx.='<a href="'.author_book_url('yc_chapter',$xx['id']).'">章节管理</a>';
 			$xxx.='<a href="'.$url.'">作品信息</a>';
-			$xxx.='<a href="'.pbcode('member','yc_info',$xx['id']).'">作品数据</a>';
-			$xxx.='<a href="'.pbcode('member','yc_gf',$xx['id']).'">查看稿费</a>';
+			$xxx.='<a href="'.author_book_url('yc_info',$xx['id']).'">作品数据</a>';
+			$xxx.='<a href="'.author_book_url('yc_gf',$xx['id']).'">查看稿费</a>';
 			if($sign==2){
 				$xxx.='<a href="'.pbcode('member','sign').'">申请签约</a>';
 			}else if($sign==3){
@@ -1219,26 +1315,26 @@ function big_list($data=null,$js=null){
 		}
 		$tar=' target="_blank"';
 		if($my=='yc'){
-			$d2more='<a href="'.pbcode('member','yc_edit',$id).'">编辑</a>';
+			$d2more='<a href="'.author_book_url('yc_edit',$id).'">编辑</a>';
 			if($mcode==18){
 				$d2more.='
-				<a class="cl" href="'.pbcode('member','yc_chapter',$id).'">章节列表</a>
-				<a class="cl" href="'.pbcode('member','yc_info',$id).'">运营数据</a>
-				<a class="cl" href="'.pbcode('member','yc_gf',$id).'">查看稿费</a>';
+				<a class="cl" href="'.author_book_url('yc_chapter',$id).'">章节列表</a>
+				<a class="cl" href="'.author_book_url('yc_info',$id).'">运营数据</a>
+				<a class="cl" href="'.author_book_url('yc_gf',$id).'">查看稿费</a>';
 			}
 			if($status==1){
 				$sh='<font style="color:green">(审核通过)</font>';
 			}else if($status==2){
 				$sh='<font style="color:blue">(待审核)</font>';
 				$tar='';
-				$x=pbcode('member','yc_edit',$id);
+				$x=author_book_url('yc_edit',$id);
 				$content=str_replace($url,$x,$content);
 				$content=str_replace(' target="_blank"','',$content);
 				$url=$x;
 			}else{
 				$sh='<font style="color:red">(审核不通过)</font>';
 				$tar='';
-				$x=pbcode('member','yc_edit',$id);
+				$x=author_book_url('yc_edit',$id);
 				$content=str_replace($url,$x,$content);
 				$content=str_replace(' target="_blank"','',$content);
 				$url=$x;
@@ -1324,19 +1420,19 @@ function big_list($data=null,$js=null){
 			$excerpt_aw=htmlspecialchars($excerpt,ENT_QUOTES,'UTF-8');
 			$name_aw=htmlspecialchars($name,ENT_QUOTES,'UTF-8');
 			$author_aw=htmlspecialchars($author,ENT_QUOTES,'UTF-8');
-			$edit_url=pbcode('member','yc_edit',$id);
+			$edit_url=author_book_url('yc_edit',$id);
 			$uid=session('pboot_ucode');
 			$m=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
 			$sign=intval($m['sign']);
 			$actions='';
 			if($mcode==18){
-				$actions.='<a class="aw-work__action" href="'.pbcode('member','yc_add',$id).'">'.aw_icon('plus').'发布章节</a>';
-				$actions.='<a class="aw-work__action" href="'.pbcode('member','yc_chapter',$id).'">'.aw_icon('book').'章节管理</a>';
+				$actions.='<a class="aw-work__action" href="'.author_book_url('yc_add',$id).'">'.aw_icon('plus').'发布章节</a>';
+				$actions.='<a class="aw-work__action" href="'.author_book_url('yc_chapter',$id).'">'.aw_icon('book').'章节管理</a>';
 			}
 			$actions.='<a class="aw-work__action" href="'.$edit_url.'">'.aw_icon('edit').'作品信息</a>';
 			if($mcode==18){
-				$actions.='<a class="aw-work__action" href="'.pbcode('member','yc_info',$id).'">'.aw_icon('chart').'作品数据</a>';
-				$actions.='<a class="aw-work__action" href="'.pbcode('member','yc_gf',$id).'">'.aw_icon('wallet').'查看稿费</a>';
+				$actions.='<a class="aw-work__action" href="'.author_book_url('yc_info',$id).'">'.aw_icon('chart').'作品数据</a>';
+				$actions.='<a class="aw-work__action" href="'.author_book_url('yc_gf',$id).'">'.aw_icon('wallet').'查看稿费</a>';
 			}
 			if($sign==2){
 				$actions.='<a class="aw-work__action" href="'.pbcode('member','sign').'">'.aw_icon('star').'申请签约</a>';
@@ -1495,6 +1591,9 @@ function memberdel($my=null,$id=null,$lc=null){
 		}
 		return false;
 	}
+	if($my==='DEL_yc' || $my==='DEL_all_yc'){
+		return author_delete_works($uid,$id,$my==='DEL_all_yc');
+	}
 	if(strstr($my,'all')){
 		if(strstr($my,'look')){
 			$ok=$dsql->amd("update ay_member_data set www_669977_net_look='' where uid=$uid limit 1");
@@ -1507,19 +1606,6 @@ function memberdel($my=null,$id=null,$lc=null){
 		}
 		if(strstr($my,'fav')){
 			$ok=$dsql->amd("delete from ay_member_stow where uid=$uid");
-		}
-		if(strstr($my,'yc')){
-			$x=$dsql->one("SHOW TABLES LIKE 'ay_article'",1);
-			if(!$x){
-				$ok=$dsql->amd("delete from ay_content where uid=$uid");
-			}else{
-				$dd=$dsql->all("select id from ay_content where uid=$uid",1);
-				foreach($dd as $xx){
-					$id=$xx[id];
-					$ok=$dsql->amd("delete from ay_content where id=$id limit 1");
-					$dsql->amd("delete from ay_article where id=$id");
-				}
-			}
 		}
 		if(strstr($my,'cmt')){
 			$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
@@ -1556,13 +1642,6 @@ function memberdel($my=null,$id=null,$lc=null){
 		if(strstr($my,'fav')){
 			$ok=$dsql->amd("delete from ay_member_stow where uid=$uid and id=$id limit 1");
 		}
-		if(strstr($my,'yc')){
-			$ok=$dsql->amd("delete from ay_content where uid=$uid and id=$id limit 1");
-			$x=$dsql->one("SHOW TABLES LIKE 'ay_article'",1);
-			if($x){
-				$dsql->amd("delete from ay_article where id=$id");
-			}
-		}
 		if(strstr($my,'cmt')){
 			$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
 			$uid_=$x[id];
@@ -1582,6 +1661,50 @@ function memberdel($my=null,$id=null,$lc=null){
 	}
 	return $ok;
 }
+
+function author_delete_works($uid,$id,$all){
+	global $dsql;
+	if(($_SERVER['REQUEST_METHOD'] ?? '')!=='POST'){
+		http_response_code(405);
+		header('Allow: POST');
+		return false;
+	}
+	if(!author_csrf_valid()){
+		http_response_code(403);
+		return false;
+	}
+	$uid=author_object_id($uid);
+	$id=author_object_id($id);
+	if(!$uid || (!$all && !$id)){
+		http_response_code(400);
+		return false;
+	}
+	$scope="uid=$uid".($all?'':" and id=$id");
+	$dsql->query('START TRANSACTION');
+	$books=$dsql->query("select id from ay_content where $scope for update");
+	$expected=(int)$books->num_rows;
+	$books->free();
+	if(!$expected){
+		$dsql->query('ROLLBACK');
+		http_response_code(404);
+		return false;
+	}
+	$articles=$dsql->query("SHOW TABLES LIKE 'ay_article'");
+	if($articles->num_rows){
+		$where="c.uid=$uid".($all?'':" and c.id=$id");
+		$dsql->amd("delete a from ay_article a inner join ay_content c on c.id=a.id where $where");
+	}
+	$articles->free();
+	$deleted=$dsql->amd("delete from ay_content where $scope");
+	if($deleted!==$expected){
+		$dsql->query('ROLLBACK');
+		http_response_code(409);
+		return false;
+	}
+	$dsql->query('COMMIT');
+	return $deleted;
+}
+
 function wb($idx=null){
 	$d=ROOT_PATH.'/../669977.net/login';
 	if(is_dir($d)){
@@ -1619,24 +1742,23 @@ function ycvar($my=null,$article=null){
     $xxx=$$my;
 	return $xxx;
 }
-function ycbook(){
-	global $dsql,$page;
-	$id=$page;
-	$x=$dsql->one("select * from ay_content where id=$id limit 1",1);
-	$title=$x[title];
-	$scode=$x[scode];
-	$author=$x[author];
-	$update_time=$x[update_time];
-	$description=$x[description];
+function ycbook($book){
+	global $dsql;
+	$id=(int)$book['id'];
+	$title=$book['title'];
+	$scode=(int)$book['scode'];
+	$author=$book['author'];
+	$update_time=$book['update_time'];
+	$description=$book['description'];
 	$description=strip_tags($description);
 	$description=trim($description);
-	$ico=$x[ico];
-	$status=$x[status];
+	$ico=$book['ico'];
+	$status=$book['status'];
 	if($status!=1 && $ico){
 		$ico='/include/member/image/empty.jpg';
 	}
 	$ico=ico($ico);
-	$url_edit=pbcode('member','yc_edit',$id);
+	$url_edit=author_book_url('yc_edit',$id);
 	if($status==1){
 		$x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';
 		if(file_exists($x)){
@@ -1650,7 +1772,7 @@ function ycbook(){
 		$tar='';
 	}
 	$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-	$name=$x[name];
+	$name=$x['name'] ?? '';
 	// 作者端工作台：作品概要
 	if(defined('AUTHOR_LAYOUT')){
 		$status_text=$status==1?'已通过':($status==2?'审核中':'未通过');
@@ -1685,15 +1807,16 @@ function ycbook(){
 }
 function chalist(){
 	global $dsql,$page;
-	$id=$page;
-	$dd=$dsql->all("select xid,id,xtitle,status from ay_article where status in(0,1,2) and id=$id order by id desc",1);
-	$rows_aw='';
-	foreach($dd as $xx){
+	$id=author_object_id($page);
+	$uid=author_object_id(session('pboot_ucode'));
+	$dd=$dsql->query("select a.xid,a.xtitle,a.status from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2) and a.id=$id and c.uid=$uid order by a.id desc");
+	$rows_aw=$xxx='';
+	$ii=0;
+	while($xx=$dd->fetch_assoc()){
 		$ii++;
-		$xid=$xx[xid];
-		$id=$xx[id];
-		$xtitle=$xx[xtitle];
-		$status=$xx[status];
+		$xid=$xx['xid'];
+		$xtitle=$xx['xtitle'];
+		$status=$xx['status'];
 		if($status==0){
 			$ds='<span class="red">(未过审)</span>';
 		}else if($status==1){
@@ -1703,7 +1826,7 @@ function chalist(){
 		}else{
 			$ds='<span class="blue">(待审)</span>';
 		}
-		$url=pbcode('member','yc_edit',$id.'/'.$xid);
+		$url=author_book_url('yc_edit',$id,$xid);
 		if(defined('AUTHOR_LAYOUT')){
 			$status_text=$status==0?'未过审':($status==1?'已审':'待审');
 			$status_class=$status==0?'is-bad':($status==1?'is-ok':'is-pending');
@@ -1724,10 +1847,11 @@ function chalist(){
 		    </li>';
 		}
 	}
+	$dd->free();
 	// 作者端工作台：章节行
 	if(defined('AUTHOR_LAYOUT')){
 		$out=$rows_aw?'<ul class="chalist aw-chapter-list">'.$rows_aw.'</ul>':'<div class="aw-empty">'.aw_icon('book').'<span>还没有章节，发布第一章吧。</span></div>';
-		$out.='<div class="aw-chapter-actions"><a class="aw-btn aw-btn--primary" href="'.pbcode('member','yc_add',$page).'">'.aw_icon('plus').'新增章节</a></div>';
+		$out.='<div class="aw-chapter-actions"><a class="aw-btn aw-btn--primary" href="'.author_book_url('yc_add',$id).'">'.aw_icon('plus').'新增章节</a></div>';
 		return $out;
 	}
 	if(!$xxx){
@@ -1735,7 +1859,7 @@ function chalist(){
 	}
 	$xxx='
 	<ul class="chalist">'.$xxx.'</ul>
-	<div class="addnewcha"><a href="'.pbcode('member','yc_add',$id).'">新增章节</a></a>';
+	<div class="addnewcha"><a href="'.author_book_url('yc_add',$id).'">新增章节</a></a>';
 	return $xxx;
 }
 function buylist(){
@@ -2206,242 +2330,126 @@ function yc_fun(){
         $sqqy='<p>您当前为：<span class="blue">'.$x.'</span>'.$xx.'，点击<a class="sqqy" href="'.pbcode('member','info').'">完善作者信息</a></p>';
     }
 }
-function yc_add_fun(){
-    global $dsql,$article;
-    $uid=session('pboot_ucode');
-    if($_POST){
-        $ycxx=$_POST['ycxx'];
-        $ycadd=$_POST['ycadd'];
-        $yctitle=$_POST['yctitle'];
-        $ycsubtitle=$_POST['ycsubtitle'];
-        $ycico=$_FILES['ycico'];
-        $ycscode=$_POST['ycscode'];
-        $yccontent=$_POST['yccontent'];
-        $ycupdate=$_POST['ycupdate'];
-        $author_say=isset($_POST['author_say'])?$_POST['author_say']:'';
-        $author_say=trim(strip_tags($author_say));
-        $author_say=str_replace(array("'",'"'),'',$author_say);
-        if(mb_strlen($author_say,'UTF-8')>500){
-            $author_say=mb_substr($author_say,0,500,'UTF-8');
-        }
-        $ycupdate=strip_tags($ycupdate);
-        $ycupdate=trim($ycupdate);
-        $yctitle=strip_tags($yctitle);
-        $yctitle=trim($yctitle);
-        $yccontent=str_replace(array('script','iframe','href','src'),'',$yccontent);
-        $HTTP_REFERER=$_SERVER['HTTP_REFERER'];
-        if(!$yctitle || !$yccontent || !$HTTP_REFERER || !is_numeric($ycscode)){
-            $x='数据有误！';
-            error($x,-1,3);
-        }else{
-        	$time=get_datetime();
-            if($article && is_numeric($article)){
-                $x=$dsql->one("select xid from ay_article where xtitle='$yctitle' and id=$article limit 1",1);
-                $x=$x[xid];
-                if($x){
-	                $x='已存在相同标题！';
-	                error($x,-1,3);
-                }
-            }
-            if($article && is_numeric($article)){
-            	$x=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-            	$sign=$x[sign];
-            	if($sign==3){
-            		$status=1;
-            	}else{
-            		$status=2;
-            	}
-                $x1="id,xtitle,content,sorting,status,pmk,wmk,ts,errid,cjid,author_say";
-                $x2="'$article','$yctitle','$yccontent','255','$status','0','0','0','0','0','$author_say'";
-                $ok=$dsql->amd("insert into ay_article ($x1) values ($x2)");
-                if($ok){
-                	if($ycupdate){
-                		$x=$dsql->one("select xid from ay_article where status in(0,1,2) and id=$article order by xid desc limit 1",1);
-                		$xid_=$x[xid];
-		                $x1="xid,update_time";
-		                $x2="'$xid_','$ycupdate'";
-		                $dsql->amd("insert into ay_member_add_update ($x1) values ($x2)");
-		                $dsql->amd("update ay_article set status=2 where xid=$xid_ limit 1");
-                	}
-                }
-            }else{
-                $x=$dsql->one("select scode from ay_content_sort where pcode=$ycscode order by sorting asc limit 1",1);
-                $x=$x['scode'];
-                if($x){
-                    $ycscode=$x;
-                }
-                
-                $description=content4ting($yccontent);
-                $description=str_replace(array('<div id="bodybox">','</div>','<p>'),'',$description);
-                $description=str_replace(array('</p>'),PHP_EOL,$description);
-                $description=trim($description);
-                
-                // $description=strip_tags($yccontent);
-                
-                $x=$dsql->one("select mcode from ay_content_sort where scode=$ycscode limit 1",1);
-                $mcode=$x[mcode];
-                if($mcode==18){
-                    $yccontent='';
-                }
-                require_once(ROOT_PATH.'/include/py.php');
-                $filename=py($yctitle);
-                $x=$dsql->one("select id from ay_content where filename='$filename' limit 1",1);
-                $o=$x[id];
-                if($o){
-                	$filename.=rand(1000,9999);
-                }
-                $x=$dsql->one("select nickname from ay_member where ucode=$uid limit 1",1);
-                $nickname=$x[nickname];
-                $x1="acode,scode,title,titlecolor,author,source,date,content,description,sorting,status,create_time,update_time,gtype,uid,mcode,subtitle,filename";
-                $x2="'cn','$ycscode','$yctitle','#333333','$nickname','','$time','$yccontent','$description','255','2','$time','$time','4','$uid','$mcode','$ycsubtitle','$filename'";
-                $ok=$dsql->amd("insert into ay_content ($x1) values ($x2)");
-            }
-            if(!$ok){
-                $x='发布失败！';
-                error($x,-1,3);
-            }else{
-                if(!$article){
-                    $x=$dsql->one("select id from ay_content where title='$yctitle' order by id desc limit 1",1);
-                    $ycid=$x[id];
-                    uf($ycico,$ycscode,$ycid);
-                }
-                $x=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-                $x=$x[sign];
-                if($x==0){
-                    $dsql->amd("update ay_member set sign=1 where ucode=$uid limit 1");
-                }
-                if($article && is_numeric($article)){
-	            	$x=strip_tags($yccontent);
-	            	$x=str_replace(array(PHP_EOL,"	"," ","　","\t","\n","\r"),"",$x);
-                	// $len=strlen($x);
-                	// $len=ceil($len/3);
-
-					$len=mb_strlen($x,'UTF-8');
-
-					$x=$dsql->one("select num_zs_month from ay_content where id=$article limit 1",1);
-					$num_zs_month=$x[num_zs_month];
-					if($num_zs_month){
-						$x=explode(',',$num_zs_month);
-						$n=$x[0];
-						$t=$x[1];
-						$t_=date('Y-m');
-						if($t==$t_){
-							$n=$n+$len;
-							$num_zs_month=$n.','.date('Y-m');
-						}else{
-							$num_zs_month=$len.','.date('Y-m');
-						}
-					}else{
-						$num_zs_month=$len.','.date('Y-m');
-					}
-					$dsql->amd("update ay_content set num_zs_month='$num_zs_month' where id=$article limit 1");
-
-                	$dsql->amd("update ay_content set subscode=subscode+$len,update_time='$time' where id=$article limit 1");
-                    $url=pbcode('member','yc_chapter',$article);
-                }else{
-                    $url=pbcode('member','yc');
-                }
-                $x='发布成功！';
-                success($x,$url,3);
-            }
-        }
+function yc_add_fun($uid,$book){
+    global $dsql;
+    $title=trim(strip_tags(author_post_text('yctitle')));
+    $content=str_replace(array('script','iframe','href','src'),'',author_post_text('yccontent'));
+    $scode=author_object_id($_POST['ycscode'] ?? null);
+    $bookId=(int)($book['id'] ?? 0);
+    if(!$title || !$content || !$scode || ($bookId && author_object_id($_POST['ycid'] ?? null)!==$bookId)){
+        $dsql->query('ROLLBACK');
+        error('数据有误！',-1,3);
     }
-    $x=$dsql->one("select count(*) from ay_content where uid=$uid and status in (0,2)",1);
-    $count=$x['count(*)'];
-    if($count==5 || $count>5){
-        $x='您有'.$count.'部作品待审或待处理<br>审核或处理后方可发布新作品<br>';
+
+    $member=$dsql->one("select sign,nickname from ay_member where ucode=$uid limit 1",1);
+    $time=get_datetime();
+    $sqlTitle=author_sql_text($title);
+    if($bookId){
+        $duplicate=$dsql->query("select xid from ay_article where id=$bookId and xtitle=$sqlTitle limit 1")->fetch_assoc();
+        if($duplicate){
+            $dsql->query('ROLLBACK');
+            error('已存在相同标题！',-1,3);
+        }
+        $publishAt=trim(strip_tags(author_post_text('ycupdate')));
+        $status=(!$publishAt && $member['sign']==3)?1:2;
+        $authorSay=trim(strip_tags(author_post_text('author_say')));
+        $authorSay=str_replace(array("'",'"'),'',$authorSay);
+        $sqlAuthorSay=author_sql_text(mb_substr($authorSay,0,500,'UTF-8'));
+        $sqlContent=author_sql_text($content);
+        $ok=$dsql->amd("insert into ay_article (id,xtitle,content,sorting,status,pmk,wmk,ts,errid,cjid,author_say)
+            select id,$sqlTitle,$sqlContent,255,$status,0,0,0,0,0,$sqlAuthorSay from ay_content where id=$bookId and uid=$uid");
+        if(!$ok){
+            $dsql->query('ROLLBACK');
+            error('发布失败！',-1,3);
+        }
+        $xid=$dsql->insertId();
+        if($publishAt){
+            $sqlPublishAt=author_sql_text($publishAt);
+            $dsql->amd("insert into ay_member_add_update (xid,update_time) values ($xid,$sqlPublishAt)");
+        }
+        $text=str_replace(array(' ',"　","\t","\n","\r"),'',strip_tags($content));
+        $len=mb_strlen($text,'UTF-8');
+        $monthly=explode(',',(string)($book['num_zs_month'] ?? ''));
+        $month=date('Y-m');
+        $monthlyTotal=($monthly[1] ?? '')===$month?(int)$monthly[0]+$len:$len;
+        $dsql->amd("update ay_content set num_zs_month='$monthlyTotal,$month',subscode=COALESCE(subscode,0)+$len,update_time='$time' where id=$bookId and uid=$uid limit 1");
+        $url=author_book_url('yc_chapter',$bookId);
+    }else{
+        $category=$dsql->one("select scode from ay_content_sort where pcode=$scode order by sorting asc limit 1",1);
+        $scode=(int)($category['scode'] ?? $scode);
+        $category=$dsql->one("select mcode from ay_content_sort where scode=$scode limit 1",1);
+        $mcode=(int)($category['mcode'] ?? 0);
+        $description=str_replace(array('<div id="bodybox">','</div>','<p>'),'',content4ting($content));
+        $sqlDescription=author_sql_text(trim(str_replace('</p>',PHP_EOL,$description)));
+        $sqlContent=author_sql_text($mcode===18?'':$content);
+        $sqlSubtitle=author_sql_text(author_post_text('ycsubtitle'));
+        $sqlNickname=author_sql_text($member['nickname'] ?? '');
+        require_once(ROOT_PATH.'/include/py.php');
+        $filename=py($title);
+        $sqlFilename=author_sql_text($filename);
+        if($dsql->one("select id from ay_content where filename=$sqlFilename limit 1",1)){
+            $sqlFilename=author_sql_text($filename.rand(1000,9999));
+        }
+        $ok=$dsql->amd("insert into ay_content (acode,scode,title,titlecolor,author,source,date,content,description,sorting,status,create_time,update_time,gtype,uid,mcode,subtitle,filename)
+            values ('cn',$scode,$sqlTitle,'#333333',$sqlNickname,'','$time',$sqlContent,$sqlDescription,255,2,'$time','$time',4,$uid,$mcode,$sqlSubtitle,$sqlFilename)");
+        if(!$ok){
+            $dsql->query('ROLLBACK');
+            error('发布失败！',-1,3);
+        }
+        uf($_FILES['ycico'] ?? null,$scode,$dsql->insertId());
         $url=pbcode('member','yc');
-        error($x,$url,5);
     }
+    $dsql->amd("update ay_member set sign=1 where ucode=$uid and sign=0 limit 1");
+    $dsql->query('COMMIT');
+    success('发布成功！',$url,3);
 }
-function yc_edit_fun(){
-    global $dsql,$article;
-    $uid=session('pboot_ucode');
-    $username=session('pboot_username');
-    if($_POST){
-        $ycid=$_POST['ycid'];
-        $yctitle=$_POST['yctitle'];
-        $ycscode=$_POST['ycscode'];
-        $ycsubtitle=$_POST['ycsubtitle'];
-        $ycico=$_FILES["ycico"];
-        $yccontent=$_POST['yccontent'];
-        $author_say=isset($_POST['author_say'])?$_POST['author_say']:'';
-        $tags=isset($_POST['tags'])?$_POST['tags']:'';
-        $author_say=trim(strip_tags($author_say));
-        $tags=trim(strip_tags($tags));
-        $author_say=str_replace(array("'",'"'),'',$author_say);
-        $tags=str_replace(array("'",'"'),'',$tags);
-        if(mb_strlen($author_say,'UTF-8')>500){
-            $author_say=mb_substr($author_say,0,500,'UTF-8');
-        }
-        if(mb_strlen($tags,'UTF-8')>500){
-            $tags=mb_substr($tags,0,500,'UTF-8');
-        }
-        $yctitle=strip_tags($yctitle);
-        $yctitle=trim($yctitle);
-        $yccontent=str_replace(array('script','iframe','href','src'),'',$yccontent);
-        $HTTP_REFERER=$_SERVER['HTTP_REFERER'];
-        if(!$yctitle || !$yccontent || !$HTTP_REFERER || !is_numeric($ycscode)){
-            $x='数据有误！';
-            error($x,-1,3);
-        }else{
-            if($article && is_numeric($article)){
-            	$x=$dsql->one("select content from ay_article where xid=$article limit 1",1);
-            	$content_=$x[content];
-            	$content_=sbyouNet_Body($article,$content_,0);
-            	$content_=strip_tags($content_);
-            	$content_=str_replace(array(PHP_EOL,"	"," ","　","\t","\n","\r"),"",$content_);
-            	$len_=strlen($content_);
-            	$len_=ceil($len_/3);
-            	$x=strip_tags($yccontent);
-            	$x=str_replace(array(PHP_EOL,"	"," ","　","\t","\n","\r"),"",$x);
-            	$len=strlen($x);
-            	$len=ceil($len/3);
-            	$len=$len-$len_;
-	            $x=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-	            $sign=$x[sign];
-	            if($sign==3){
-	            	$status=1;
-	        	}else{
-	        		$status=2;
-	        	}
-            	$dsql->amd("update ay_content set subscode=subscode+$len where id=$ycid limit 1");
-                $x="xtitle='$yctitle',content='$yccontent',author_say='$author_say',status='$status',pmk=0,wmk=0,ts=0,errid=0,cjid=0";
-                $dsql->amd("update ay_article set $x where xid=$article limit 1");
-                $x='修改成功！';
-                $url=pbcode('member','yc_chapter',$ycid);
-                success($x,$url,3);
-            }else{
-                $x=$dsql->one("select scode from ay_content_sort where pcode=$ycscode order by sorting asc limit 1",1);
-                $x=$x['scode'];
-                if($x){
-                    $ycscode=$x;
-                }
-                
-                $description=content4ting($yccontent);
-                $description=str_replace(array('<div id="bodybox">','</div>','<p>'),'',$description);
-                $description=str_replace(array('</p>'),PHP_EOL,$description);
-                $description=trim($description);
-                
-                // $description=strip_tags($yccontent);
-                
-                $x=$dsql->one("select mcode from ay_content where id=$ycid limit 1",1);
-                $mcode=$x[mcode];
-                if($mcode==18){
-                    $yccontent='';
-                }
-                $update_time=get_datetime();
-                $x="scode='$ycscode',title='$yctitle',content='$yccontent',status='2',subtitle='$ycsubtitle',description='$description',tags='$tags',update_time='$update_time'";
-                $o=$dsql->amd("update ay_content set $x where id=$ycid limit 1");
-                if($o){
-                    uf($ycico,$ycscode,$ycid);
-                }
-                $x='修改成功！';
-                $url=pbcode('member','yc');
-                success($x,$url,3);
-            }
-        }
+
+function yc_edit_fun($uid,$book,$chapter){
+    global $dsql;
+    $bookId=(int)$book['id'];
+    $title=trim(strip_tags(author_post_text('yctitle')));
+    $content=str_replace(array('script','iframe','href','src'),'',author_post_text('yccontent'));
+    $scode=author_object_id($_POST['ycscode'] ?? null);
+    if(!$title || !$content || !$scode){
+        $dsql->query('ROLLBACK');
+        error('数据有误！',-1,3);
     }
+    $sqlTitle=author_sql_text($title);
+    if($chapter){
+        $xid=(int)$chapter['xid'];
+        $previous=sbyouNet_Body($xid,$chapter['content'],0);
+        $len=author_chapter_length($content)-author_chapter_length($previous);
+        $member=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
+        $status=$member['sign']==3?1:2;
+        $authorSay=trim(strip_tags(author_post_text('author_say')));
+        $authorSay=str_replace(array("'",'"'),'',$authorSay);
+        $sqlAuthorSay=author_sql_text(mb_substr($authorSay,0,500,'UTF-8'));
+        $sqlContent=author_sql_text($content);
+        $dsql->amd("update ay_article a inner join ay_content c on c.id=a.id
+            set a.xtitle=$sqlTitle,a.content=$sqlContent,a.author_say=$sqlAuthorSay,a.status=$status,a.pmk=0,a.wmk=0,a.ts=0,a.errid=0,a.cjid=0
+            where a.xid=$xid and a.id=$bookId and c.uid=$uid");
+        $dsql->amd("update ay_content set subscode=GREATEST(0,CAST(COALESCE(subscode,0) AS SIGNED)+($len)) where id=$bookId and uid=$uid limit 1");
+        $url=author_book_url('yc_chapter',$bookId);
+    }else{
+        $category=$dsql->one("select scode from ay_content_sort where pcode=$scode order by sorting asc limit 1",1);
+        $scode=(int)($category['scode'] ?? $scode);
+        $description=str_replace(array('<div id="bodybox">','</div>','<p>'),'',content4ting($content));
+        $sqlDescription=author_sql_text(trim(str_replace('</p>',PHP_EOL,$description)));
+        $sqlContent=author_sql_text($book['mcode']==18?'':$content);
+        $sqlSubtitle=author_sql_text(author_post_text('ycsubtitle'));
+        $tags=trim(strip_tags(author_post_text('tags')));
+        $tags=str_replace(array("'",'"'),'',$tags);
+        $sqlTags=author_sql_text(mb_substr($tags,0,500,'UTF-8'));
+        $time=get_datetime();
+        $ok=$dsql->amd("update ay_content set scode=$scode,title=$sqlTitle,content=$sqlContent,status=2,subtitle=$sqlSubtitle,description=$sqlDescription,tags=$sqlTags,update_time='$time'
+            where id=$bookId and uid=$uid limit 1");
+        if($ok){
+            uf($_FILES['ycico'] ?? null,$scode,$bookId);
+        }
+        $url=pbcode('member','yc');
+    }
+    $dsql->query('COMMIT');
+    success('修改成功！',$url,3);
 }
 function vip_fun(){
     global $dsql,$score,$scoreall,$jinbi2jifen,$pay_,$js,$pay_ready;

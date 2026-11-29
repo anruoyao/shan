@@ -111,44 +111,27 @@ function ycimgx(x) {
 }
 
 function selectall(my) {
-    for (var i = 1; i < 50000; i++) {
-        var ck = $id("ck" + i);
-        if (!ck) {
-            break;
-        }
-        var c = ck.checked;
-        if (my == 'fan') {
-            if (c) {
-                ck.checked = '';
-            } else {
-                ck.checked = 'checked';
-            }
-        } else if (my == 'yclist') {
-            var value = '';
-            for (var i = 1; i < 50000; i++) {
-                var ck = $id("ck" + i);
-                if (!ck) {
-                    break;
-                }
-                var c = ck.checked;
-                if (c) {
-                    var v = ck.value;
-                    value += v + ",";
-                }
-            }
-            value = value.substring(0, value.length - 1);
-            if (!value) {
-                alert('请勾选需要删除的章节！');
-                return false;
-            }
-            var href = document.location.href;
-            href = href.replace('chapter', 'del');
-            var url = href + value + '/';
-            document.location.href = url;
+    var selected = [];
+    for (var i = 1, ck; (ck = $id('ck' + i)); i++) {
+        if (my === 'yclist') {
+            if (ck.checked) selected.push(ck.value);
         } else {
-            ck.checked = 'checked';
+            ck.checked = my === 'fan' ? !ck.checked : true;
         }
     }
+    if (my !== 'yclist') return;
+    if (!selected.length) {
+        alert('请勾选需要删除的章节！');
+        return;
+    }
+    var form = $id('yc-delete-form');
+    var input = $id('yc-delete-xid');
+    if (!form || !input) {
+        alert('请刷新页面后重试！');
+        return;
+    }
+    input.value = selected.join(',');
+    form.submit();
 }
 
 function cke(x) {

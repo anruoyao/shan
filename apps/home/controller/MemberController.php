@@ -725,106 +725,139 @@ class MemberController extends Controller
 
     public function yc_add()
     {
-        global $QUERY_STRING_ARR;
-        global $dsql,$article;
-        $uid=session('pboot_ucode');
-        $username=session('pboot_username');
+        global $dsql,$page,$id,$article,$scode,$title;
+        $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
-        $article=$QUERY_STRING_ARR[1];
-        if($_POST){
+        $isPost=($_SERVER['REQUEST_METHOD'] ?? '')==='POST';
+        if($isPost){
+            author_require_csrf();
             $x=$dsql->one("select autologin from ay_member where ucode=$uid limit 1",1);
-            $autologin=$x[autologin];
-            if($autologin){
+            if(!empty($x['autologin'])){
                 $x='游客禁止发布！';
                 $url=pbcode('member','ucenter');
                 error($x,$url,3);
             }
+            $dsql->query('START TRANSACTION');
         }
-        yc_add_fun();
+        $book=null;
+        if($page!==''){
+            $book=author_require_book($uid,$page,$isPost);
+        }
+        if($isPost){
+            yc_add_fun($uid,$book);
+        }
+        $x=$dsql->one("select count(*) from ay_content where uid=$uid and status in (0,2)",1);
+        $count=(int)($x['count(*)'] ?? 0);
+        if($count>=5){
+            error('您有'.$count.'部作品待审或待处理<br>审核或处理后方可发布新作品<br>',pbcode('member','yc'),5);
+        }
+        $id=$article=(int)($book['id'] ?? 0);
+        $scode=$book['scode'] ?? null;
+        $title=$book['title'] ?? '';
         $this->tpl(__FUNCTION__);
     }
 
     public function yc_edit()
     {
-        global $QUERY_STRING_ARR;
-        global $dsql,$article;
-        $uid=session('pboot_ucode');
-        $username=session('pboot_username');
+        global $dsql,$QUERY_STRING_ARR,$page,$id,$title,$scode,$content,$subtitle,$ico,$xid,$xtitle,$tags,$author_say;
+        $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
-        $article=$QUERY_STRING_ARR[2];
-        yc_edit_fun();
+        $bookId=author_object_id($page);
+        $isPost=($_SERVER['REQUEST_METHOD'] ?? '')==='POST';
+        if($isPost){
+            author_require_csrf();
+            if(!$bookId || author_object_id($_POST['ycid'] ?? null)!==$bookId){
+                http_response_code(400);
+                error('数据有误！',-1,3);
+            }
+            $dsql->query('START TRANSACTION');
+        }
+        $book=author_require_book($uid,$bookId,$isPost);
+        $routeXid=$QUERY_STRING_ARR[2] ?? '';
+        $chapter=$routeXid!==''?author_require_chapter($uid,$bookId,$routeXid,$isPost):null;
+        if($isPost){
+            yc_edit_fun($uid,$book,$chapter);
+        }
+        $id=$bookId;
+        $title=$book['title'];
+        $scode=$book['scode'];
+        $subtitle=$book['subtitle'];
+        $ico=$book['status']==1?$book['ico']:'/include/member/image/empty.jpg';
+        $tags=$book['tags'] ?? '';
+        $xid=(int)($chapter['xid'] ?? 0);
+        $xtitle=$chapter['xtitle'] ?? '';
+        $content=$chapter?($chapter['content'] ?? ''):($book['mcode']==18?$book['description']:$book['content']);
+        $author_say=$chapter['author_say'] ?? '';
         $this->tpl(__FUNCTION__);
     }
 
     public function yc_chapter()
     {
+        global $page,$authorBook;
         $uid=session('pboot_ucode');
         if (!$uid) {
             $x='未登录！';
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
+        $authorBook=author_require_book($uid,$page);
+        $page=(int)$authorBook['id'];
         $this->tpl(__FUNCTION__);
     }
 
     public function yc_del()
     {
-        global $dsql;
-        $uid=session('pboot_ucode');
+        global $dsql,$page;
+        $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
-        $x='QUERY_STRING';
-        $x=$_SERVER[ $x ];
-        $x=str_replace('member/','',$x);
-        $arr=explode('/',$x);
-        $id=$arr[1];
-        if(!is_numeric($id)){
-            $x='数据有误！';
-            error($x,-1,3);
+        if(($_SERVER['REQUEST_METHOD'] ?? '')!=='POST'){
+            http_response_code(405);
+            header('Allow: POST');
+            error('删除操作必须通过有效表单提交！',-1,3);
         }
-        $xid=$arr[2];
-        $xid=strip_tags($xid);
-        $xid=trim($xid);
-        $arr=explode(',',$xid);
-        foreach($arr as $k => $v){
-            $v=trim($v);
-            if(!is_numeric($v)){
-                $idx='';
-                break;
-            }
-            $idx.="xid=$v or ";
-            $x=$dsql->one("select content from ay_article where xid=$v limit 1",1);
-            $content_=$x[content];
-            $content_=sbyouNet_Body($v,$content_,0);
-            $content_=strip_tags($content_);
-            $content_=str_replace(array(PHP_EOL,"   "," ","　","\t","\n","\r"),"",$content_);
-            $x=strlen($content_);
-            $len_+=ceil($x/3);
+        author_require_csrf();
+        $xidRaw=$_POST['xid'] ?? '';
+        $xids=is_string($xidRaw)?array_map('author_object_id',explode(',',$xidRaw)):array();
+        if(!$xids || in_array(0,$xids,true)){
+            http_response_code(400);
+            error('数据有误！',-1,3);
         }
-        $idx=rtrim($idx,' or ');
-        if($idx){
-            $sql="id=$id and ($idx)";
+        $xids=array_unique($xids);
+        $xidSql=implode(',',$xids);
+        $dsql->query('START TRANSACTION');
+        $book=author_require_book($uid,$page,true);
+        $bookId=(int)$book['id'];
+        $chapters=$dsql->query("select a.xid,a.content from ay_article a inner join ay_content c on c.id=a.id where a.id=$bookId and a.xid in ($xidSql) and c.uid=$uid for update");
+        if((int)$chapters->num_rows!==count($xids)){
+            $dsql->query('ROLLBACK');
+            http_response_code(404);
+            error('章节不存在或无权访问！',author_book_url('yc_chapter',$bookId),3);
         }
-        $o=$dsql->amd("delete from ay_article where $sql");
-        if($o){
-            $dsql->amd("update ay_content set subscode=subscode-$len_ where id=$id limit 1");
-            $x='删除成功！';
-            success($x,-1,3);
-        }else{
-            $x='删除失败！';
-            error($x,-1,3);
+        $len=0;
+        while($chapter=$chapters->fetch_assoc()){
+            $len+=author_chapter_length(sbyouNet_Body((int)$chapter['xid'],$chapter['content'],0));
         }
+        $chapters->free();
+        $deleted=$dsql->amd("delete a from ay_article a inner join ay_content c on c.id=a.id where a.id=$bookId and a.xid in ($xidSql) and c.uid=$uid");
+        if($deleted!==count($xids)){
+            $dsql->query('ROLLBACK');
+            error('删除失败！',author_book_url('yc_chapter',$bookId),3);
+        }
+        $dsql->amd("update ay_content set subscode=GREATEST(0,CAST(COALESCE(subscode,0) AS SIGNED)-$len) where id=$bookId and uid=$uid limit 1");
+        $dsql->query('COMMIT');
+        success('删除成功！',author_book_url('yc_chapter',$bookId),3);
     }
 
     public function vip()
@@ -963,41 +996,35 @@ class MemberController extends Controller
     public function yc_info()
     {
         global $dsql,$pay_ready,$free_chapter,$title,$score,$num_com,$num_dy,$num_dy_first,$num_zs_month,$num_jd,$num_chapters,$content_update_time,$gf_total,$gf_month,$gf_last_month;
-        $uid=session('pboot_ucode');
+        global $page;
+        $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
-        $x='QUERY_STRING';
-        $x=$_SERVER[ $x ];
-        $x=str_replace('member/','',$x);
-        $arr=explode('/',$x);
-        $id=$arr[1];
-        if(!is_numeric($id)){
-            $x='数据有误！';
-            error($x,-1,3);
-        }
-        $x=$dsql->one("select title,score,num_dy,num_dy_first,num_zs_month,update_time from ay_content where id=$id limit 1",1);
-        $title=$x[title];
-        $score=$x[score];
-        $content_update_time=$x[update_time];
-        $num_dy=$x[num_dy];
+        $book=author_require_book($uid,$page);
+        $page=$id=(int)$book['id'];
+        $title=$book['title'];
+        $score=$book['score'];
+        $content_update_time=$book['update_time'];
+        $num_dy=$book['num_dy'];
         if($num_dy<0){
             $num_dy=0;
         }
-        $num_dy_first=$x[num_dy_first];
-        $num_zs_month=$x[num_zs_month];
+        $num_dy_first=$book['num_dy_first'];
+        $num_zs_month=$book['num_zs_month'];
         if($num_zs_month){
             $x=explode(',',$num_zs_month);
             $n=$x[0];
-            $t=$x[1];
+            $t=$x[1] ?? '';
             $t_=date('Y-m');
             if($t==$t_){
                 $num_zs_month=$n;
             }else{
                 $num_zs_month=0;
-                $dsql->amd("update ay_content set num_zs_month='' where id=$id limit 1");
+                $oldTotal=author_sql_text($book['num_zs_month']);
+                $dsql->amd("update ay_content set num_zs_month='' where id=$id and uid=$uid and num_zs_month=$oldTotal limit 1");
             }
         }else{
             $num_zs_month=0;
@@ -1023,24 +1050,16 @@ class MemberController extends Controller
 
     public function yc_gf()
     {
-        global $dsql,$title,$list,$gf_data;
+        global $page,$title,$list,$gf_data;
         $uid=session('pboot_ucode');
         if (!$uid) {
             $x='未登录！';
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
-        $x='QUERY_STRING';
-        $x=$_SERVER[ $x ];
-        $x=str_replace('member/','',$x);
-        $arr=explode('/',$x);
-        $id=$arr[1];
-        if(!is_numeric($id)){
-            $x='数据有误！';
-            error($x,-1,3);
-        }
-        $x=$dsql->one("select title from ay_content where id=$id limit 1",1);
-        $title=$x[title];
+        $book=author_require_book($uid,$page);
+        $page=$id=(int)$book['id'];
+        $title=$book['title'];
         $gf_data=author_gf_data($uid,$id);
         $list='';
         if(is_mobile()){
@@ -1090,18 +1109,18 @@ class MemberController extends Controller
     public function info()
     {
         global $dsql;
-        $uid=session('pboot_ucode');
+        $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }  
 
-        if ($_POST && session('pboot_uid')) {
+        if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST' && session('pboot_uid')) {
+            author_require_csrf();
 
             $x=$dsql->one("select autologin from ay_member where ucode=$uid limit 1",1);
-            $autologin=$x[autologin];
-            if($autologin){
+            if(!empty($x['autologin'])){
                 $x='游客禁止修改！';
                 $url=pbcode('member','ucenter');
                 error($x,$url,3);
@@ -1186,17 +1205,17 @@ class MemberController extends Controller
         } else {
             global $xingming,$usermobile,$yh_ka,$yh_ming,$yh_hang,$wximg,$qq,$nickname,$author_bio,$idcard,$headpic;
             $x=$dsql->one("select * from ay_member where ucode=$uid limit 1",1);
-            $nickname=$x[nickname];
-            $author_bio=$x[author_bio];
-            $idcard=$x[idcard];
-            $headpic=$x[headpic];
-            $xingming=$x[xingming];
-            $usermobile=$x[usermobile];
-            $yh_ka=$x[yh_ka];
-            $yh_ming=$x[yh_ming];
-            $yh_hang=$x[yh_hang];
-            $wximg=$x[wximg];
-            $qq=$x[qq];
+            $nickname=$x['nickname'];
+            $author_bio=$x['author_bio'];
+            $idcard=$x['idcard'];
+            $headpic=$x['headpic'];
+            $xingming=$x['xingming'];
+            $usermobile=$x['usermobile'];
+            $yh_ka=$x['yh_ka'];
+            $yh_ming=$x['yh_ming'];
+            $yh_hang=$x['yh_hang'];
+            $wximg=$x['wximg'];
+            $qq=$x['qq'];
             if($wximg){
                 $wximg=ico($wximg);
             }
@@ -1207,41 +1226,7 @@ class MemberController extends Controller
 
     public function tpl($tpl, $forceWap = false)
     {
-        global $dsql;
-        $tpl.='.html';
-        $template=$tpl;
-        if(strstr($template,'edit') || strstr($template,'add')){
-            global $page,$id,$title,$scode,$content,$subtitle,$ico,$article,$tags,$author_say;
-            $id=$page;
-            $tags='';
-            $author_say='';
-            if($id){
-                $x=$dsql->one("select title,scode,content,subtitle,ico,mcode,description,status,tags from ay_content where id=$id limit 1",1);
-                $title=$x[title];
-                $scode=$x[scode];
-                $content=$x[content];
-                $subtitle=$x[subtitle];
-                $ico=$x[ico];
-                $mcode=$x[mcode];
-                $description=$x[description];
-                $status=$x[status];
-                $tags=$x[tags];
-            }
-            if($mcode==18){
-                $content=$description;
-            }
-            if($article && is_numeric($article)){
-                global $xid,$xtitle,$content,$author_say;
-                $xid=$article;
-                $x=$dsql->one("select xtitle,content,author_say from ay_article where xid=$article limit 1",1);
-                $xtitle=$x[xtitle];
-                $content=$x[content];
-                $author_say=$x[author_say];
-            }
-            if($status!=1){
-                $ico='/include/member/image/empty.jpg';
-            }
-        }
+        $template=$tpl.'.html';
         // 作者中心已改版为响应式工作台，移动端同样使用 PC 模板，避免刷新后回退到旧版 WAP 页面
         $authorTpls=array('ucenter','yc','yc_add','yc_edit','yc_chapter','yc_gf','yc_info','info','author_level','gf','sign');
         $tplName=basename($template,'.html');

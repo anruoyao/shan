@@ -12,14 +12,17 @@ function GetXmlHttpObject() {
     return xmlHttp;
 }
 
-function x_get(URL, OBJ, XID, ELSE, OTHER) {
+function x_get(URL, OBJ, XID, ELSE, BODY) {
     URL = URL + '&ttt=' + (new Date).getTime();
     var xmlHttp = null;
     xmlHttp = GetXmlHttpObject();
     if (xmlHttp == null) { alert('Browser does not support HTTP Request!'); return false; }
     xmlHttp.onreadystatechange = function() {
-        if (xmlHttp.readyState == 4 && xmlHttp.status == 200) {
-            var cDATA = xmlHttp.responseText;
+        if (xmlHttp.readyState == 4 && (xmlHttp.status == 200 || BODY)) {
+            var cDATA = xmlHttp.status == 200 ? xmlHttp.responseText : '';
+            if (BODY && !/^[1-9][0-9]*$/.test(cDATA.trim())) {
+                cDATA = '';
+            }
             if (cDATA) {
                 $id(OBJ) ? $id(OBJ).innerHTML = cDATA : '';
                 if (XID.indexOf('DEL') > -1) {
@@ -63,7 +66,7 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                     var a = $id('delbox' + ELSE);
                     a.innerHTML = '失败...';
                     setTimeout(function() {
-                        a.innerHTML = '删除记录';
+                        a.innerHTML = XID === 'DEL_yc' ? '删除' : (XID === 'DEL_all_yc' ? '清空所有记录' : '删除记录');
                     }, 500);
                 }
                 if (XID == 'minlist' || XID == 'biglist') {
@@ -72,16 +75,30 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
             }
         }
     }
-    xmlHttp.open('GET', URL, true);
-    xmlHttp.send(null);
+    xmlHttp.open(BODY ? 'POST' : 'GET', URL, true);
+    if (BODY) {
+        xmlHttp.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+    }
+    xmlHttp.send(BODY || null);
 }
 
 function MissData(my, id) {
     if (id == undefined) {
         id = '';
     }
+    var authorDelete = my === 'DEL_yc' || my === 'DEL_all_yc';
+    if (authorDelete && typeof authorCsrfToken === 'undefined') {
+        alert('请刷新页面后重试！');
+        return;
+    }
     $id('delbox' + id).innerHTML = '删除中...';
-    url = 'include/member/ajax.php?my=' + my + '&id=' + id;
+    var url = 'include/member/ajax.php?my=' + my;
+    if (authorDelete) {
+        var body = 'id=' + encodeURIComponent(id) + '&author_csrf_token=' + encodeURIComponent(authorCsrfToken);
+        x_get(url, '', my, id, body);
+        return;
+    }
+    url += '&id=' + id;
     if (my.indexOf('look') > -1) {
         var Readed = getcookie('Readed');
         url += '&lc=' + Readed;

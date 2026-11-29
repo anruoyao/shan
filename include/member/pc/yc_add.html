@@ -1,6 +1,6 @@
 <?php define('AUTHOR_LAYOUT',1);?>
 {include file=../../../include/member/pc/header.html}
-<?php global $scode,$id,$article;?>
+<?php global $scode,$id,$article,$title;?>
 <div class="aw-page-head">
     <div>
         <p class="aw-eyebrow">Creation Center</p>
@@ -12,7 +12,8 @@
     </div>
 </div>
 
-<form class="aw-form-card" action="<?php echo pbcode('member','yc_add',$article);?>" method="post" enctype="multipart/form-data" onsubmit="return checkyc();">
+<form class="aw-form-card" action="<?php echo $article?author_book_url('yc_add',$article):pbcode('member','yc_add');?>" method="post" enctype="multipart/form-data" onsubmit="return checkyc();">
+    <input type="hidden" name="author_csrf_token" value="<?php echo htmlspecialchars(author_csrf_token(),ENT_QUOTES,'UTF-8');?>">
     <input type="hidden" name="ycadd" value="ycadd" />
     <div class="aw-form-grid">
         <div class="aw-field aw-field--full">
@@ -115,7 +116,7 @@
                     </select>
                     <span class="aw-help">→</span>
                     <select class="aw-select" name="ycid" id="ycid">
-                        <?php echo catoption('article','',$id);?>
+                        <option value="<?php echo $id;?>" selected><?php echo htmlspecialchars($title,ENT_QUOTES,'UTF-8');?></option>
                     </select>
                 </div>
             </div>

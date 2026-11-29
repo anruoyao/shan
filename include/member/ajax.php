@@ -7,7 +7,9 @@ if(!isset($dsql)){
 }
 require_once('include/member.fun.php');
 $my=gpvar('my');
-if(strstr($my,'DEL')){
+if($my==='DEL_yc' || $my==='DEL_all_yc'){
+	$xxx=memberdel($my,$_POST['id'] ?? null);
+}elseif(strstr($my,'DEL')){
 	$id=gpvar('id');
 	$lc=gpvar('lc');
 	$xxx=memberdel($my,$id,$lc);
