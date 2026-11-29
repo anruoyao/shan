@@ -1,4 +1,5 @@
 <?php
+$sh_wap_footer_has_nav = !in_array($template ?? '', array('book.html', 'article.html'), true);
 if($memberadd=='1' && !strstr($template,'article')){
 echo '
 <div class="money" style="margin-bottom:0.75rem;">
@@ -18,7 +19,7 @@ echo '
 </div>';
 }
 ?>
-<div class="footer" id="footer">
+<div class="footer<?php echo $sh_wap_footer_has_nav ? ' footer--reader-nav' : '';?>" id="footer">
 	<div class="bx2">
 		<?php
 		if($xxx_time && $xxx_jinbi){
@@ -139,19 +140,18 @@ if(BookID){
 sitemap();
 </script>
 </div>
-</body>
-</html>
 <?php echo axd(36);?>
 <?php
 if(!strstr($template,'article')){
 	echo '<script type="text/javascript">url2disknext();</script>';
 }
+if ($sh_wap_footer_has_nav) {
+    $sh_reader_nav_active = $template === 'index.html' ? 'home' : 'discover';
 ?>
-<div class="fnav">
-	<ul id="fnav">
-		<li class="cur"><a href="./"><span class="s01"></span>首页</a></li>
-		<li><a href="<?php echo pbcode('member','fav','','all');?>"><span class="s02"></span>书架</a></li>
-		<li><a href="<?php echo pbcode('ping');?>"><span class="s03 s03_"></span>发现</a></li>
-		<li><a href="<?php echo pbcode('member','ucenter','','all');?>"><span class="s04"></span>我的</a></li>
-	</ul>
-</div>
+<div class="ru-bottom-nav-space" aria-hidden="true"></div>
+<?php
+    require __DIR__ . '/reader-nav.html';
+}
+?>
+</body>
+</html>

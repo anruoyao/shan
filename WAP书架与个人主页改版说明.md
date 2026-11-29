@@ -80,3 +80,18 @@
 恢复步骤：使用 `git revert <本次提交ID>`，或还原上表中修改的既有文件备份，再清理模板编译缓存。新增文件可保留，原模板不再引用。不涉及数据库恢复；保留已有公开名录资料副本。
 
 主要限制是新增签到、书币与票券服务尚未实现，编辑名录也没有新增后台管理页面。旧数据缺少公开资料时显示空状态。共享会员页头、页脚的分支仅对这次的新页面生效，PC 和其他 WAP 表单继续走原布局。
+
+## WAP 底部导航统一
+
+首页、书城、书架、个人中心及其他带底部导航的 WAP 页面共用「精选、书架、发现、个人中心」四项。「发现」打开书城分类，讨论仍可从分类页进入。小说详情页使用原有的「听书、立即阅读」操作栏，正文继续使用阅读控件。
+
+| 文件 | 变更 |
+|---|---|
+| `wap/template/reader-nav.html`、`wap/style/css/reader-nav.css` | 共用导航入口、图标、选中色和安全区留白 |
+| `wap/template/footer.html`、`wap/template/header_index.html`、`wap/template/header_inner.html`、`wap/template/header_article.html` | 接入共用导航和样式，按页面标记选中项，给固定导航留出滚动空间 |
+| `wap/template/ping.html`、`wap/template/quanben.html`、`wap/template/ting.html`、`wap/template/zt.html` | 由共享页脚选择导航状态，专题接入 WAP 页头 |
+| `include/member/wap/header.html`、`wap/template/profile.html`、`wap/style/css/reader-ui.css` | 书架、个人中心及公开主页加载共用样式 |
+
+数据库变更无，渠道业务未涉及。以 Git 提交 `01b5d43` 为基线检查待提交补丁。PHP 8.3 语法检查通过。本机 Edge 使用隔离数据在 320、375、430、830 像素宽度验证四项互跳、选中状态和底部留白，另检查阅读记录、公开主页、排行、章节目录、书评、听书、完本及专题。小说详情页的底部操作栏通过回归检查。生产服务器尚未验证。
+
+服务器用 `git pull --ff-only origin main` 更新后清理 `runtime/complile` 模板缓存，导航样式版本为 `20261129c`。需要回退时，撤销本次导航提交并清理同一模板缓存。

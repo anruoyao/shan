@@ -16,26 +16,7 @@ body.ru-page {
 .ru-page [hidden] { display: none !important; }
 .ru-page img { display: block; max-width: 100%; }
 .ru-icon { display: inline-block; flex: 0 0 auto; width: 24px; height: 24px; vertical-align: middle; }
-.ru-main { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
-.ru-page .ru-bottom-nav {
-    position: fixed;
-    z-index: 40;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    width: 100%;
-    max-width: 830px;
-    margin: 0 auto;
-    padding: 6px 0 calc(5px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid #efeff1;
-    background: rgba(255, 255, 255, .98);
-}
-.ru-bottom-nav a { display: flex; min-height: 44px; align-items: center; justify-content: center; flex-direction: column; gap: 3px; color: #bebfc4 !important; font-size: 10px; }
-.ru-bottom-nav a .ru-icon { width: 22px; height: 22px; fill: #eeeeef; stroke-width: 1.4; }
-.ru-bottom-nav a[aria-current="page"] { color: #555d78 !important; }
-.ru-bottom-nav a[aria-current="page"] .ru-icon { fill: #a2a8b9; }
+.ru-main { padding-bottom: calc(22px + var(--ru-bottom-nav-height)); }
 .ru-avatar { position: relative; display: inline-flex; width: 54px; height: 54px; flex: 0 0 auto; border-radius: 50%; overflow: hidden; background: #eeedf6; }
 .ru-avatar > .ru-icon, .ru-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ru-color-green { color: #4bbb7d; }

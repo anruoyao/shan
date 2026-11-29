@@ -13,6 +13,9 @@
 	<base href="<?php echo wapbase();?>" />
 	<link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
 	<link rel="stylesheet" type="text/css" href="style/css/common.css" />
+	<?php if (($template ?? '') !== 'book.html') { ?>
+	<link rel="stylesheet" href="style/css/reader-nav.css?v=20261129c" />
+	<?php } ?>
 	<?php if (isset($sh_wap_book_detail)) { ?>
 	<link rel="stylesheet" href="style/css/book-detail-ui.css?v=20261129a" />
 	<?php } ?>

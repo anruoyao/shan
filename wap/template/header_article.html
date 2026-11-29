@@ -13,6 +13,9 @@
 	<base href="<?php echo wapbase();?>" />
 	<link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
 	<link rel="stylesheet" type="text/css" href="style/css/common.css" />
+	<?php if (($template ?? '') === 'chapter.html') { ?>
+	<link rel="stylesheet" href="style/css/reader-nav.css?v=20261129c" />
+	<?php } ?>
 	<script type="text/javascript">
 	var hash=window.location.hash;
 	var PC_URL="<?php echo $pcbaseall;?>";
