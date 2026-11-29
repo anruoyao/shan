@@ -129,6 +129,10 @@ if($scode!='none' && !is_numeric($scode) && is_numeric($id)){
 	$subscode=round(($subscode/10000),1);
 	$visits=round(($visits/10000),1);
 
+	if ($template === 'book.html') {
+		require_once(dirname(__FILE__).'/../book-detail.fun.php');
+		$sh_wap_book_detail = sh_wap_book_detail_data($id, $uid, $author);
+	}
 
 	require_once(dirname(__FILE__)."/../../template/".$template);
 }

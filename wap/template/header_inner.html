@@ -13,6 +13,9 @@
 	<base href="<?php echo wapbase();?>" />
 	<link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
 	<link rel="stylesheet" type="text/css" href="style/css/common.css" />
+	<?php if (isset($sh_wap_book_detail)) { ?>
+	<link rel="stylesheet" href="style/css/book-detail-ui.css?v=20261129a" />
+	<?php } ?>
 	<?php if (isset($template) && $template === 'paihang.html') { ?>
 	<link rel="stylesheet" type="text/css" href="style/css/paihang-ui.css?v=20261124c" />
 	<?php } ?>

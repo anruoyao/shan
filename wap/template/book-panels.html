@@ -1,0 +1,74 @@
+<section class="book-engagement" aria-label="书籍荣誉与互动">
+    <div class="book-discovery">
+        <button type="button" class="book-honor" data-book-notice="本书暂无荣誉，敬请期待。">
+            <?php echo sh_wap_book_detail_icon('honor');?>
+            <span><strong>书籍荣誉</strong><small>暂无荣誉 <i class="book-detail-chevron" aria-hidden="true"></i></small></span>
+        </button>
+        <div class="book-roles" aria-label="角色卡">
+            <div class="book-role-empty">
+                <?php echo sh_wap_book_detail_icon('avatar');?>
+                <span><strong>角色卡</strong><small>暂无角色资料</small></span>
+            </div>
+            <button type="button" class="book-role-more" data-book-notice="角色卡功能暂未开放，敬请期待。">更多角色<i class="book-detail-chevron" aria-hidden="true"></i></button>
+        </div>
+    </div>
+    <div class="book-support" aria-label="支持本书">
+        <button type="button" data-book-notice="月票功能暂未开放，敬请期待。" aria-label="月票，暂未开放">
+            <?php echo sh_wap_book_detail_icon('ticket');?><span><b>—</b>月票</span>
+        </button>
+        <button type="button" data-book-notice="打赏功能暂未开放，敬请期待。" aria-label="打赏，暂未开放">
+            <?php echo sh_wap_book_detail_icon('reward');?><span><b>—</b>打赏</span>
+        </button>
+        <button type="button" data-book-recommend="<?php echo intval($id);?>" aria-label="推荐本书">
+            <?php echo sh_wap_book_detail_icon('recommend');?><span><b id="l<?php echo intval($id);?>_"><?php echo max(0, intval($likes));?></b>推荐</span>
+        </button>
+        <button type="button" data-book-notice="催更功能暂未开放，敬请期待。" aria-label="催更，暂未开放">
+            <?php echo sh_wap_book_detail_icon('urge');?><span><b>—</b>催更</span>
+        </button>
+    </div>
+</section>
+
+<section class="book-people" aria-label="作品资料">
+    <div class="book-author-row">
+        <a class="book-author-profile" href="<?php echo sh_wap_book_detail_e(pbcode('author', $author));?>">
+            <span class="book-author-name"><?php echo sh_wap_book_detail_e($author ?: '佚名');?><?php if ($sh_wap_book_detail['author_title']) { ?><em><?php echo sh_wap_book_detail_e($sh_wap_book_detail['author_title']);?></em><?php } ?></span>
+            <span class="book-author-bio"><?php echo sh_wap_book_detail_e($sh_wap_book_detail['author_bio'] ?: '暂无作者简介');?></span>
+        </a>
+        <a class="book-author-works" href="<?php echo sh_wap_book_detail_e(pbcode('author', $author));?>" aria-label="查看作者的 <?php echo intval($sh_wap_book_detail['author_count']);?> 部作品">
+            <?php foreach ($sh_wap_book_detail['author_books'] as $sh_wap_author_book) { ?>
+            <img src="<?php echo sh_wap_book_detail_e(ico($sh_wap_author_book['ico'], 1));?>" alt="<?php echo sh_wap_book_detail_e(sh_wap_book_detail_text($sh_wap_author_book['title']));?>" loading="lazy" onerror="this.onerror=null;this.src='style/image/empty.jpg'">
+            <?php } ?>
+            <span><?php echo intval($sh_wap_book_detail['author_count']);?>部</span>
+        </a>
+    </div>
+    <div class="book-editor-row">
+        <div class="book-editor">
+            <span><strong>本书编辑</strong><small>暂无公开资料</small></span>
+            <?php echo sh_wap_book_detail_icon('avatar');?>
+        </div>
+        <div class="book-editor">
+            <span><strong>编辑团队</strong><small>暂无团队资料</small></span>
+            <?php echo sh_wap_book_detail_icon('avatar');?>
+        </div>
+    </div>
+    <a class="book-catalog-row" href="<?php echo sh_wap_book_detail_e(pbcode('chapter', $id));?>">
+        <strong>目录</strong><span><?php echo intval($sh_wap_book_detail['chapters']);?>章<?php echo $over === '完结' ? ' · 完本' : ' · 连载';?><i class="book-detail-chevron" aria-hidden="true"></i></span>
+    </a>
+</section>
+
+<section class="book-fans" aria-labelledby="book-fans-title">
+    <div class="book-fans-heading"><h2 id="book-fans-title">粉丝贡献榜</h2><span>暂无贡献记录</span></div>
+    <ol class="book-fans-podium" aria-label="粉丝榜暂未开放，席位虚位以待">
+        <?php foreach (array(2, 1, 3) as $sh_wap_fan_rank) { ?>
+        <li class="book-fan book-fan--<?php echo $sh_wap_fan_rank;?>">
+            <div class="book-fan-avatar"><?php echo sh_wap_book_detail_icon('avatar');?><?php echo sh_wap_book_detail_icon('crown');?></div>
+            <strong>虚位以待</strong><small>暂无贡献</small>
+        </li>
+        <?php } ?>
+    </ol>
+</section>
+
+<div class="book-redpacket">
+    <button type="button" data-book-notice="发红包功能暂未开放，敬请期待。"><span><?php echo sh_wap_book_detail_icon('packet');?>发红包</span><i class="book-detail-chevron" aria-hidden="true"></i></button>
+</div>
+<div class="book-detail-notice" id="book-detail-notice" role="status" aria-live="polite" aria-atomic="true"></div>

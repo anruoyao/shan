@@ -1,4 +1,9 @@
-<?php require_once(dirname(__FILE__).'/header_inner.html');?>
+<?php
+require_once(dirname(__FILE__).'/../include/book-detail.fun.php');
+if (!isset($sh_wap_book_detail)) $sh_wap_book_detail = sh_wap_book_detail_defaults();
+$sh_wap_book_intro = sh_wap_book_detail_text($description);
+require_once(dirname(__FILE__).'/header_inner.html');
+?>
 <style type="text/css">
 .header.h-inn {
     background: none
@@ -103,11 +108,13 @@
             </div>
         </div>
     </div>
-    <div class="novel novel-merge">
-        <div class="book-summary">
-            <?php echo $description;?>
+    <div class="novel novel-merge book-introduction">
+        <div class="book-summary" id="book-summary">
+            <div class="book-summary-text" id="book-summary-text"><?php echo sh_wap_book_detail_e($sh_wap_book_intro ?: '暂无作品简介。');?></div>
+            <button type="button" class="book-summary-toggle" id="book-summary-toggle" aria-controls="book-summary-text" aria-expanded="false" hidden><span>展开</span><i aria-hidden="true"></i></button>
         </div>
     </div>
+    <?php require(dirname(__FILE__).'/book-panels.html');?>
     <?php
 	if($memberadd=='1'){
 	echo '
@@ -192,3 +199,4 @@ vlof('v', '<?php echo $id;?>', 'no');
 xxxaxd('<?php echo $id;?>');
 lastread('<?php echo $id;?>');
 </script>
+<script src="style/js/book-detail.js?v=20261129a"></script>
