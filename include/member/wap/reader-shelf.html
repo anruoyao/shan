@@ -1,0 +1,56 @@
+<?php global $dsql;?>
+<main class="ru-main ru-library">
+    <header class="ru-library-topbar">
+        <button type="button" data-ru-open="checkin" aria-label="每日签到"><?php echo sh_reader_icon('calendar');?></button>
+        <h1><?php echo $sh_reader_view === 'shelf' ? '我的书架' : '阅读记录';?></h1>
+        <button type="button" data-ru-open="shelf-menu" aria-label="更多阅读选项"><?php echo sh_reader_icon('more');?></button>
+    </header>
+    <?php if ($sh_reader_view === 'shelf') {
+        $sh_reader_features = array_slice($sh_reader_shelf['books'], 0, 3);
+        if (!$sh_reader_features) {
+            foreach ((array) $dsql->all('select id from ay_content where status=1 order by visits desc,id desc limit 3', 1) as $row) {
+                $feature = sh_reader_book($row['id']);
+                if ($feature) $sh_reader_features[] = $feature;
+            }
+        }
+    ?>
+    <?php if ($sh_reader_features) { ?>
+    <section class="ru-featured-scroll" aria-label="每日导读">
+        <?php foreach ($sh_reader_features as $book) { ?>
+        <a class="ru-featured" href="<?php echo sh_reader_e(pbcode('book', intval($book['id']), '', 'all'));?>">
+            <span class="ru-featured__label">每日导读</span>
+            <img src="<?php echo sh_reader_e(sh_reader_image($book['ico']) ?: rtrim(wapbase('all'), '/') . '/style/image/empty.jpg');?>" alt="<?php echo sh_reader_e(sh_reader_text($book['title']));?>的封面" onerror="this.onerror=null;this.src='<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/style/image/empty.jpg');?>'">
+            <span class="ru-featured__info"><strong><?php echo sh_reader_e(sh_reader_text($book['title']));?></strong><span><?php echo sh_reader_e(sh_reader_text($book['author']) ?: '佚名');?></span><span class="ru-featured__tags"><?php if ($book['category']) { ?><small><?php echo sh_reader_e($book['category']);?></small><?php } ?><small><?php echo intval($book['subtitle']) === 1 ? '已完结' : '连载中';?></small></span></span>
+        </a>
+        <?php } ?>
+    </section>
+    <?php } ?>
+    <button class="ru-redpacket-strip" type="button" data-ru-notice="书友红包暂未开放，敬请期待。"><b>红包</b><span>书友红包即将开放，阅读惊喜敬请期待</span><small>更多<?php echo sh_reader_icon('arrow');?></small></button>
+    <?php } ?>
+    <nav class="ru-library-tabs" aria-label="我的阅读">
+        <a href="<?php echo sh_reader_e(sh_reader_member_url('fav'));?>"<?php echo $sh_reader_view === 'shelf' ? ' aria-current="page"' : '';?>>收藏作品 <small><?php echo $sh_reader_view === 'shelf' ? intval($sh_reader_shelf['total']) : '';?></small></a>
+        <a href="<?php echo sh_reader_e(sh_reader_member_url('look'));?>"<?php echo $sh_reader_view === 'history' ? ' aria-current="page"' : '';?>>阅读记录</a>
+    </nav>
+    <?php if (!session('pboot_ucode')) { ?><p class="ru-guest-tip">游客阅读记录仅保存在当前浏览器，<a href="<?php echo sh_reader_e(sh_reader_member_url('login'));?>">登录</a>后可查看账号记录。</p><?php } ?>
+    <section class="ru-shelf-list" aria-label="<?php echo $sh_reader_view === 'shelf' ? '收藏作品' : '最近读过';?>" id="biglist">
+        <?php if ($sh_reader_shelf['books']) { foreach ($sh_reader_shelf['books'] as $book) { $book_id = intval($book['id']); ?>
+        <article class="ru-shelf-book">
+            <a class="ru-shelf-book__cover" href="<?php echo sh_reader_e($book['read_url']);?>"><img src="<?php echo sh_reader_e(sh_reader_image($book['ico']) ?: rtrim(wapbase('all'), '/') . '/style/image/empty.jpg');?>" alt="<?php echo sh_reader_e(sh_reader_text($book['title']));?>的封面" loading="lazy" onerror="this.onerror=null;this.src='<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/style/image/empty.jpg');?>'"></a>
+            <div class="ru-shelf-book__info">
+                <a class="ru-shelf-book__title" id="title<?php echo $book_id;?>" href="<?php echo sh_reader_e($book['read_url']);?>"><?php echo sh_reader_e(sh_reader_text($book['title']));?></a>
+                <p class="ru-shelf-book__latest"><?php echo sh_reader_e(sh_reader_text($book['author']) ?: '佚名');?> <span>| <?php echo sh_reader_e($book['latest'] ?: '暂无章节');?></span></p>
+                <p class="ru-shelf-book__progress"><?php echo $book['progress'] ? '阅读至：' . sh_reader_e($book['progress']) : '尚未开始阅读';?></p>
+                <p class="ru-shelf-book__date"><?php $stamp = strtotime($book['update_time'] ?? ''); echo $stamp ? date('m-d', $stamp) . '更新' : '暂无更新记录';?></p>
+            </div>
+            <details class="ru-book-menu"><summary aria-label="<?php echo sh_reader_e(sh_reader_text($book['title']));?>的更多操作"><?php echo sh_reader_icon('more');?></summary><div>
+                <a href="<?php echo sh_reader_e(pbcode('book', $book_id, '', 'all'));?>">书籍详情</a>
+                <a href="<?php echo sh_reader_e(pbcode('chapter', $book_id, '', 'all'));?>">章节目录</a>
+                <button id="delbox<?php echo $book_id;?>" type="button" data-ru-delete="DEL_<?php echo $my;?>" data-ru-book="<?php echo $book_id;?>"><?php echo $my === 'fav' ? '移出书架' : '删除记录';?></button>
+            </div></details>
+        </article>
+        <?php } } else { ?>
+        <div class="ru-empty"><?php echo sh_reader_icon($sh_reader_view === 'shelf' ? 'shelf' : 'history');?><h2><?php echo $sh_reader_view === 'shelf' ? '书架还空着，等一本心动的书' : '还没有阅读记录';?></h2><p>在山海之间，遇见下一个好故事</p><a class="ru-outline-button" href="<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/?pbcode/shuku/');?>">去书城看看</a></div>
+        <?php } ?>
+    </section>
+    <?php echo sh_reader_pager($sh_reader_shelf['total'], $sh_reader_shelf['page'], 10, sh_reader_member_url($my));?>
+</main>

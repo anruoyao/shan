@@ -1,1 +1,48 @@
-{include file=../../../include/member/pc/index.html}
+<?php
+define('MEMBER_LAYOUT', 1);
+global $my;
+$my = 'index';
+$sh_reader_view = 'center';
+$sh_reader_nav_active = 'user';
+require_once ROOT_PATH . '/wap/include/reader-ui.fun.php';
+$sh_reader_home = sh_reader_home();
+$sh_reader_recent = sh_reader_shelf('history');
+?>
+{include file=../../../include/member/wap/header.html}
+<main class="ru-main ru-center">
+    <a class="ru-center-identity" href="<?php echo sh_reader_e(sh_reader_url('user', $sh_reader_home['ucode']));?>">
+        <?php echo sh_reader_avatar($sh_reader_home['headpic'], $sh_reader_home['nickname']);?>
+        <span class="ru-center-identity__name"><?php echo sh_reader_e($sh_reader_home['nickname']);?><small><?php echo sh_reader_e($sh_reader_home['gname']);?></small></span>
+        <?php echo sh_reader_icon('arrow');?>
+    </a>
+    <section class="ru-menu-grid" aria-label="个人服务">
+        <button type="button" data-ru-notice="关注与粉丝功能暂未开放，敬请期待。"><span class="ru-feature-icon ru-color-green"><?php echo sh_reader_icon('people');?></span><span>关注/粉丝</span></button>
+        <a href="<?php echo sh_reader_e(sh_reader_member_url('umodify'));?>"><span class="ru-feature-icon ru-color-orange"><?php echo sh_reader_icon('profile');?></span><span>个人资料</span></a>
+        <a href="<?php echo sh_reader_e(sh_reader_member_url('yc'));?>"><span class="ru-feature-icon ru-color-olive"><?php echo sh_reader_icon('works');?></span><span>作品管理</span></a>
+        <button type="button" data-ru-notice="关注专栏暂未开放，敬请期待。"><span class="ru-feature-icon ru-color-lime"><?php echo sh_reader_icon('column');?></span><span>关注专栏</span></button>
+        <a href="<?php echo sh_reader_e(sh_reader_member_url('fav'));?>"><span class="ru-feature-icon ru-color-blue"><?php echo sh_reader_icon('star');?></span><span>收藏</span></a>
+        <a href="<?php echo sh_reader_e(sh_reader_member_url('cmt'));?>"><span class="ru-feature-icon ru-color-pink"><?php echo sh_reader_icon('comment');?></span><span>我发布的</span></a>
+    </section>
+    <section class="ru-menu-grid" aria-label="账户与设置">
+        <button type="button" data-ru-open="wallet"><span class="ru-feature-icon ru-color-orange"><?php echo sh_reader_icon('wallet');?></span><span>钱包</span></button>
+        <button type="button" data-ru-open="recharge"><span class="ru-feature-icon ru-color-coral"><?php echo sh_reader_icon('coin');?></span><span>充值中心</span></button>
+        <a href="<?php echo sh_reader_e(sh_reader_member_url('vip'));?>"><span class="ru-feature-icon ru-color-orange"><?php echo sh_reader_icon('crown');?></span><span>会员</span></a>
+        <button type="button" data-ru-open="checkin"><span class="ru-feature-icon ru-color-gold"><?php echo sh_reader_icon('calendar');?></span><span>任务</span></button>
+        <button type="button" data-ru-notice="消息功能暂未开放，敬请期待。"><span class="ru-feature-icon ru-color-blue"><?php echo sh_reader_icon('bell');?></span><span>消息</span></button>
+        <button type="button" data-ru-open="settings"><span class="ru-feature-icon ru-color-purple"><?php echo sh_reader_icon('settings');?></span><span>设置</span></button>
+    </section>
+    <section class="ru-recent" aria-labelledby="ru-recent-title">
+        <a class="ru-section-heading" href="<?php echo sh_reader_e(sh_reader_member_url('look'));?>"><h2 id="ru-recent-title"><span class="ru-color-gold"><?php echo sh_reader_icon('history');?></span>浏览记录</h2><?php echo sh_reader_icon('arrow');?></a>
+        <?php if ($sh_reader_recent['books']) { ?>
+        <div class="ru-recent-scroll">
+            <?php foreach ($sh_reader_recent['books'] as $book) { ?>
+            <a class="ru-recent-book" href="<?php echo sh_reader_e($book['read_url']);?>"><img src="<?php echo sh_reader_e(sh_reader_image($book['ico']) ?: rtrim(wapbase('all'), '/') . '/style/image/empty.jpg');?>" alt="<?php echo sh_reader_e(sh_reader_text($book['title']));?>的封面" loading="lazy" onerror="this.onerror=null;this.src='<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/style/image/empty.jpg');?>'"><span><?php echo sh_reader_e(sh_reader_text($book['title']));?></span></a>
+            <?php } ?>
+        </div>
+        <?php } else { ?>
+        <div class="ru-empty ru-empty--compact"><?php echo sh_reader_icon('history');?><p>还没有浏览记录</p><a href="<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/?pbcode/shuku/');?>">去发现喜欢的故事</a></div>
+        <?php } ?>
+    </section>
+</main>
+{include file=../../../include/member/wap/reader-panels.html}
+{include file=../../../include/member/wap/footer.html}

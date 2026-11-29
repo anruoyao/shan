@@ -382,8 +382,7 @@ class MemberController extends Controller
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
-        // 移动端沿用现有会员中心模板，PC 使用个人中心模板
-        $this->tpl(is_mobile() ? 'ucenter' : __FUNCTION__, is_mobile());
+        $this->tpl(__FUNCTION__, is_mobile());
     }
 
     // 用户中心
@@ -395,7 +394,8 @@ class MemberController extends Controller
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
-        $this->tpl(__FUNCTION__);
+        // 移动端展示读者个人中心，作品管理仍沿用原作者工作台。
+        $this->tpl(__FUNCTION__, is_mobile());
     }
 
     // 作者等级

@@ -42,14 +42,14 @@
         </a>
     </div>
     <div class="book-editor-row">
-        <div class="book-editor">
-            <span><strong>本书编辑</strong><small>暂无公开资料</small></span>
+        <a class="book-editor" href="<?php echo sh_wap_book_detail_e(rtrim(wapbase('all'), '/') . '/?pbcode/profile/' . (!empty($sh_wap_book_detail['editor']) ? 'editor/' . intval($sh_wap_book_detail['editor']['id']) : 'team/0') . '/');?>">
+            <span><strong>本书编辑</strong><small><?php echo sh_wap_book_detail_e($sh_wap_book_detail['editor']['name'] ?? '暂无公开资料');?></small></span>
             <?php echo sh_wap_book_detail_icon('avatar');?>
-        </div>
-        <div class="book-editor">
-            <span><strong>编辑团队</strong><small>暂无团队资料</small></span>
+        </a>
+        <a class="book-editor" href="<?php echo sh_wap_book_detail_e(rtrim(wapbase('all'), '/') . '/?pbcode/profile/team/' . intval($sh_wap_book_detail['team']['id'] ?? 0) . '/');?>">
+            <span><strong>编辑团队</strong><small><?php echo sh_wap_book_detail_e($sh_wap_book_detail['team']['name'] ?? '暂无团队资料');?></small></span>
             <?php echo sh_wap_book_detail_icon('avatar');?>
-        </div>
+        </a>
     </div>
     <a class="book-catalog-row" href="<?php echo sh_wap_book_detail_e(pbcode('chapter', $id));?>">
         <strong>目录</strong><span><?php echo intval($sh_wap_book_detail['chapters']);?>章<?php echo $over === '完结' ? ' · 完本' : ' · 连载';?><i class="book-detail-chevron" aria-hidden="true"></i></span>

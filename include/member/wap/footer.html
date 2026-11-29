@@ -1,3 +1,4 @@
+<?php if (!isset($sh_reader_view)) { ?>
 <div class="footer">
     <div class="center">
         <p class="jf">
@@ -17,6 +18,10 @@
         ?>
     </div>
 </div>
+<?php } else { require ROOT_PATH . '/wap/template/reader-nav.html'; ?>
+<div class="ru-toast" id="ru-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<noscript><p class="ru-noscript">启用 JavaScript 可使用菜单弹窗；页面链接仍可正常访问。</p></noscript>
+<?php } ?>
 <?php
 $sh_member_auth_mode = isset($my) ? $my : '';
 if ((!isset($_GET['auth_modal']) || $_GET['auth_modal'] !== '1') && !in_array($sh_member_auth_mode, array('login', 'register'), true)):
@@ -47,7 +52,7 @@ if (typeof(IntersectionObserver) == 'function') {
 }
 translateInitilization();
 var jianfancookie = big5_getCookie(targetEncodingCookie);
-if (jianfancookie == '1') {
+if (jianfancookie == '1' && $id('zh_visits_s') && $id('zh_visits_t')) {
     $id('zh_visits_s').className = '';
     $id('zh_visits_t').className = 'cur';
     translateBody();

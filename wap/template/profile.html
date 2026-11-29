@@ -1,0 +1,90 @@
+<?php
+$profile = $sh_reader_profile;
+$is_author = $profile['type'] === 'author';
+$is_user = $profile['type'] === 'user';
+$is_staff = !$is_author && !$is_user;
+$profile_label = array('user' => '个人主页', 'author' => '作者主页', 'editor' => '编辑主页', 'team' => '编辑组主页')[$profile['type']];
+$sh_reader_nav_active = 'user';
+$is_directory = $profile['type'] === 'team' && !$profile['id'];
+?>
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <title><?php echo sh_reader_e($profile['name']);?> - <?php echo $profile_label;?></title>
+    <base href="<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/');?>">
+    <link rel="shortcut icon" href="favicon.ico">
+    <link rel="stylesheet" href="style/css/reader-ui.css?v=20261129b">
+    <script src="style/js/reader-ui.js?v=20261129b" defer></script>
+</head>
+<body class="ru-page ru-page--profile">
+<main class="ru-main ru-profile">
+    <header class="ru-profile-topbar"><a href="<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/');?>" data-ru-back aria-label="返回"><?php echo sh_reader_icon('back');?></a><span><?php echo $is_directory ? '编辑与团队' : $profile_label;?></span><a href="<?php echo sh_reader_e(sh_reader_member_url('index'));?>" aria-label="个人中心"><?php echo sh_reader_icon('user');?></a></header>
+    <section class="ru-profile-hero" aria-labelledby="ru-profile-name">
+        <div class="ru-profile-hero__avatar"><?php echo sh_reader_avatar($profile['avatar'], $profile['name']);?><?php if ($is_author && $profile['level'] !== null) { ?><span class="ru-level-badge">Lv<?php echo intval($profile['level']);?></span><?php } ?></div>
+        <h1 id="ru-profile-name"><?php echo sh_reader_e($is_directory ? '编辑与团队' : $profile['name']);?></h1>
+        <div class="ru-profile-badges">
+            <span><?php echo $is_author ? ($profile['level'] > 0 ? '签约作者' : '作者') : ($is_user ? sh_reader_e($profile['group'] ?: '书友') : ($is_directory ? '山海编辑团队' : $profile_label));?></span>
+            <?php if ($profile['title']) { ?><span class="ru-honor-badge"><?php echo sh_reader_e($profile['title']);?></span><?php } ?>
+            <?php foreach ($profile['honors'] as $honor) { ?><span class="ru-honor-badge"><?php echo sh_reader_e($honor);?></span><?php } ?>
+        </div>
+        <p class="ru-profile-bio"><?php echo sh_reader_e($profile['bio'] ?: ($is_directory ? '与编辑相遇，让好故事被更多人看见。' : ($profile['found'] ? '还没有填写简介' : '暂无公开资料')));?></p>
+        <?php if ($profile['team']) { ?><a class="ru-team-link" href="<?php echo sh_reader_e(sh_reader_url('team', $profile['team']['id']));?>">所属编辑组 · <?php echo sh_reader_e($profile['team']['name']);?><?php echo sh_reader_icon('arrow');?></a><?php } ?>
+        <?php if ($is_author) { ?>
+        <dl class="ru-profile-stats"><div><dt><?php echo sh_reader_num($profile['words']);?></dt><dd>累计字数</dd></div><div><dt><?php echo intval($profile['days']);?>天</dt><dd>加入天数</dd></div><div><dt><?php echo sh_reader_num($profile['fans']);?></dt><dd>作品收藏</dd></div><div><dt>—</dt><dd>关注TA</dd></div></dl>
+        <?php } elseif ($is_user) { ?>
+        <dl class="ru-profile-stats"><div><dt>—</dt><dd>获得徽章</dd></div><div><dt><?php echo count($profile['honors']) + ($profile['title'] ? 1 : 0);?></dt><dd>荣誉称号</dd></div><div><dt>—</dt><dd>大神之光</dd></div><div><dt>—</dt><dd>全订作品</dd></div></dl>
+        <?php } elseif (!$is_directory) { ?>
+        <dl class="ru-profile-stats ru-profile-stats--staff"><?php if ($profile['type'] === 'team') { ?><div><dt><?php echo count($profile['editors']);?></dt><dd>本组编辑</dd></div><?php } ?><div><dt><?php echo intval($profile['author_count']);?></dt><dd>签约作者</dd></div><div><dt><?php echo intval($profile['book_count']);?></dt><dd>签约作品</dd></div></dl>
+        <?php } ?>
+    </section>
+    <?php if ($is_author) { ?>
+    <button class="ru-profile-card ru-fan-title" type="button" data-ru-notice="粉丝称号功能暂未开放，敬请期待。"><span><strong>粉丝称号</strong><small>暂无粉丝称号</small></span><?php echo sh_reader_icon('arrow');?></button>
+    <?php } ?>
+    <?php if ($is_directory && $profile['teams']) { ?>
+    <section class="ru-profile-card"><div class="ru-section-heading"><h2>编辑组</h2><span><?php echo count($profile['teams']);?>组</span></div><div class="ru-people-grid">
+        <?php foreach ($profile['teams'] as $person) { ?><a href="<?php echo sh_reader_e(sh_reader_url('team', $person['id']));?>"><?php echo sh_reader_avatar($person['avatar'], $person['name']);?><strong><?php echo sh_reader_e($person['name']);?></strong><small><?php echo sh_reader_e($person['bio'] ?: '查看编辑组');?></small></a><?php } ?>
+    </div></section>
+    <?php } ?>
+    <?php if ($profile['type'] === 'team') { ?>
+    <section class="ru-profile-card"><div class="ru-section-heading"><h2><?php echo $is_directory ? '编辑团队' : '本组编辑';?></h2><span><?php echo count($profile['editors']);?>位</span></div>
+        <?php if ($profile['editors']) { ?><div class="ru-people-grid"><?php foreach ($profile['editors'] as $person) { ?>
+        <a href="<?php echo sh_reader_e(sh_reader_url('editor', $person['id']));?>"><?php echo sh_reader_avatar($person['avatar'], $person['name']);?><strong><?php echo sh_reader_e($person['name']);?></strong><small><?php echo sh_reader_e($person['bio'] ?: '查看编辑主页');?></small></a>
+        <?php } ?></div><?php } else { ?><div class="ru-empty ru-empty--compact"><?php echo sh_reader_icon('people');?><p>暂无公开编辑资料</p></div><?php } ?>
+    </section>
+    <?php } ?>
+    <?php if ($is_staff && !$is_directory) { ?>
+    <section class="ru-profile-card"><div class="ru-section-heading"><h2>签约作者</h2><span><?php echo intval($profile['author_count']);?>位</span></div>
+        <?php if ($profile['authors']) { ?><div class="ru-people-grid"><?php foreach ($profile['authors'] as $person) { ?>
+        <a href="<?php echo sh_reader_e(sh_reader_url('author', $person['ucode']));?>"><?php echo sh_reader_avatar($person['headpic'], sh_reader_text($person['nickname']));?><strong><?php echo sh_reader_e(sh_reader_text($person['nickname']) ?: '作者');?></strong><small>签约作者</small></a>
+        <?php } ?></div><?php echo sh_reader_pager($profile['author_count'], $profile['author_page'], 12, $profile['url'], 'authors_page');?><?php } else { ?><div class="ru-empty ru-empty--compact"><?php echo sh_reader_icon('people');?><p>暂无可展示的签约作者</p></div><?php } ?>
+    </section>
+    <?php } ?>
+    <?php if (!$is_directory && (!$is_user || $profile['book_count'])) { ?>
+    <section class="ru-profile-card"><div class="ru-section-heading"><h2><?php echo $is_staff ? '签约作品' : '全部作品';?></h2><span><?php echo intval($profile['book_count']);?>部</span></div>
+        <?php if ($profile['books']) { ?><div class="ru-work-list"><?php foreach ($profile['books'] as $book) { ?>
+        <a class="ru-work" href="<?php echo sh_reader_e(pbcode('book', intval($book['id']), '', 'all'));?>"><img src="<?php echo sh_reader_e(sh_reader_image($book['ico']) ?: 'style/image/empty.jpg');?>" alt="<?php echo sh_reader_e(sh_reader_text($book['title']));?>的封面" loading="lazy" onerror="this.onerror=null;this.src='style/image/empty.jpg'"><span><strong><?php echo sh_reader_e(sh_reader_text($book['title']));?></strong><small><?php echo sh_reader_e(sh_reader_text($book['category']) ?: '小说');?> · <?php echo intval($book['subtitle']) === 1 ? '完结' : '连载';?> · <?php echo sh_reader_num($book['subscode']);?>字</small><span><?php echo sh_reader_e(sh_reader_text($book['description']) ?: '暂无作品简介');?></span></span></a>
+        <?php } ?></div><?php echo sh_reader_pager($profile['book_count'], $profile['works_page'], 12, $profile['url'], 'works_page');?><?php } else { ?><div class="ru-empty ru-empty--compact"><?php echo sh_reader_icon('shelf');?><p><?php echo $is_staff ? '暂无可展示的签约作品' : '暂无公开作品';?></p></div><?php } ?>
+    </section>
+    <?php } ?>
+    <?php if ($is_user) { ?>
+    <section class="ru-profile-card"><div class="ru-section-heading"><h2>TA的书评</h2><span><?php echo intval($profile['comment_count']);?>条</span></div>
+        <?php if ($profile['comments']) { foreach ($profile['comments'] as $comment) { ?>
+        <article class="ru-comment">
+            <div class="ru-comment__who"><?php echo sh_reader_avatar($profile['avatar'], $profile['name']);?><strong><?php echo sh_reader_e($profile['name']);?></strong></div>
+            <p><?php echo sh_reader_e(sh_reader_text($comment['comment']));?></p>
+            <a class="ru-comment__book" href="<?php echo sh_reader_e(pbcode('book', intval($comment['book_id']), '', 'all'));?>"><?php echo sh_reader_icon('shelf');?><span>《<?php echo sh_reader_e(sh_reader_text($comment['title']));?>》</span><?php echo sh_reader_icon('arrow');?></a>
+            <footer><time><?php echo sh_reader_e($comment['create_time']);?></time><button type="button" data-ru-notice="请进入书籍详情页查看和回复书评。 ">评论<?php echo sh_reader_icon('comment');?></button></footer>
+        </article>
+        <?php } echo sh_reader_pager($profile['comment_count'], $profile['page'], 10, $profile['url']); } else { ?><div class="ru-empty ru-empty--compact"><?php echo sh_reader_icon('comment');?><p>还没有公开发表的书评</p></div><?php } ?>
+    </section>
+    <?php } ?>
+    <?php if ($is_author && $profile['id']) { ?><a class="ru-profile-switch" href="<?php echo sh_reader_e(sh_reader_url('user', $profile['id']));?>">查看TA的个人主页<?php echo sh_reader_icon('arrow');?></a><?php } ?>
+    <?php if ($is_user && $profile['book_count']) { ?><a class="ru-profile-switch" href="<?php echo sh_reader_e(sh_reader_url('author', $profile['id']));?>">查看TA的作者主页<?php echo sh_reader_icon('arrow');?></a><?php } ?>
+    <?php if (!$is_staff && $profile['found']) { ?><div class="ru-follow"><button type="button" data-ru-notice="关注功能暂未开放，敬请期待。"><b>＋</b> 关注</button></div><?php } ?>
+</main>
+<?php require __DIR__ . '/reader-nav.html';?>
+<div class="ru-toast" id="ru-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

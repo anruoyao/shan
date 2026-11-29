@@ -1,0 +1,52 @@
+<div class="ru-modal" id="ru-modal" hidden>
+    <button class="ru-modal__backdrop" type="button" data-ru-close aria-label="关闭弹窗" tabindex="-1"></button>
+    <section class="ru-modal__sheet" role="dialog" aria-modal="true" aria-labelledby="ru-panel-title" tabindex="-1">
+        <header class="ru-modal__head"><h2 id="ru-panel-title">阅读服务</h2><button type="button" data-ru-close aria-label="关闭">×</button></header>
+        <div class="ru-panel" data-ru-panel="checkin" hidden>
+            <div class="ru-checkin-icon"><?php echo sh_reader_icon('calendar');?></div>
+            <h3 class="ru-panel__headline">每天签到，积攒阅读好礼</h3>
+            <p class="ru-panel__sub">每日签到可得 <b>50</b> 积分</p>
+            <div class="ru-week" aria-label="连续签到示意，签到功能暂未开放"><?php foreach (array('一', '二', '三', '四', '五', '六', '日') as $day) { ?><span><small>周<?php echo $day;?></small><?php echo sh_reader_icon('coin');?><b>+50</b></span><?php } ?></div>
+            <button class="ru-primary" type="button" data-ru-notice="签到暂未开放，开放后每日签到可得 50 积分。">签到领积分 · 敬请期待</button>
+            <button class="ru-text-button" type="button" data-ru-open="tickets">查看积分兑换规则<?php echo sh_reader_icon('arrow');?></button>
+        </div>
+        <div class="ru-panel" data-ru-panel="wallet" hidden>
+            <div class="ru-wallet-balance"><span>我的书币</span><strong>—</strong><small>书币服务暂未开放</small></div>
+            <div class="ru-wallet-stats"><div><strong><?php echo sh_reader_e($sh_reader_home['score']);?></strong><span>现有积分</span></div><div><strong><?php echo sh_reader_e($sh_reader_home['jinbi']);?></strong><span>现有金币</span></div></div>
+            <div class="ru-ticket-balances"><span>月票<b>—</b></span><span>推荐票<b>—</b></span><span>催更票<b>—</b></span></div>
+            <button class="ru-primary" type="button" data-ru-open="recharge">充值书币</button>
+            <button class="ru-setting-row" type="button" data-ru-open="tickets"><span>票券兑换</span><?php echo sh_reader_icon('arrow');?></button>
+            <a class="ru-setting-row" href="<?php echo sh_reader_e(sh_reader_member_url('money'));?>"><span>现有金币账户与充值记录</span><?php echo sh_reader_icon('arrow');?></a>
+        </div>
+        <div class="ru-panel" data-ru-panel="recharge" hidden>
+            <p class="ru-panel__sub">充值 <b>1 元</b> 可得 <b>100 书币</b></p>
+            <div class="ru-recharge-options" role="group" aria-label="选择充值金额">
+                <?php foreach (array(6, 18, 30, 68, 128, 328) as $index => $amount) { ?>
+                <button type="button" data-ru-amount="<?php echo $amount;?>" aria-pressed="<?php echo $index === 0 ? 'true' : 'false';?>"><strong><?php echo $amount * 100;?><small>书币</small></strong><span>¥<?php echo $amount;?></span></button>
+                <?php } ?>
+            </div>
+            <button class="ru-primary" id="ru-recharge-submit" type="button" data-ru-notice="书币充值暂未开放，当前不会发起支付。">¥6 充值 · 暂未开放</button>
+            <p class="ru-panel__footnote">书币与现有金币分开展示，书币服务开放后可用于兑换月票。</p>
+        </div>
+        <div class="ru-panel" data-ru-panel="tickets" hidden>
+            <div class="ru-points-strip"><span>现有积分</span><strong><?php echo sh_reader_e($sh_reader_home['score']);?></strong><button type="button" data-ru-open="checkin">签到赚积分<?php echo sh_reader_icon('arrow');?></button></div>
+            <div class="ru-exchange-list">
+                <?php foreach (array(array('推荐票', '10 积分', 'recommend'), array('催更票', '100 积分', 'urge'), array('月票', '500 书币', 'monthly')) as $ticket) { ?>
+                <div class="ru-exchange"><span class="ru-feature-icon ru-color-<?php echo $ticket[2];?>"><?php echo sh_reader_icon('ticket');?></span><span><strong><?php echo $ticket[0];?></strong><small><?php echo $ticket[1];?> / 张</small></span><button type="button" data-ru-notice="<?php echo $ticket[0];?>兑换暂未开放，当前不会扣除积分或书币。">兑换</button></div>
+                <?php } ?>
+            </div>
+            <p class="ru-panel__footnote">票券兑换服务暂未开放，敬请期待。</p>
+        </div>
+        <div class="ru-panel" data-ru-panel="settings" hidden>
+            <a class="ru-setting-row" href="<?php echo sh_reader_e(sh_reader_member_url('umodify'));?>"><span>个人资料与账号设置</span><?php echo sh_reader_icon('arrow');?></a>
+            <a class="ru-setting-row" href="<?php echo sh_reader_e(sh_reader_member_url('yc'));?>"><span>作者工作台</span><?php echo sh_reader_icon('arrow');?></a>
+            <a class="ru-setting-row" href="<?php echo sh_reader_e(sh_reader_url('user', $sh_reader_home['ucode']));?>"><span>我的公开主页</span><?php echo sh_reader_icon('arrow');?></a>
+            <a class="ru-setting-row" href="<?php echo sh_reader_e(sh_reader_url('team'));?>"><span>编辑与团队</span><?php echo sh_reader_icon('arrow');?></a>
+            <a class="ru-setting-row ru-danger" href="<?php echo sh_reader_e(sh_reader_member_url('logout'));?>" data-ru-confirm="确定退出当前账号吗？"><span>退出登录</span><?php echo sh_reader_icon('arrow');?></a>
+        </div>
+        <div class="ru-panel" data-ru-panel="shelf-menu" hidden>
+            <a class="ru-setting-row" href="<?php echo sh_reader_e(sh_reader_member_url('look'));?>"><span>阅读记录</span><?php echo sh_reader_icon('arrow');?></a>
+            <a class="ru-setting-row" href="<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/?pbcode/shuku/');?>"><span>去书城找书</span><?php echo sh_reader_icon('arrow');?></a>
+        </div>
+    </section>
+</div>

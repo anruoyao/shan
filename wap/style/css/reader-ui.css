@@ -1,0 +1,267 @@
+/* 仅作用于书架、读者个人中心及公开主页。 */
+body.ru-page {
+    margin: 0 auto;
+    max-width: 830px;
+    min-height: 100vh;
+    background: #fff;
+    color: #292a2e;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+}
+.ru-page *, .ru-page *::before, .ru-page *::after { box-sizing: border-box; }
+.ru-page h1, .ru-page h2, .ru-page h3, .ru-page p, .ru-page dl, .ru-page dd { margin: 0; }
+.ru-page a, .ru-page a:visited { color: inherit; text-decoration: none; }
+.ru-page button { border: 0; margin: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ru-page button:focus-visible, .ru-page a:focus-visible, .ru-page summary:focus-visible { outline: 2px solid #858da8; outline-offset: 3px; }
+.ru-page [hidden] { display: none !important; }
+.ru-page img { display: block; max-width: 100%; }
+.ru-icon { display: inline-block; flex: 0 0 auto; width: 24px; height: 24px; vertical-align: middle; }
+.ru-main { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
+.ru-page .ru-bottom-nav {
+    position: fixed;
+    z-index: 40;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    max-width: 830px;
+    margin: 0 auto;
+    padding: 6px 0 calc(5px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid #efeff1;
+    background: rgba(255, 255, 255, .98);
+}
+.ru-bottom-nav a { display: flex; min-height: 44px; align-items: center; justify-content: center; flex-direction: column; gap: 3px; color: #bebfc4 !important; font-size: 10px; }
+.ru-bottom-nav a .ru-icon { width: 22px; height: 22px; fill: #eeeeef; stroke-width: 1.4; }
+.ru-bottom-nav a[aria-current="page"] { color: #555d78 !important; }
+.ru-bottom-nav a[aria-current="page"] .ru-icon { fill: #a2a8b9; }
+.ru-avatar { position: relative; display: inline-flex; width: 54px; height: 54px; flex: 0 0 auto; border-radius: 50%; overflow: hidden; background: #eeedf6; }
+.ru-avatar > .ru-icon, .ru-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ru-color-green { color: #4bbb7d; }
+.ru-color-orange { color: #ffa135; }
+.ru-color-olive { color: #91a36a; }
+.ru-color-lime { color: #a9c95b; }
+.ru-color-blue { color: #65c9e8; }
+.ru-color-pink { color: #f498a6; }
+.ru-color-coral { color: #f88b72; }
+.ru-color-gold { color: #f7ca4c; }
+.ru-color-purple { color: #9e83e4; }
+.ru-color-recommend { color: #f0bf42; }
+.ru-color-urge { color: #ef9277; }
+.ru-color-monthly { color: #8b99d7; }
+.ru-feature-icon { display: inline-flex; width: 35px; height: 35px; align-items: center; justify-content: center; }
+.ru-feature-icon .ru-icon { width: 29px; height: 29px; stroke-width: 1.8; fill: currentColor; fill-opacity: .15; }
+.ru-center { padding-right: 12px; padding-left: 12px; }
+.ru-center-identity { display: flex; min-height: 112px; align-items: center; gap: 16px; padding: 20px 8px; }
+.ru-center-identity__name { display: flex; min-width: 0; flex: 1; align-items: center; flex-wrap: wrap; gap: 7px; font-size: 18px; overflow-wrap: anywhere; }
+.ru-center-identity__name small { padding: 1px 8px; border-radius: 12px; background: #596177; color: #fff; font-size: 10px; }
+.ru-center-identity > .ru-icon { width: 16px; height: 16px; color: #c1c2c8; }
+.ru-menu-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; margin-bottom: 12px; padding: 12px 4px; border-radius: 12px; background: #f6f6f7; }
+.ru-menu-grid > a, .ru-menu-grid > button { display: flex; min-width: 0; min-height: 77px; align-items: center; justify-content: center; flex-direction: column; gap: 7px; font-size: 13px; }
+.ru-menu-grid > a:active, .ru-menu-grid > button:active { opacity: .6; }
+.ru-section-heading { display: flex; min-height: 46px; align-items: center; justify-content: space-between; gap: 10px; }
+.ru-section-heading h2 { display: flex; min-width: 0; align-items: center; gap: 7px; font-size: 16px; font-weight: 600; }
+.ru-section-heading > span { color: #999ba2; font-size: 12px; white-space: nowrap; }
+.ru-section-heading > .ru-icon { width: 15px; height: 15px; color: #b8bac1; }
+.ru-recent .ru-section-heading h2 { font-size: 13px; font-weight: 400; }
+.ru-recent .ru-section-heading h2 .ru-icon { width: 17px; height: 17px; }
+.ru-recent-scroll { display: flex; gap: 10px; margin-right: -12px; padding-right: 12px; padding-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
+.ru-recent-scroll::-webkit-scrollbar, .ru-featured-scroll::-webkit-scrollbar { display: none; }
+.ru-recent-book { width: 74px; flex: 0 0 74px; }
+.ru-recent-book img { width: 74px; height: 100px; border-radius: 2px; object-fit: cover; background: #f1efeb; }
+.ru-recent-book span { display: -webkit-box; margin-top: 6px; color: #8e9097; font-size: 11px; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ru-library-topbar { display: flex; min-height: 60px; align-items: center; justify-content: space-between; padding: 0 12px; }
+.ru-library-topbar h1 { font-size: 18px; font-weight: 500; }
+.ru-library-topbar > button { display: grid; width: 40px; height: 44px; place-items: center; color: #7b8298; }
+.ru-library-topbar > button .ru-icon { width: 21px; height: 21px; }
+.ru-featured-scroll { display: flex; gap: 12px; padding: 7px 16px 14px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.ru-featured { position: relative; display: flex; width: 90%; min-height: 112px; flex: 0 0 90%; align-items: center; gap: 14px; padding: 14px; border-radius: 6px; background: #787f96; color: #fff !important; scroll-snap-align: center; }
+.ru-featured:nth-child(2) { background: #8b8694; }
+.ru-featured:nth-child(3) { background: #768d93; }
+.ru-featured > img { width: 58px; height: 80px; flex: 0 0 58px; object-fit: cover; background: #e4e1db; }
+.ru-featured__info { display: flex; min-width: 0; align-self: stretch; flex: 1; flex-direction: column; justify-content: space-between; padding: 3px 0; }
+.ru-featured__info > strong { display: -webkit-box; padding-right: 28px; font-size: 15px; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ru-featured__info > span { color: #e1e0e9; font-size: 12px; }
+.ru-featured__label { position: absolute; top: 0; right: 0; padding: 3px 7px; border-radius: 0 6px 0 6px; background: rgba(255, 255, 255, .24); color: #f6f5fa; font-size: 10px; }
+.ru-featured__tags { display: flex; flex-wrap: wrap; gap: 5px; }
+.ru-featured__tags small { padding: 1px 7px; border-radius: 12px; background: #ac97c4; color: #fff; font-size: 10px; }
+.ru-redpacket-strip { display: flex !important; width: calc(100% - 32px); min-height: 32px; align-items: center; gap: 6px; margin: 0 16px 14px !important; padding: 5px 8px !important; border-radius: 5px; background: #f6f6f7 !important; color: #97989e !important; font-size: 10px !important; text-align: left; }
+.ru-redpacket-strip > b { padding: 0 5px; border-radius: 3px; background: #f18b7e; color: #fff; font-size: 10px; font-weight: 500; white-space: nowrap; }
+.ru-redpacket-strip > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ru-redpacket-strip > small { display: flex; align-items: center; font-size: 10px; white-space: nowrap; }
+.ru-redpacket-strip .ru-icon { width: 12px; height: 12px; }
+.ru-library-tabs { display: flex; min-height: 44px; align-items: center; gap: 24px; padding: 0 16px; border-top: 5px solid #f4f4f6; border-bottom: 1px solid #f1f1f3; }
+.ru-library-tabs a { position: relative; display: flex; min-height: 42px; align-items: center; gap: 5px; color: #a1a1a8; font-size: 12px; }
+.ru-library-tabs a[aria-current="page"] { color: #535b76; font-weight: 600; }
+.ru-library-tabs a[aria-current="page"]::after { position: absolute; bottom: 0; left: 0; width: 20px; height: 2px; border-radius: 2px; background: #777f98; content: ''; }
+.ru-library-tabs small { font-size: 10px; font-weight: 400; }
+.ru-shelf-book { position: relative; display: flex; min-height: 144px; gap: 14px; padding: 18px 16px; border-bottom: 1px solid #f1f1f3; }
+.ru-shelf-book__cover { width: 74px; height: 102px; flex: 0 0 74px; }
+.ru-shelf-book__cover img { width: 100%; height: 100%; object-fit: cover; background: #f1efeb; }
+.ru-shelf-book__info { display: flex; min-width: 0; flex: 1; flex-direction: column; justify-content: space-between; padding: 0 16px 1px 0; }
+.ru-shelf-book__title { display: -webkit-box; font-size: 15px; font-weight: 500; line-height: 1.45; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ru-shelf-book__latest, .ru-shelf-book__progress, .ru-shelf-book__date { color: #98999f; font-size: 11px; line-height: 1.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ru-shelf-book__latest { margin-top: 5px !important; }
+.ru-book-menu { position: absolute; right: 8px; bottom: 14px; z-index: 2; }
+.ru-book-menu[open] { z-index: 5; }
+.ru-book-menu summary { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 50%; background: #f6f6f7; cursor: pointer; list-style: none; }
+.ru-book-menu summary::-webkit-details-marker { display: none; }
+.ru-book-menu summary .ru-icon { width: 17px; height: 17px; }
+.ru-book-menu > div { position: absolute; right: 0; bottom: 39px; width: 124px; padding: 5px 0; border: 1px solid #efeff3; border-radius: 8px; background: #fff; box-shadow: 0 5px 24px #23283b15; }
+.ru-book-menu > div > a, .ru-book-menu > div > button { display: block; width: 100%; padding: 10px 14px; text-align: left; font-size: 12px; }
+.ru-book-menu button { color: #c96b68; }
+.ru-book-menu > div > :hover { background: #f7f7f9; }
+.ru-empty { display: flex; min-height: 250px; align-items: center; justify-content: center; flex-direction: column; gap: 10px; padding: 32px 16px; color: #a4a5ae; text-align: center; }
+.ru-empty > .ru-icon { width: 38px; height: 38px; color: #c8cbd7; stroke-width: 1.3; }
+.ru-empty h2 { color: #7e8394; font-size: 14px; font-weight: 500; }
+.ru-empty p { font-size: 12px; }
+.ru-empty > a { color: #7a829d; font-size: 12px; }
+.ru-outline-button { margin-top: 5px; padding: 7px 20px; border: 1px solid #ced1de; border-radius: 20px; }
+.ru-empty--compact { min-height: 120px; gap: 8px; padding: 22px 10px; }
+.ru-empty--compact > .ru-icon { width: 29px; height: 29px; }
+.ru-guest-tip { padding: 10px 16px; background: #faf9f6; color: #aaa297; font-size: 11px; }
+.ru-guest-tip a { color: #85715b; }
+.ru-pagination { display: flex; min-height: 60px; align-items: center; justify-content: center; gap: 24px; padding: 10px; color: #8b8f9f; font-size: 12px; }
+.ru-pagination a { padding: 7px 12px; border: 1px solid #e9e9ef; border-radius: 5px; }
+.ru-page .ru-modal { position: fixed; z-index: 100; inset: 0; }
+.ru-modal__backdrop { position: absolute; inset: 0; width: 100%; height: 100%; background: #20233066 !important; }
+.ru-modal__sheet { position: absolute; right: 0; bottom: 0; left: 0; width: 100%; max-width: 620px; max-height: 88vh; max-height: 88dvh; margin: 0 auto; padding: 0 20px calc(22px + env(safe-area-inset-bottom, 0px)); border-radius: 20px 20px 0 0; background: #fff; overflow-y: auto; overscroll-behavior: contain; }
+.ru-modal__head { display: flex; min-height: 66px; align-items: center; justify-content: space-between; }
+.ru-modal__head h2 { font-size: 18px; font-weight: 600; }
+.ru-modal__head > button { display: grid; width: 40px; height: 40px; place-items: center; color: #a4a6af; font-size: 26px; }
+.ru-panel__headline { text-align: center; font-size: 18px; font-weight: 600; }
+.ru-panel__sub { margin: 6px 0 22px !important; color: #92949e; font-size: 13px; text-align: center; }
+.ru-panel__sub b { color: #bd9270; font-weight: 500; }
+.ru-checkin-icon { margin: 3px auto 13px; color: #e0b776; text-align: center; }
+.ru-checkin-icon > .ru-icon { width: 52px; height: 52px; fill: #fff6de; stroke-width: 1.2; }
+.ru-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 24px 0; }
+.ru-week > span { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 10px; padding: 9px 0; border-radius: 7px; background: #faf6ef; color: #c29b69; }
+.ru-week small { font-size: 10px; color: #aba69f; }
+.ru-week b { font-size: 10px; font-weight: 500; }
+.ru-week .ru-icon { width: 20px; height: 20px; }
+.ru-primary { display: block; width: 100%; min-height: 45px; padding: 10px 12px !important; border-radius: 24px; background: #727b96 !important; color: #fff !important; text-align: center; font-size: 14px !important; }
+.ru-text-button { display: flex; min-height: 42px; align-items: center; justify-content: center; gap: 3px; margin: 5px auto 0 !important; color: #9b9daa !important; font-size: 11px !important; }
+.ru-text-button .ru-icon { width: 12px; height: 12px; }
+.ru-panel__footnote { margin-top: 14px !important; color: #a4a5ad; font-size: 11px; line-height: 1.8; text-align: center; }
+.ru-wallet-balance { display: flex; align-items: center; flex-direction: column; padding: 10px 0 16px; color: #92949e; }
+.ru-wallet-balance > strong { margin: 4px 0; color: #656f8c; font-size: 36px; font-weight: 600; }
+.ru-wallet-balance > small { font-size: 10px; }
+.ru-wallet-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 22px; padding: 14px 0; border-radius: 10px; background: #f7f7fa; }
+.ru-wallet-stats > div { display: flex; align-items: center; flex-direction: column; gap: 4px; }
+.ru-wallet-stats > div:first-child { border-right: 1px solid #e9e9ef; }
+.ru-wallet-stats strong { font-size: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.ru-wallet-stats span { color: #9a9ba4; font-size: 11px; }
+.ru-ticket-balances { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 24px; color: #9396a1; text-align: center; font-size: 12px; }
+.ru-ticket-balances b { display: block; margin-top: 4px; color: #717a93; font-size: 20px; }
+.ru-setting-row { display: flex; width: 100%; min-height: 54px; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #f1f1f4 !important; text-align: left; font-size: 13px !important; }
+.ru-setting-row > .ru-icon { width: 15px; height: 15px; color: #c5c6ce; }
+.ru-danger { color: #d97d76 !important; }
+.ru-recharge-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 26px; }
+.ru-recharge-options > button { display: flex; min-height: 86px; align-items: center; justify-content: center; flex-direction: column; gap: 7px; padding: 10px 0; border: 1px solid #e9e9ef; border-radius: 9px; }
+.ru-recharge-options strong { font-size: 18px; font-weight: 600; }
+.ru-recharge-options strong small { margin-left: 3px; font-size: 10px; font-weight: 400; }
+.ru-recharge-options > button > span { color: #999ca8; font-size: 12px; }
+.ru-recharge-options > button[aria-pressed="true"] { border-color: #959db8; background: #f2f3f9; color: #68728f; }
+.ru-points-strip { display: flex; align-items: center; gap: 10px; padding: 14px 12px; border-radius: 8px; background: #f6f6f9; color: #858b9e; font-size: 12px; }
+.ru-points-strip strong { flex: 1; font-size: 20px; font-weight: 500; }
+.ru-points-strip > button { display: flex; align-items: center; color: #989dac; font-size: 10px; }
+.ru-points-strip .ru-icon { width: 12px; height: 12px; }
+.ru-exchange { display: flex; min-height: 88px; align-items: center; gap: 12px; border-bottom: 1px solid #f0f0f4; }
+.ru-exchange > span:nth-child(2) { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 5px; }
+.ru-exchange strong { font-size: 14px; font-weight: 500; }
+.ru-exchange small { color: #9c9eaa; font-size: 11px; }
+.ru-exchange > button { padding: 5px 18px; border: 1px solid #cfd2df; border-radius: 20px; color: #818ba5; font-size: 12px; }
+.ru-toast { position: fixed; z-index: 150; top: 45%; left: 50%; width: max-content; max-width: min(84vw, 450px); padding: 12px 18px; border-radius: 8px; background: #333744ed; color: #fff; font-size: 13px; line-height: 1.7; text-align: center; transform: translate(-50%, -50%); opacity: 0; pointer-events: none; transition: opacity .15s; }
+.ru-toast.is-visible { opacity: 1; }
+.ru-noscript { position: relative; z-index: 1; padding: 8px 16px 75px; color: #999; font-size: 11px; }
+body.ru-page--profile { background: #f5f5f6; }
+.ru-profile-topbar { display: flex; height: 52px; align-items: center; justify-content: space-between; padding: 0 12px; color: #8d909c; font-size: 13px; }
+.ru-profile-topbar > a { display: grid; width: 36px; height: 40px; place-items: center; }
+.ru-profile-topbar .ru-icon { width: 21px; height: 21px; }
+.ru-profile-hero { padding: 4px 18px 22px; text-align: center; }
+.ru-profile-hero__avatar { position: relative; width: 68px; margin: 0 auto 14px; }
+.ru-profile-hero__avatar .ru-avatar { width: 68px; height: 68px; }
+.ru-profile-hero__avatar > .ru-level-badge { position: absolute; bottom: -5px; left: 50%; padding: 1px 7px; border-radius: 5px; background: #e7ecff; color: #7f97d7; font-size: 11px; line-height: 1.6; transform: translateX(-50%); }
+.ru-profile-hero h1 { color: #242529; font-size: 23px; line-height: 1.4; font-weight: 650; overflow-wrap: anywhere; }
+.ru-profile-badges { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; margin-top: 11px; }
+.ru-profile-badges > span { padding: 1px 6px; border-radius: 4px; background: #e8e8eb; color: #9b9ba2; font-size: 10px; overflow-wrap: anywhere; }
+.ru-profile-badges > .ru-honor-badge { background: #ebe3d3; color: #a89269; }
+.ru-profile-bio { max-width: 540px; margin: 15px auto 0 !important; color: #929399; font-size: 13px; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
+.ru-profile-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 24px !important; }
+.ru-profile-stats > div { min-width: 0; }
+.ru-profile-stats dt { color: #232428; font-size: 23px; line-height: 1.5; font-weight: 600; overflow-wrap: anywhere; }
+.ru-profile-stats dd { margin-top: 2px; color: #a0a0a6; font-size: 12px; }
+.ru-profile-stats--staff { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.ru-profile-card { display: block; width: calc(100% - 20px); margin: 0 10px 14px !important; padding: 9px 16px 14px !important; border-radius: 15px; background: #fff !important; }
+.ru-profile-card .ru-section-heading h2 { color: #27282b; font-size: 18px; font-weight: 650; }
+.ru-fan-title { display: flex !important; min-height: 94px; align-items: center; justify-content: space-between; padding-top: 16px !important; text-align: left; }
+.ru-fan-title > span { display: flex; flex-direction: column; gap: 7px; }
+.ru-fan-title strong { font-size: 18px; font-weight: 650; }
+.ru-fan-title small { color: #a1a1a6; font-size: 13px; }
+.ru-fan-title > .ru-icon { width: 18px; height: 18px; color: #cdced3; }
+.ru-work { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid #f2f2f5; }
+.ru-work:last-child { border-bottom: 0; padding-bottom: 6px; }
+.ru-work > img { width: 64px; height: 88px; flex: 0 0 64px; border-radius: 5px; object-fit: cover; background: #f1efeb; }
+.ru-work > span { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 5px; }
+.ru-work strong { display: -webkit-box; color: #242529; font-size: 16px; font-weight: 600; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ru-work small { color: #a5a6ac; font-size: 12px; }
+.ru-work > span > span { display: -webkit-box; color: #93949b; font-size: 12px; line-height: 1.8; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ru-profile-switch { display: flex; min-height: 48px; align-items: center; justify-content: center; gap: 5px; color: #999eae !important; font-size: 12px; }
+.ru-profile-switch .ru-icon, .ru-team-link .ru-icon { width: 13px; height: 13px; }
+.ru-team-link { display: inline-flex; align-items: center; gap: 3px; margin-top: 12px; color: #8c93a6 !important; font-size: 12px; }
+.ru-people-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; padding: 12px 0; }
+.ru-people-grid a { display: flex; min-width: 0; align-items: center; flex-direction: column; gap: 7px; text-align: center; }
+.ru-people-grid .ru-avatar { width: 49px; height: 49px; }
+.ru-people-grid strong { max-width: 100%; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.ru-people-grid small { display: -webkit-box; max-width: 100%; color: #a1a4ae; font-size: 10px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ru-follow { position: sticky; z-index: 6; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); padding: 6px 16px; }
+.ru-follow > button { width: 100%; min-height: 44px; border-radius: 28px; background: #fff; color: #da716c; box-shadow: 0 0 25px #33364107; font-size: 14px; }
+.ru-follow b { font-size: 20px; font-weight: 400; vertical-align: -1px; }
+.ru-comment { padding: 18px 0 12px; border-bottom: 1px solid #f2f2f5; }
+.ru-comment:last-of-type { border-bottom: 0; }
+.ru-comment__who { display: flex; align-items: center; gap: 10px; }
+.ru-comment__who .ru-avatar { width: 34px; height: 34px; }
+.ru-comment__who strong { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.ru-comment > p { margin: 12px 0 10px 44px; font-size: 14px; line-height: 1.8; white-space: pre-line; overflow-wrap: anywhere; }
+.ru-comment__book { display: flex; align-items: center; gap: 5px; margin-left: 44px; padding: 12px 8px; border-radius: 6px; background: #f6f6f7; color: #a7a7ae !important; font-size: 11px; }
+.ru-comment__book > .ru-icon { width: 13px; height: 13px; }
+.ru-comment__book > span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.ru-comment footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 13px 0 0 44px; color: #a6a6ae; font-size: 10px; }
+.ru-comment footer button { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ru-comment footer .ru-icon { width: 15px; height: 15px; }
+@media (min-width: 600px) {
+    .ru-center { padding-right: 18px; padding-left: 18px; }
+    .ru-center-identity { min-height: 132px; }
+    .ru-menu-grid { row-gap: 12px; padding: 18px 4px; }
+    .ru-menu-grid > a, .ru-menu-grid > button { min-height: 91px; font-size: 14px; }
+    .ru-featured { min-height: 136px; }
+    .ru-featured > img { width: 74px; height: 102px; flex-basis: 74px; }
+    .ru-featured__info { padding: 4px 0; }
+    .ru-featured__info > strong { font-size: 18px; }
+    .ru-featured__info > span { font-size: 14px; }
+    .ru-shelf-book { min-height: 162px; }
+    .ru-shelf-book__cover { width: 84px; height: 116px; flex-basis: 84px; }
+    .ru-shelf-book__title { font-size: 18px; }
+    .ru-shelf-book__latest, .ru-shelf-book__progress, .ru-shelf-book__date { font-size: 13px; }
+    .ru-recent-book, .ru-recent-book img { width: 84px; flex-basis: 84px; }
+    .ru-recent-book img { height: 116px; }
+    .ru-profile-hero { padding-bottom: 26px; }
+    .ru-profile-stats { margin-top: 26px !important; }
+    .ru-profile-card { width: calc(100% - 32px); margin-right: 16px !important; margin-left: 16px !important; padding-right: 26px !important; padding-left: 26px !important; }
+    .ru-work > img { width: 92px; height: 124px; flex-basis: 92px; }
+    .ru-work strong { font-size: 20px; }
+    .ru-work small, .ru-work > span > span { font-size: 15px; }
+}
+@media (max-width: 359px) {
+    .ru-shelf-book { gap: 10px; padding-right: 12px; padding-left: 12px; }
+    .ru-shelf-book__cover { width: 63px; height: 88px; flex-basis: 63px; }
+    .ru-shelf-book__title { font-size: 14px; }
+    .ru-featured { gap: 10px; padding: 12px; }
+    .ru-featured__info > strong { font-size: 13px; }
+    .ru-featured__info > span { font-size: 11px; }
+    .ru-profile-stats dt { font-size: 20px; }
+    .ru-profile-stats dd { font-size: 11px; }
+    .ru-modal__sheet { padding-right: 14px; padding-left: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .ru-toast { transition: none; } }

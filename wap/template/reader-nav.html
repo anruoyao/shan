@@ -1,0 +1,14 @@
+<?php
+$sh_reader_nav_active = $sh_reader_nav_active ?? '';
+$sh_reader_nav_items = array(
+    array('home', rtrim(wapbase('all'), '/') . '/', '精选'),
+    array('shelf', sh_reader_member_url('fav'), '书架'),
+    array('discover', rtrim(wapbase('all'), '/') . '/?pbcode/shuku/', '发现'),
+    array('user', sh_reader_member_url('index'), '个人中心')
+);
+?>
+<nav class="ru-bottom-nav" aria-label="底部导航">
+    <?php foreach ($sh_reader_nav_items as $sh_reader_nav_item) { ?>
+    <a href="<?php echo sh_reader_e($sh_reader_nav_item[1]);?>"<?php echo $sh_reader_nav_active === $sh_reader_nav_item[0] ? ' aria-current="page"' : '';?>><?php echo sh_reader_icon($sh_reader_nav_item[0]);?><span><?php echo $sh_reader_nav_item[2];?></span></a>
+    <?php } ?>
+</nav>

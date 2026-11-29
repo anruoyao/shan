@@ -13,7 +13,7 @@ function sh_wap_book_detail_text($value)
 
 function sh_wap_book_detail_defaults()
 {
-    return array('chapters' => 0, 'author_count' => 0, 'author_books' => array(), 'author_bio' => '', 'author_title' => '');
+    return array('chapters' => 0, 'author_count' => 0, 'author_books' => array(), 'author_bio' => '', 'author_title' => '', 'editor' => null, 'team' => null);
 }
 
 function sh_wap_book_detail_data($book_id, $owner_id, $author)
@@ -23,6 +23,19 @@ function sh_wap_book_detail_data($book_id, $owner_id, $author)
     $book_id = max(0, intval($book_id));
     $owner_id = max(0, intval($owner_id));
     if (!$book_id) return $data;
+    require_once __DIR__ . '/reader-ui.fun.php';
+    $directory = sh_reader_directory();
+    if ($directory['editors']) {
+        $row = $dsql->one("select ucode from ay_content where status=1 and id=$book_id limit 1", 1);
+        $editor_id = max(0, intval($row['ucode'] ?? 0));
+        $editor = $directory['editors'][$editor_id] ?? array();
+        if (trim((string) ($editor['name'] ?? '')) !== '') {
+            $data['editor'] = array('id' => $editor_id, 'name' => sh_reader_text($editor['name']));
+            $team_id = max(0, intval($editor['team'] ?? 0));
+            $team = $directory['teams'][$team_id] ?? array();
+            if (trim((string) ($team['name'] ?? '')) !== '') $data['team'] = array('id' => $team_id, 'name' => sh_reader_text($team['name']));
+        }
+    }
 
     $row = $dsql->one("select count(*) as total from ay_article where status=1 and id=$book_id", 1);
     $data['chapters'] = intval($row['total'] ?? 0);

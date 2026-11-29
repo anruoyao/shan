@@ -15,6 +15,10 @@
     <link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
     <link rel="stylesheet" type="text/css" href="include/member/css/wap.css" />
     <link rel="stylesheet" type="text/css" href="include/member/css/reader-wap.css?v=20261123e" />
+    <?php if (isset($sh_reader_view)) { ?>
+    <link rel="stylesheet" href="wap/style/css/reader-ui.css?v=20261129b" />
+    <script src="wap/style/js/reader-ui.js?v=20261129b" defer></script>
+    <?php } ?>
     <link rel="stylesheet" type="text/css" href="include/member/css/auth.css?v=20261121b" />
     <link rel="stylesheet" type="text/css" href="template/tpl/css/auth-modal.css?v=20261123d" />
     <script type="text/javascript" src="include/member/js/common.js"></script>
@@ -23,7 +27,8 @@
     <script type="text/javascript" src="template/tpl/js/auth-modal.js?v=20261123e" defer></script>
 </head>
 
-<body class="<?php echo isset($_GET['auth_modal']) && $_GET['auth_modal']==='1'?'auth-popup':'';?> <?php echo isset($my) && in_array($my,array('look','fav'),true)?'reader-shelf-page':'';?>">
+<body class="<?php echo isset($_GET['auth_modal']) && $_GET['auth_modal']==='1'?'auth-popup':'';?> <?php echo isset($sh_reader_view) ? 'ru-page ru-page--'.sh_reader_e($sh_reader_view) : (isset($my) && in_array($my,array('look','fav'),true)?'reader-shelf-page':'');?>">
+    <?php if (!isset($sh_reader_view)) { ?>
     <div class="header">
         <div class="center">
             <div class="logo">
@@ -41,3 +46,4 @@
             </div>
         </div>
     </div>
+    <?php } ?>
