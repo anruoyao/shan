@@ -1,0 +1,70 @@
+{include file='common/head.html'}
+<style>
+.gf-monthly { max-width: 980px; }
+.gf-monthly__note { margin: 0 0 18px; padding: 12px 14px; background: #f4f8fb; border-left: 3px solid #2f80a8; line-height: 1.6; }
+.gf-monthly__amount { max-width: 420px; }
+.gf-monthly__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gf-monthly__meta { color: #666; line-height: 1.7; }
+</style>
+<div class="layui-body">
+    <div class="layui-tab layui-tab-brief">
+        <ul class="layui-tab-title">
+            <li><a href="?p=/Sort/gf/id/{$id}&act=look">稿费清单</a></li>
+            <li class="layui-this">本站月度统计</li>
+        </ul>
+        <div class="layui-tab-content gf-monthly">
+            <div class="loc">《{$title}》</div>
+            <div class="gf-monthly__note">本站订阅 80% 为统计项，不计入应结金额。本页统计与现有手工稿费单分开保存。</div>
+            <form action="?p=/Sort/gf/id/{$id}&act=auto" method="post" class="layui-form">
+                <input type="hidden" name="formcheck" value="{$formcheck}">
+                <div class="layui-form-item">
+                    <label class="layui-form-label">统计月份</label>
+                    <div class="layui-input-inline">
+                        <input type="text" name="period" value="{$period}" class="layui-input" placeholder="YYYY-MM" required>
+                    </div>
+                    <div class="layui-input-inline">
+                        <button class="layui-btn layui-btn-primary" name="stat_action" value="calculate">重新统计</button>
+                    </div>
+                </div>
+                {if($has_stat)}
+                <div class="layui-form-item">
+                    <label class="layui-form-label">本站订阅总额</label>
+                    <div class="layui-input-inline gf-monthly__amount">
+                        <input type="text" value="{$gross_rmb}" class="layui-input" readonly>
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">人民币，按订阅金币与购买时汇率折算</div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">订阅统计 80%</label>
+                    <div class="layui-input-inline gf-monthly__amount">
+                        <input type="text" name="dy" value="{$dy}" class="layui-input" required>
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">自动值 ¥{$dy_calculated}{if($dy_manual)}，当前值由编辑修改{/if}</div>
+                </div>
+                <div class="layui-form-item">
+                    <label class="layui-form-label">渠道账单</label>
+                    <div class="layui-input-inline gf-monthly__amount">
+                        <input type="text" name="qd" value="{$qd}" class="layui-input" {if(!$channel_enabled)}disabled{/if}>
+                    </div>
+                    <div class="layui-form-mid layui-word-aux">{$qd_note}</div>
+                </div>
+                <div class="layui-form-item">
+                    <div class="layui-input-block gf-monthly__actions">
+                        <button class="layui-btn" name="stat_action" value="save">保存修改</button>
+                        <button class="layui-btn layui-btn-primary" name="stat_action" value="reset_dy">恢复订阅自动值</button>
+                        <a href="?p=/Sort/gf/id/{$id}&act=add" class="layui-btn layui-btn-primary">手工稿费录入</a>
+                    </div>
+                </div>
+                {else}
+                <div class="layui-form-item">
+                    <div class="layui-input-block gf-monthly__meta">该月份尚无统计记录。点击“重新统计”生成当前作品的订阅统计。</div>
+                </div>
+                {/if}
+            </form>
+            <div class="layui-form-item">
+                <div class="layui-input-block"><a href="?p=/Sort/gf/id/{$id}&act=look">返回稿费清单</a></div>
+            </div>
+        </div>
+    </div>
+</div>
+{include file='common/foot.html'}

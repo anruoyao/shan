@@ -2045,12 +2045,81 @@ class SortController extends Controller
 		$this->display('system/sortinfo.html');
 	}
 	public function gf(){
-		global $dsql;
+		global $dsql,$rmb2jinbi;
 		$id=get('id','int');
     	$act=gpvar('act');
 		if(!$id || !$act){
 			error('传递的参数值错误！',-1);
     	}
+		if($act=='auto'){
+			require_once ROOT_PATH.'/include/gf/monthly.php';
+			$periodInput=isset($_POST['period'])?$_POST['period']:(isset($_GET['period'])?$_GET['period']:'');
+			$period=gf_monthly_valid_period($periodInput);
+			if(!$period){
+				if($_POST){
+					error('统计月份格式无效，请使用 YYYY-MM！',-1);
+				}
+				$period=gf_monthly_previous_period();
+			}
+			$autoUrl='?p=/Sort/gf/id/'.$id.'&act=auto&period='.$period;
+			if($_POST){
+				$statAction=isset($_POST['stat_action']) && is_string($_POST['stat_action'])?$_POST['stat_action']:'';
+				if($statAction=='calculate'){
+					gf_monthly_generate($dsql,$period,$rmb2jinbi,$id);
+					success('本站订阅统计已重新计算！',$autoUrl);
+					return;
+				}else if($statAction=='save'){
+					$dyFen=gf_monthly_parse_money_fen(isset($_POST['dy'])?$_POST['dy']:'');
+					$qdInput=isset($_POST['qd'])?$_POST['qd']:'';
+					$qdBlank=!is_array($qdInput) && !is_object($qdInput) && trim((string)$qdInput)==='';
+					$qdFen=$qdBlank?null:gf_monthly_parse_money_fen($qdInput);
+					if($dyFen===false || ($qdFen===false && $qdFen!==null)){
+						error('金额格式无效，请填写最多两位小数的非负金额！',-1);
+					}
+					gf_monthly_save_stat($dsql,$id,$period,$dyFen,$qdFen,session('username'));
+					success('统计数据已保存！',$autoUrl);
+					return;
+				}else if($statAction=='reset_dy'){
+					gf_monthly_reset_dy($dsql,$id,$period,session('username'));
+					success('订阅统计已恢复自动计算值！',$autoUrl);
+					return;
+				}else{
+					error('操作类型无效！',-1);
+				}
+			}
+			$channelFields=gf_monthly_channel_fields($dsql);
+			$fieldSql=$channelFields?','.implode(',',$channelFields):'';
+			$book=$dsql->one("select title,uid$fieldSql from ay_content where id=$id limit 1",1);
+			if(!$book){
+				error('作品不存在！',-1);
+			}
+			$stat=gf_monthly_get_stat($dsql,$id,$period);
+			$channelEnabled=gf_monthly_channel_enabled($book,$channelFields);
+			$this->assign('id',$id);
+			$this->assign('title',htmlspecialchars($book['title'],ENT_QUOTES,'UTF-8'));
+			$this->assign('period',$period);
+			$this->assign('has_stat',!empty($stat['idx'])?1:0);
+			$this->assign('channel_enabled',$channelEnabled?1:0);
+			$this->assign('dy',!empty($stat['idx'])?gf_monthly_fen_text($stat['dy_fen']):'0.00');
+			$this->assign('dy_calculated',!empty($stat['idx'])?gf_monthly_fen_text($stat['dy_calculated_fen']):'0.00');
+			$this->assign('gross_rmb',!empty($stat['idx'])?number_format((float)$stat['gross_rmb'],2,'.',''):'0.00');
+			$this->assign('qd',!empty($stat['idx']) && $stat['qd_fen']!==null?gf_monthly_fen_text($stat['qd_fen']):'');
+			$this->assign('dy_manual',!empty($stat['dy_manual'])?1:0);
+			$this->assign('qd_manual',!empty($stat['qd_manual'])?1:0);
+			if($channelEnabled){
+				$qdNote='有渠道授权，可手动填写账单金额';
+			}else if(!empty($stat['qd_manual'])){
+				$qdNote='当前未开启授权，历史账单保留且不可修改';
+			}else{
+				$qdNote='作品未开启渠道授权，渠道金额按 0 统计';
+			}
+			if(!empty($stat['qd_manual'])){
+				$qdNote.='，当前值由编辑填写';
+			}
+			$this->assign('qd_note',$qdNote);
+			$this->display('system/gfmonth.html');
+			return;
+		}
     	if($act=='del'){
     		$idx=gpvar('idx');
     		$x=$dsql->amd("delete from ay_gf where id=$id and idx=$idx limit 1");

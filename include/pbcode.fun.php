@@ -1834,7 +1834,7 @@ function paysession($my=null,$ding=null,$je=null,$jb=null,$lx=null,$id=null){
 	}
 }
 function dycontent($dy=null,$id=null,$xid=null){
-	global $dsql,$pay_fn,$pay_xxx;
+	global $dsql,$pay_fn,$pay_xxx,$rmb2jinbi;
 	$uid=session('pboot_ucode');
 	if(!$uid){
 		return false;
@@ -1963,6 +1963,10 @@ function dycontent($dy=null,$id=null,$xid=null){
 	$o=$dsql->amd("insert into ay_member_buy (uid,id,xid,jz,lx,create_time,max_xid) values ($v)");
 	if(!$o){
 		return false;
+	}
+	if($dy=='jb' && $uid_){
+		require_once ROOT_PATH.'/include/gf/monthly.php';
+		gf_monthly_record_subscription($dsql,$dsql->insertId(),$id,$uid_,$jinbi,$rmb2jinbi,$time);
 	}
 
 	// 订阅量

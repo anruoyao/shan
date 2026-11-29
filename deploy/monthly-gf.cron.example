@@ -1,0 +1,3 @@
+# Replace the project paths with the production checkout path.
+CRON_TZ=Asia/Shanghai
+5 1 1 * * /usr/bin/php /absolute/path/to/project/cron/monthly-gf.php >> /absolute/path/to/project/runtime/gf-monthly.log 2>&1
