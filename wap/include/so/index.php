@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__FILE__) . '/../search.fun.php';
+require_once dirname(__FILE__) . '/../catalog.fun.php';
 global $template, $key, $page;
 $legacyKey = isset($path[2]) ? explode('&', $path[2], 2)[0] : '';
 $input = isset($_GET['q']) ? $_GET['q'] : (isset($_POST['wd']) ? $_POST['wd'] : urldecode($legacyKey));

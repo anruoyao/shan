@@ -13,6 +13,7 @@
 	<base href="<?php echo wapbase();?>" />
 	<link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
 	<link rel="stylesheet" type="text/css" href="style/css/common.css" />
+	<?php require_once(dirname(__DIR__).'/include/catalog.fun.php');?>
 	<?php if (($template ?? '') !== 'book.html') { ?>
 	<link rel="stylesheet" href="style/css/reader-nav.css?v=20261129c" />
 	<?php } ?>

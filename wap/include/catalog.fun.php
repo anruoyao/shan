@@ -1,4 +1,17 @@
 <?php
+if (!function_exists('sh_author_is_private')) {
+    function sh_author_is_private($author)
+    {
+        return preg_match('/^1[0-9]{10}$/', trim((string) $author)) === 1;
+    }
+}
+if (!function_exists('sh_public_author_name')) {
+    function sh_public_author_name($author)
+    {
+        $author = trim((string) $author);
+        return $author === '' || sh_author_is_private($author) ? '佚名' : $author;
+    }
+}
 // WAP 分类展示与人工推荐；仅使用现有内容、栏目和配置表。
 function sh_wap_catalog_e($value)
 {
@@ -167,7 +180,7 @@ function sh_wap_catalog_book($book)
     $categories = sh_wap_catalog_categories();
     $book['url'] = pbcode('book', intval($book['id']));
     $book['title'] = sh_wap_catalog_text($book['title']);
-    $book['author'] = sh_wap_catalog_text($book['author']);
+    $book['author'] = sh_public_author_name(sh_wap_catalog_text($book['author']));
     $book['description'] = sh_wap_catalog_text($book['description']);
     $book['cover'] = ico($book['ico'], 1);
     $book['category'] = isset($categories[intval($book['scode'])]) ? $categories[intval($book['scode'])]['name'] : '';

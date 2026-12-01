@@ -6,13 +6,14 @@ $sh_xid = intval($sh_pb['xid']);
 $sh_book_id = intval($sh_pb['id']);
 $sh_title = $sh_pb['title'];
 $sh_xtitle = $sh_pb['xtitle'];
-$sh_author = $sh_pb['author'];
+$sh_author = sh_public_author_name($sh_pb['author']);
 $sh_update_time = $sh_pb['update_time'];
 $sh_scode = intval($sh_pb['scode']);
 $sh_ico = $sh_pb['ico'];
 $sh_content = $sh_pb['content'];
 $sh_say = sh_author_say($sh_xid);
-$sh_chapter_words = mb_strlen(trim(preg_replace('/\s+/u', '', strip_tags($sh_content))), 'UTF-8');
+$sh_chapter_text = html_entity_decode(strip_tags($sh_content), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+$sh_chapter_words = mb_strlen(preg_replace('/[\s　]+/u', '', $sh_chapter_text), 'UTF-8');
 $sh_book_url = sh_book_url($sh_book_id);
 $sh_tip = isset($sh_pb['tip_']) ? $sh_pb['tip_'] : '';
 $sh_ting_auto = isset($GLOBALS['TING_AUTO_PLAY']) ? $GLOBALS['TING_AUTO_PLAY'] : '';
@@ -65,7 +66,6 @@ var xid = "<?php echo $sh_xid;?>";
 			<script>
 			if (!synth) {
 				$id('ting-control').style.display = 'none';
-				$id('ting-spd').style.display = 'none';
 			}
 			</script>
 		</div>

@@ -35,7 +35,12 @@
         ?>
         <div class="box">
             <dl>
-                <dd><label for="username">账号</label></dd>
+                <dd><label for="nickname">笔名</label></dd>
+                <dt><input type="text" name="nickname" id="nickname" required maxlength="25" placeholder="请输入公开展示的笔名" autocomplete="nickname"></dt>
+            </dl>
+            <p class="auth-register-note">笔名会显示在作品主页，请勿填写手机号或真实姓名。登录账号仅用于登录。</p>
+            <dl>
+                <dd><label for="username">登录账号</label></dd>
                 <dt><input type="text" name="username" id="username" required maxlength="25" placeholder="请输入账号" autocomplete="username"></dt>
             </dl>
             <dl>
@@ -80,7 +85,7 @@
 </div>
 <script type="text/javascript" src="{pboot:sitetplpath}/js/jquery-1.12.4.min.js"></script>
 <script>
-var x = $('#username');
+var x = $('#nickname');
 if (x) {
     x.focus();
 }
@@ -93,7 +98,12 @@ function reg(obj) {
     }
     var url = '{pboot:register}';
     var username = $(obj).find("#username").val();
-    var nickname = username;
+    var nickname = $.trim($(obj).find("#nickname").val());
+    if (!nickname) {
+        alert('请输入公开展示的笔名！');
+        $(obj).find("#nickname").focus();
+        return false;
+    }
     var password = $(obj).find("#password").val();
     var rpassword = $(obj).find("#rpassword").val();
     var checkcode = $(obj).find("#checkcode").val();

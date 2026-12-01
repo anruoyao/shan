@@ -1,4 +1,5 @@
 <?php
+require_once(dirname(__DIR__).'/catalog.fun.php');
 $pbstr='template,scode,name,id,page,title,status,likes,oppose,author,ico,visits,update_time,subtitle,subscode,keywords,description,over,$orderby,zd,zdurl,mcode,tip_';
 $pbstr=explode(',',$pbstr);
 foreach($pbstr as $v){
@@ -48,7 +49,7 @@ $tip_=$arr[1];
 $title=decode_string($title);
 $keywords=decode_string($keywords);
 $description=decode_string($description);
-$author=decode_string($author);
+$author=sh_public_author_name(decode_string($author));
 $ico=ico($ico,1);
 if($subtitle==1){
 	$over='完结';

@@ -41,7 +41,7 @@ $sh_url_base = rtrim(sh_search_url($sh_search['key'], 1), '/');
 						<div class="sh-searchitem__body">
 							<h3><a href="<?php echo sh_book_url($sh_b['id']);?>" data-sh-key="<?php echo sh_e($sh_search['key']);?>"><?php echo sh_e($sh_b['title']);?></a></h3>
 							<div class="sh-searchitem__meta">
-								<a href="<?php echo sh_author_url($sh_b['author']);?>" data-sh-key="<?php echo sh_e($sh_search['key']);?>"><?php echo sh_e($sh_b['author']);?></a>
+								<a href="<?php echo sh_author_url($sh_b['author']);?>" data-sh-key="<?php echo sh_e($sh_search['key']);?>"><?php echo sh_e(sh_public_author_name($sh_b['author']));?></a>
 								<span>·</span>
 								<a href="<?php echo sh_cat_url($sh_b['scode']);?>"><?php echo sh_e(sh_cat_name($sh_b['scode']));?></a>
 								<span>·</span>
@@ -70,7 +70,7 @@ $sh_url_base = rtrim(sh_search_url($sh_search['key'], 1), '/');
 						<?php
 						$sh_hot = sh_books('', 'visits desc', 6);
 						foreach ($sh_hot as $sh_b) {
-							echo '<a class="sh-minibook" href="' . sh_book_url($sh_b['id']) . '"><span class="sh-minibook__cover">' . sh_cover_img($sh_b['ico'], $sh_b['title']) . '</span><span class="sh-minibook__body"><strong>' . sh_e($sh_b['title']) . '</strong><em>' . sh_e($sh_b['author']) . '</em></span></a>';
+							echo '<a class="sh-minibook" href="' . sh_book_url($sh_b['id']) . '"><span class="sh-minibook__cover">' . sh_cover_img($sh_b['ico'], $sh_b['title']) . '</span><span class="sh-minibook__body"><strong>' . sh_e($sh_b['title']) . '</strong><em>' . sh_e(sh_public_author_name($sh_b['author'])) . '</em></span></a>';
 						}
 						?>
 					</div>

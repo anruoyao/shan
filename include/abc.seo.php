@@ -265,6 +265,7 @@ if(!$template || $template=='index.html'){
 			}
 			$k='{'.$k.'}';
 			$v=$$v;
+			if($k=='{作者}' && preg_match('/^\s*1[0-9]{10}\s*$/',(string)$v)) $v='佚名';
 			if($k=='{简介}'){
 				if(!$v){
 					$v=$name;

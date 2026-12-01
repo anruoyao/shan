@@ -12,7 +12,7 @@
             <?php foreach ($sh_wap_banner_rows as $sh_wap_banner_index => $sh_wap_banner_book) {
                 $sh_wap_banner_id = intval($sh_wap_banner_book['id']);
                 $sh_wap_banner_title = decode_string($sh_wap_banner_book['title']);
-                $sh_wap_banner_author = decode_string($sh_wap_banner_book['author']);
+                $sh_wap_banner_author = sh_public_author_name(decode_string($sh_wap_banner_book['author']));
                 $sh_wap_banner_cover = ico($sh_wap_banner_book['ico'],1);
                 $sh_wap_banner_category = $dsql->one("select name from ay_content_sort where scode=" . intval($sh_wap_banner_book['scode']) . " limit 1",1);
                 $sh_wap_banner_category_name = isset($sh_wap_banner_category['name']) ? $sh_wap_banner_category['name'] : '';
@@ -210,7 +210,7 @@
 			$ico=$xx[ico];
 			$ico=ico($ico,1);
 			$description=$xx[description];
-			$author=$xx[author];
+			$author=sh_public_author_name($xx[author]);
 			$scode=$xx[scode];
 			$uid=$xx[uid];
 			$x=strip_tags($description);
@@ -218,7 +218,7 @@
 			$url=pbcode('book',$id);
 			$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
 			$name=$x[name];
-			if($author){
+			if($author && !sh_author_is_private($xx[author])){
 				if($uid){
 					$x=$dsql->one("select headpic from ay_member where id=$uid limit 1",1);
 					$headpic=$x[headpic];
@@ -282,7 +282,7 @@
 						$ico=$xx[ico];
 						$ico=ico($ico,1);
 						$description=$xx[description];
-						$author=$xx[author];
+						$author=sh_public_author_name($xx[author]);
 						$scode=$xx[scode];
 						$subtitle=$xx[subtitle];
 						$x=strip_tags($description);
@@ -337,7 +337,7 @@
 						$ico=$xx[ico];
 						$ico=ico($ico,1);
 						$x=$xx[description];
-						$author=$xx[author];
+						$author=sh_public_author_name($xx[author]);
 						$x=strip_tags($x);
 						$description=str_replace(array("	"," ","　"),"",$x);
 						$url=pbcode('book',$id);
@@ -423,7 +423,7 @@
 						$ico=$xx[ico];
 						$ico=ico($ico,1);
 						$x=$xx[description];
-						$author=$xx[author];
+						$author=sh_public_author_name($xx[author]);
 						$x=strip_tags($x);
 						$description=str_replace(array("	"," ","　"),"",$x);
 						$url=pbcode('book',$id);
@@ -503,7 +503,7 @@
             <?php foreach ((array)$sh_wap_shelf['rows'] as $sh_wap_shelf_book) {
                 $sh_wap_shelf_id = intval($sh_wap_shelf_book['id']);
                 $sh_wap_shelf_title = decode_string($sh_wap_shelf_book['title']);
-                $sh_wap_shelf_author = decode_string($sh_wap_shelf_book['author']);
+                $sh_wap_shelf_author = sh_public_author_name(decode_string($sh_wap_shelf_book['author']));
                 $sh_wap_shelf_cover = ico($sh_wap_shelf_book['ico'],1);
                 $sh_wap_shelf_url = pbcode('book',$sh_wap_shelf_id);
                 $sh_wap_shelf_meta = $sh_wap_shelf['meta'] === 'update_time' ? (strtotime($sh_wap_shelf_book['update_time']) ? date('m-d',strtotime($sh_wap_shelf_book['update_time'])) : '') : $sh_wap_shelf_author;

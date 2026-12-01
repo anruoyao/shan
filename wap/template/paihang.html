@@ -25,7 +25,7 @@
                 <?php foreach ($sh_wap_rank_rows as $sh_wap_rank_index => $sh_wap_rank_book) {
                     $sh_wap_rank_id = intval($sh_wap_rank_book['id']);
                     $sh_wap_rank_title = decode_string($sh_wap_rank_book['title']);
-                    $sh_wap_rank_author = decode_string($sh_wap_rank_book['author']);
+                    $sh_wap_rank_author = sh_public_author_name(decode_string($sh_wap_rank_book['author']));
                     $sh_wap_rank_cover = ico($sh_wap_rank_book['ico'],1);
                     $sh_wap_rank_description = preg_replace('/\s+/u',' ',trim(strip_tags(decode_string($sh_wap_rank_book['description']))));
                     if ($sh_wap_rank_description === null) $sh_wap_rank_description = '';

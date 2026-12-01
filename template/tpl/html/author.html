@@ -2,6 +2,7 @@
 <?php
 $sh_pb = $this->getVar('pbarr');
 $sh_author = isset($sh_pb['author']) ? $sh_pb['author'] : '';
+if (sh_author_is_private($sh_author)) $sh_author = '';
 $sh_page = isset($sh_pb['page']) ? intval($sh_pb['page']) : 1;
 if ($sh_page < 1) {
     $sh_page = 1;
@@ -97,7 +98,7 @@ $sh_author_tpl = str_replace('999999', '%d', pbcode('author', $sh_author, 999999
 						<?php
 						$sh_hot = sh_books(" and author='" . sh_author_clean($sh_author) . "'", 'visits desc', 5);
 						foreach ($sh_hot as $sh_b) {
-							echo '<a class="sh-minibook" href="' . sh_book_url($sh_b['id']) . '"><span class="sh-minibook__cover">' . sh_cover_img($sh_b['ico'], $sh_b['title']) . '</span><span class="sh-minibook__body"><strong>' . sh_e($sh_b['title']) . '</strong><em>' . sh_e($sh_b['author']) . '</em></span></a>';
+							echo '<a class="sh-minibook" href="' . sh_book_url($sh_b['id']) . '"><span class="sh-minibook__cover">' . sh_cover_img($sh_b['ico'], $sh_b['title']) . '</span><span class="sh-minibook__body"><strong>' . sh_e($sh_b['title']) . '</strong><em>' . sh_e(sh_public_author_name($sh_b['author'])) . '</em></span></a>';
 						}
 						?>
 					</div>

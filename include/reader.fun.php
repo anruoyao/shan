@@ -1,4 +1,17 @@
 <?php
+if (!function_exists('sh_author_is_private')) {
+    function sh_author_is_private($author)
+    {
+        return preg_match('/^1[0-9]{10}$/', trim((string) $author)) === 1;
+    }
+}
+if (!function_exists('sh_public_author_name')) {
+    function sh_public_author_name($author)
+    {
+        $author = trim((string) $author);
+        return $author === '' || sh_author_is_private($author) ? '佚名' : $author;
+    }
+}
 /**
  * 读者端展示函数库
  * 说明：仅负责前台页面展示与查询组装，不涉及渠道分发、签约、稿费、章节计费等业务逻辑。
@@ -147,7 +160,7 @@ function sh_article_url($xid)
 
 function sh_author_url($author)
 {
-    return pbcode('author', $author);
+    return sh_author_is_private($author) ? '#' : pbcode('author', $author);
 }
 
 /* ---------------- 封面 ---------------- */
@@ -204,7 +217,7 @@ function sh_book_card($b)
 {
     $id = intval($b['id']);
     $title = sh_e($b['title']);
-    $author = sh_e($b['author']);
+    $author = sh_e(sh_public_author_name($b['author']));
     $cat = sh_cat($b['scode']);
     $url = sh_book_url($id);
     $desc = sh_short($b['description'], 64);
@@ -237,7 +250,7 @@ function sh_book_row($b, $rank = 0, $metric = '')
     $id = intval($b['id']);
     $url = sh_book_url($id);
     $title = sh_e($b['title']);
-    $author = sh_e($b['author']);
+    $author = sh_e(sh_public_author_name($b['author']));
     $cat = sh_cat($b['scode']);
     $html = '<li class="sh-row">';
     if ($rank) {
@@ -338,7 +351,7 @@ function sh_home_cat_lists($sex = '')
         $html .= '<header><h3><a href="' . sh_cat_url($scode) . '">' . sh_e($cat['name']) . '</a></h3>';
         $html .= '<a class="sh-more" href="' . sh_cat_url($scode) . '">全部<i>›</i></a></header><ul>';
         foreach ($rows as $b) {
-            $html .= '<li><a href="' . sh_book_url($b['id']) . '" title="' . sh_e($b['title']) . '">' . sh_e($b['title']) . '</a><em>' . sh_e($b['author']) . '</em></li>';
+            $html .= '<li><a href="' . sh_book_url($b['id']) . '" title="' . sh_e($b['title']) . '">' . sh_e($b['title']) . '</a><em>' . sh_e(sh_public_author_name($b['author'])) . '</em></li>';
         }
         $html .= '</ul></section>';
     }
@@ -355,7 +368,7 @@ function sh_home_new_books($num = 8, $sex = '')
         $html .= '<a class="sh-newbook" href="' . sh_book_url($b['id']) . '">';
         $html .= '<span class="sh-newbook__cover">' . sh_cover_img($b['ico'], $b['title']) . '</span>';
         $html .= '<span class="sh-newbook__body"><strong>' . sh_e($b['title']) . '</strong>';
-        $html .= '<em>' . sh_e($b['author']) . '</em>';
+        $html .= '<em>' . sh_e(sh_public_author_name($b['author'])) . '</em>';
         $html .= '<span>' . sh_status_text($b) . ' · ' . sh_words($b['subscode']) . '</span></span>';
         $html .= '</a>';
     }
@@ -377,7 +390,7 @@ function sh_home_updates($num = 14, $sex = '')
         $html .= '<li>';
         $html .= '<div class="sh-updates__main"><a class="sh-updates__book" href="' . sh_book_url($r['id']) . '">' . sh_e($r['title']) . '</a>';
         $html .= '<a class="sh-updates__chapter" href="' . sh_article_url($r['xid']) . '" title="' . sh_e($r['xtitle']) . '">' . sh_e($r['xtitle']) . '</a></div>';
-        $html .= '<div class="sh-updates__meta"><span>' . sh_e($r['author']) . '</span><a href="' . sh_cat_url($r['scode']) . '">' . sh_e($cat['name']) . '</a><time>' . sh_time_ago($r['update_time']) . '</time></div>';
+        $html .= '<div class="sh-updates__meta"><span>' . sh_e(sh_public_author_name($r['author'])) . '</span><a href="' . sh_cat_url($r['scode']) . '">' . sh_e($cat['name']) . '</a><time>' . sh_time_ago($r['update_time']) . '</time></div>';
         $html .= '</li>';
     }
     $html .= '</ul>';
@@ -781,7 +794,7 @@ function sh_same_books($scode, $excludeId, $num = 6)
     foreach ($rows as $b) {
         $html .= '<a class="sh-minibook" href="' . sh_book_url($b['id']) . '">';
         $html .= '<span class="sh-minibook__cover">' . sh_cover_img($b['ico'], $b['title']) . '</span>';
-        $html .= '<span class="sh-minibook__body"><strong>' . sh_e($b['title']) . '</strong><em>' . sh_e($b['author']) . '</em></span>';
+        $html .= '<span class="sh-minibook__body"><strong>' . sh_e($b['title']) . '</strong><em>' . sh_e(sh_public_author_name($b['author'])) . '</em></span>';
         $html .= '</a>';
     }
     return $html;
@@ -828,7 +841,7 @@ function sh_honored_authors()
     global $dsql;
     return $dsql->all("select b.author,b.works,m.headpic,m.author_honor from ay_member m
         join (select author,min(uid) as owner,count(*) as works from ay_content
-            where status=1 and author<>'' group by author having count(distinct uid)=1) b
+            where status=1 and author<>'' and author not regexp '^1[0-9]{10}$' group by author having count(distinct uid)=1) b
         on m.ucode=b.owner and m.nickname=b.author
         where trim(m.author_honor)<>'' order by b.works desc,b.author asc", 1);
 }
@@ -898,12 +911,13 @@ function sh_author_directory($num = 60)
 {
     global $dsql;
     $num = intval($num);
-    $rows = $dsql->all("select author,count(*) as c,sum(subscode) as w from ay_content where status=1 and author<>'' group by author order by c desc,w desc limit $num", 1);
+    $rows = $dsql->all("select author,count(*) as c,sum(subscode) as w from ay_content where status=1 and author<>'' and author not regexp '^1[0-9]{10}$' group by author order by c desc,w desc limit $num", 1);
     $html = '<div class="sh-authordir">';
     foreach ($rows as $r) {
+        if (sh_author_is_private($r['author'])) continue;
         $html .= '<a class="sh-authordir__item" href="' . pbcode('author', $r['author']) . '">';
         $html .= '<span class="sh-authordir__avatar">' . sh_author_avatar($r['author']) . '</span>';
-        $html .= '<span class="sh-authordir__body"><strong>' . sh_e($r['author']) . '</strong><em>' . intval($r['c']) . ' 部作品 · ' . sh_words($r['w']) . '</em></span>';
+        $html .= '<span class="sh-authordir__body"><strong>' . sh_e(sh_public_author_name($r['author'])) . '</strong><em>' . intval($r['c']) . ' 部作品 · ' . sh_words($r['w']) . '</em></span>';
         $html .= '<span class="sh-authordir__arrow">›</span></a>';
     }
     $html .= '</div>';

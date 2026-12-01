@@ -30,6 +30,9 @@ class ContentController extends Controller
             
             // 读取数据
             if (! ! $data = $this->model->getContent($acode, $id)) {
+                if (preg_match('/^\s*1[0-9]{10}\s*$/', trim((string) $data->author))) {
+                    $data->author = '佚名';
+                }
                 if ($data->outlink) {
                     $data->link = $data->outlink;
                 } else {

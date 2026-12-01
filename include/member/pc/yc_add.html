@@ -157,6 +157,7 @@
         <div class="aw-field aw-field--full aw-editor">
             <label for="yccontent"><?php echo ycvar('ycc',$article);?></label>
             <textarea class="aw-textarea" name="yccontent" id="yccontent" rows="10" cols="60"></textarea>
+            <?php if($article):?><p class="aw-help aw-word-count" id="chapterWordCount" aria-live="polite">本章字数：0 字</p><?php endif;?>
         </div>
 
         <?php if($article):?>

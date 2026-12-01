@@ -21,7 +21,7 @@ if(!$bookId || !is_numeric($bookId)){
 		$xxx='{"code": 200,"content": "","msg": "内容为空"}';
 	}else{
 		$title=$x[title];
-		$author=$x[author];
+		$author=preg_match('/^\s*1[0-9]{10}\s*$/',trim((string)$x[author]))?'佚名':$x[author];
 		$description=$x[description];
 		$subtitle=$x[subtitle];
 		if($subtitle){

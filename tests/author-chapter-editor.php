@@ -15,6 +15,7 @@ function check_chapter_editor($condition, $message) {
 
 $root = dirname(__DIR__);
 require $root . '/include/member/include/member.fun.php';
+require_once $root . '/apps/common/function.php';
 
 $cases = array(
     array("第一段\r\n\r\n\t第二段\r第三段", "第一段\n\n\t第二段\n第三段"),
@@ -30,6 +31,13 @@ foreach ($cases as list($stored, $expected)) {
     check_chapter_editor(author_chapter_editor_text($formatted) === $expected, '旧章节应以真实换行和空格回填：' . $stored);
     check_chapter_editor(author_chapter_editor_html($formatted) === $formatted, '再次回填不应叠加换行标记');
 }
+check_chapter_editor(author_chapter_length('hello 世界!') === 8, '中英文混排按可见字符计数，不按 UTF-8 字节估算');
+check_chapter_editor(author_chapter_length('<p>甲&amp;乙<br> 123</p>') === 6, '章节统计剔除 HTML 标签、实体解码并忽略空白');
+check_chapter_editor(author_chapter_length('A&#x1F600; B') === 3, '章节统计将实体与扩展 Unicode 字符各计一个');
+check_chapter_editor(author_stored_chapter_length('https://example.com/chapter') === null, '列表统计不会为远程章节发起外部请求');
+check_chapter_editor(author_stored_chapter_length('135') === 3, '正文长度函数按正文文本计数，不把章节 ID 当正文');
+check_chapter_editor(sh_public_author_name('13800138000') === '佚名', '公开页面不暴露手机号形式的旧作者名');
+check_chapter_editor(sh_public_author_name('山海听风') === '山海听风', '正常笔名保持显示');
 
 $dsql = new class {
     public function one($sql, $unused) { return array('table' => 'ay_article'); }
@@ -48,6 +56,11 @@ $page = ob_get_clean();
 check_chapter_editor(preg_match('~<textarea\b[^>]*\bid="yccontent"[^>]*>(.*?)</textarea>~s', $page, $field) === 1, '应渲染章节正文文本框');
 check_chapter_editor(html_entity_decode(substr($field[1], 1), ENT_QUOTES | ENT_HTML5, 'UTF-8') === "甲\n 乙 </textarea>", '文本框只显示正文，且闭合标签应保持转义');
 check_chapter_editor(strpos($field[0], 'data-editor-html="&lt;b&gt;甲&lt;/b&gt;&lt;br&gt;&amp;nbsp;乙 &amp;lt;/textarea&amp;gt;"') !== false, '富文本初值应保留格式并安全转义');
+check_chapter_editor(strpos($page, 'id="chapterWordCount"') !== false, '章节编辑页面显示实时字数区域');
+check_chapter_editor(strpos(file_get_contents($root . '/include/member/pc/yc_add.html'), 'id="chapterWordCount"') !== false, '新增章节页面显示实时字数区域');
+$register = file_get_contents($root . '/include/member/pc/register.html');
+check_chapter_editor(strpos($register, 'name="nickname"') !== false && strpos($register, 'nickname = username') === false, '注册独立提交公开笔名，不再复制登录账号');
+check_chapter_editor(strpos($register, '请勿填写手机号') !== false, '注册页提示笔名为公开信息');
 check_chapter_editor(trim(file_get_contents($root . '/include/member/wap/yc_edit.html')) === '{include file=../../../include/member/pc/yc_edit.html}', 'WAP 应共用已修复的模板');
 
 echo "PASS: 作家专区正文回填、历史排版、重复回填与模板转义\n";

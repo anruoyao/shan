@@ -339,6 +339,13 @@ body:has(.auth-page) .footer .center {
     overflow: visible;
 }
 
+.auth-content .auth-register-note {
+    margin: -8px 0 16px;
+    color: #a54437;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
 .auth-content .logform .box dl dd {
     float: none;
     width: auto;

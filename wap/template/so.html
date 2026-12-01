@@ -35,7 +35,7 @@
             <div class="search-book-list">
                 <?php foreach ($sh_wap_search_results['rows'] as $book) {
                     $title = strip_tags(decode_string($book['title']));
-                    $author = strip_tags(decode_string($book['author']));
+                    $author = sh_public_author_name(strip_tags(decode_string($book['author'])));
                     $description = strip_tags(decode_string($book['description']));
                     $words = intval($book['subscode']);
                 ?>

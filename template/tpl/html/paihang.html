@@ -64,7 +64,7 @@ $sh_rows = sh_rank_rows($sh_type, $sh_period, 50);
 						<a class="sh-rankrow__title" href="<?php echo sh_book_url($sh_b['id']);?>"><?php echo sh_e($sh_b['title']);?></a>
 						<p class="sh-rankrow__desc"><?php echo sh_e(sh_short($sh_b['description'], 70));?></p>
 						<div class="sh-rankrow__meta">
-							<span><?php echo sh_e($sh_b['author']);?></span>
+							<span><?php echo sh_e(sh_public_author_name($sh_b['author']));?></span>
 							<span>·</span>
 							<a href="<?php echo sh_cat_url($sh_b['scode']);?>"><?php echo sh_e(sh_cat_name($sh_b['scode']));?></a>
 							<span>·</span>

@@ -1875,6 +1875,24 @@
     color: var(--aw-blue);
 }
 
+.author-v2 .aw-chapter-row__words {
+    flex: none;
+    color: var(--aw-muted);
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.author-v2 .aw-chapter-total {
+    margin: 0 0 12px;
+    color: var(--aw-ink-2);
+    font-size: 13px;
+}
+
+.author-v2 .aw-chapter-total strong {
+    color: var(--aw-blue);
+    font-weight: 600;
+}
+
 .author-v2 .aw-chapter-row__actions {
     display: flex;
     align-items: center;
@@ -3716,6 +3734,10 @@
 
     .author-v2 .aw-chapter-row__actions {
         gap: 8px;
+    }
+
+    .author-v2 .aw-chapter-row__words {
+        font-size: 11px;
     }
 
     .author-v2 .aw-gf-summary {

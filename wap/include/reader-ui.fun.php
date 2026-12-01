@@ -1,4 +1,17 @@
 <?php
+if (!function_exists('sh_author_is_private')) {
+    function sh_author_is_private($author)
+    {
+        return preg_match('/^1[0-9]{10}$/', trim((string) $author)) === 1;
+    }
+}
+if (!function_exists('sh_public_author_name')) {
+    function sh_public_author_name($author)
+    {
+        $author = trim((string) $author);
+        return $author === '' || sh_author_is_private($author) ? '佚名' : $author;
+    }
+}
 // WAP 读者页面的展示工具；仅读取已有数据，不处理资金、签到或权限变更。
 function sh_reader_e($value)
 {
@@ -198,6 +211,11 @@ function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
     global $dsql;
     $id = max(0, intval($id));
     $type = in_array($type, array('user', 'author', 'editor', 'team'), true) ? $type : 'user';
+    if ($type === 'author' && sh_author_is_private($author_name)) {
+        $type = 'user';
+        $id = 0;
+        $author_name = '';
+    }
     $data = array('type' => $type, 'id' => $id, 'found' => false, 'name' => array('user' => '用户主页', 'author' => '作者主页', 'editor' => '编辑主页', 'team' => '编辑组主页')[$type], 'avatar' => '', 'bio' => '', 'title' => '', 'honors' => array(), 'level' => null, 'group' => '', 'days' => 0, 'words' => 0, 'fans' => 0, 'books' => array(), 'book_count' => 0, 'authors' => array(), 'author_count' => 0, 'editors' => array(), 'team' => null, 'comments' => array(), 'comment_count' => 0, 'page' => 1, 'author_page' => 1, 'url' => sh_reader_url($type, $id));
     $data['teams'] = array();
     $data['works_page'] = 1;

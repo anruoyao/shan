@@ -1,4 +1,15 @@
 <?php
+if (!function_exists('sh_author_is_private')) {
+	function sh_author_is_private($author){
+		return preg_match('/^1[0-9]{10}$/',trim((string)$author))===1;
+	}
+}
+if (!function_exists('sh_public_author_name')) {
+	function sh_public_author_name($author){
+		$author=trim((string)$author);
+		return $author==='' || sh_author_is_private($author)?'佚名':$author;
+	}
+}
 $HTTP_HOST=$_SERVER['HTTP_HOST'];
 $pcbase=pcbase();
 $pcbaseall=pcbase('all');
@@ -4141,6 +4152,7 @@ $sbyou_Net='
 ';
 	}else if(strstr($template,'book') || strstr($template,'chapter')){
 		global $id,$name,$title,$description,$visits,$author,$subscode,$over,$subtitle,$ico;
+		$author=sh_public_author_name($author);
 		$ico=ico($ico,1);
 		if($subtitle){
 			$overTT='已完本';
@@ -5661,7 +5673,7 @@ function tingplaybox($title=null,$id=null,$xid=null,$ico=null){
 		$ico=ico($ico);
 	}
 	$xxx='
-	<script>var tingapi="?speed=0.8&lang=zh-CN&speaker=";</script>
+	<script>var tingapi="?speed=1&lang=zh-CN&speaker=";</script>
 	<div class="ting-img">
 		<img id="ting-img" crs="'.$ico.'" src="'.$pcbaseall.'template/tpl/image/blank.gif" onerror="this.src=&#39;'.$pcbaseall.'uploads/empty.jpg&#39;" />
 		<div class="ting-play" onclick="pplay()"></div>
@@ -5686,23 +5698,17 @@ function tingplaybox($title=null,$id=null,$xid=null,$ico=null){
 			</p>
 			<p class="ting-jian" onclick="tingcontrols(\'volume\',\'0\')">-</p>
 		</div>
-		<div class="ting-spd" id="ting-spd">
-			<div>
-				<script>var tex="text";</script>
-				<span class="sno">语速:</span>
-				<span id="spd1" onclick="tingspd(3)">慢速</span>
-				<span id="spd0" onclick="tingspd(8)" class="cur">默认</span>
-				<span id="spd2" onclick="tingspd(13)">快速</span>
-			</div>
-			<div class="spd-btn">
-				<span class="spdjian" onclick="tingspd(\'\',\'jian\')">-</span>
-				<span id="spd" onclick="tingspd(8)">8</span>
-				<span class="spdjia" onclick="tingspd(\'\',\'jia\')">+</span>
-			</div>
-		</div>
 		<div class="ting-autoplay" id="ting-autoplay" onclick="tingautoplay()">
 			<font class="f01">自动播放</font>（<font class="f02" id="tingautoplay">×</font>）
 		</div>
+	</div>
+	<div class="ting-speed-options" role="group" aria-label="朗读倍速">
+		<script>var tex="text";</script>
+		<span>倍速</span>
+		<button type="button" data-ting-speed="5" onclick="tingspd(5)" aria-pressed="false">0.5×</button>
+		<button type="button" data-ting-speed="10" onclick="tingspd(10)" aria-pressed="true">1×</button>
+		<button type="button" data-ting-speed="15" onclick="tingspd(15)" aria-pressed="false">1.5×</button>
+		<button type="button" data-ting-speed="20" onclick="tingspd(20)" aria-pressed="false">2×</button>
 	</div>
 	<div class="ting-control per6" id="ting-control">
 		<p class="p1" onclick="tingcontrols(\'per\',\'1\')">成熟大叔</p>
@@ -5723,7 +5729,7 @@ function tingplaybox($title=null,$id=null,$xid=null,$ico=null){
 		</div>
 	</div>
 	<div class="tingmark" id="tingmark"></div>
-	<script>func'.'tion pplay(audio){var content=$id("bodybox").getElementsByTagName("p");var pnum=content.length;for(i=0;i<pnum;i++){var p=content[i];p.className="";}if(typeof(audio)=="undefined"||!audio){var audio=audioid();}var p=content[audio];p.className="cur";tingcontrols("play");if(typeof(hash)=="undefined"){return false;}if($id("cbox")){var bodyboxcookie=getcookie("bodyboxcookie");if(bodyboxcookie=="normal"){var winHeight=document.documentElement.clientHeight;var readyTop=(document.documentElement.scrollTop||document.bo'.'dy.scrollTop);var x01=readyTop+winHeight;var pheight=p.offsetHeight;var ptop=p.offsetTop;var x02=ptop+pheight+200;if(x02>x01){ptop=ptop;tingscroll(readyTop,ptop,"jia");}var x02=ptop+pheight+200;if(x02<readyTop){ptop=ptop;tingscroll(readyTop,ptop,"jian");}}else if(bodyboxcookie=="lr"){var l=p.offsetLeft;$id("bodybox").style.left="-"+l+"px";var w=$id("content-body").offsetWidth;var pg01=(l/w)+1;$id("pg01").innerHTML=pg01;}else if(bodyboxcookie=="ud"){var t=p.offsetTop;var h=p.offsetHeight;var hh=$id("content-body").offsetHeight;var pg01=(t+h)/hh;pg01=Math.ceil(pg01);$id("pg01").innerHTML=pg01;var top=(pg01+1)* hh;$id("bodybox").style.top="-"+top+"px";}}else{var winHeight=document.documentElement.clientHeight;var readyTop=(document.documentElement.scrollTop||document.bo'.'dy.scrollTop);var x01=readyTop+winHeight;var pheight=p.offsetHeight;var ptop=p.offsetTop;var x02=ptop+pheight+100;if(x02>x01){ptop=ptop+80;tingscroll(readyTop,ptop,"jia");}var x02=ptop+pheight+100;if(x02<readyTop){ptop=ptop+80;tingscroll(readyTop,ptop,"jian");}}}var ting_api="697";</script>';
+	<script>function pplay(){var body=$id("bodybox");if(!body)return;if(!$id("contentplayer"))tingplay(true);var segment=tingSegments[tingSegmentIndex];if(!segment)return;var content=body.getElementsByTagName("p");for(var i=0;i<content.length;i++){content[i].classList.remove("cur");}var p=content[segment.paragraph];if(!p)return;p.classList.add("cur");tingcontrols("play");if(typeof(hash)=="undefined"){return false;}if($id("cbox")){var bodyboxcookie=getcookie("bodyboxcookie");if(bodyboxcookie=="normal"){var winHeight=document.documentElement.clientHeight;var readyTop=(document.documentElement.scrollTop||document.bo'.'dy.scrollTop);var x01=readyTop+winHeight;var pheight=p.offsetHeight;var ptop=p.offsetTop;var x02=ptop+pheight+200;if(x02>x01){ptop=ptop;tingscroll(readyTop,ptop,"jia");}var x02=ptop+pheight+200;if(x02<readyTop){ptop=ptop;tingscroll(readyTop,ptop,"jian");}}else if(bodyboxcookie=="lr"){var l=p.offsetLeft;$id("bodybox").style.left="-"+l+"px";var w=$id("content-body").offsetWidth;var pg01=(l/w)+1;$id("pg01").innerHTML=pg01;}else if(bodyboxcookie=="ud"){var t=p.offsetTop;var h=p.offsetHeight;var hh=$id("content-body").offsetHeight;var pg01=(t+h)/hh;pg01=Math.ceil(pg01);$id("pg01").innerHTML=pg01;var top=(pg01+1)* hh;$id("bodybox").style.top="-"+top+"px";}}else{var winHeight=document.documentElement.clientHeight;var readyTop=(document.documentElement.scrollTop||document.bo'.'dy.scrollTop);var x01=readyTop+winHeight;var pheight=p.offsetHeight;var ptop=p.offsetTop;var x02=ptop+pheight+100;if(x02>x01){ptop=ptop+80;tingscroll(readyTop,ptop,"jia");}var x02=ptop+pheight+100;if(x02<readyTop){ptop=ptop+80;tingscroll(readyTop,ptop,"jian");}}}var ting_api="697";</script>';
 	return $xxx;
 }
 function jindu($id=null,$xid=null,$wap=null){

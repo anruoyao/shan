@@ -455,7 +455,8 @@ function closeMark() {
     $id('Mark-body').style.marginLeft = '-200px';
 }
 
-var srcArr = '';
+var tingSegments = [];
+var tingSegmentIndex = 0;
 var synth = '';
 var msg = '';
 // synth = window.speechSynthesis;
@@ -464,8 +465,34 @@ var msg = '';
 //     msg = new SpeechSynthesisUtterance();
 // }
 
-function tingplay() {
-    if ($id('url2disk')) {
+function tingSource(text, speaker) {
+    return tingapi + (speaker || getcookie('ting-control') || per) + '&text=' + text;
+}
+
+function tingLoadSegment(player, index, speaker) {
+    if (!player || index < 0 || index >= tingSegments.length) return false;
+    tingSegmentIndex = index;
+    player.src = tingSource(tingSegments[index].text, speaker);
+    wss();
+    tingspd();
+    return true;
+}
+
+function tingAutoPlayEnabled() {
+    var value = getcookie('autoplaycookie');
+    return value === null ? TING_AUTO_PLAY == '1' : value == '1';
+}
+
+function tingSelectSegment(index) {
+    var player = $id('contentplayer');
+    if (!player || !tingLoadSegment(player, index)) return false;
+    pplay();
+    return true;
+}
+
+function tingplay(skipAutoplay) {
+    var box = $id('tingbox');
+    if (!box || !$id('bodybox') || $id('url2disk') || $id('contentplayer')) {
         return false;
     }
     var ti = $id('ting-img');
@@ -485,51 +512,22 @@ function tingplay() {
         tingper = per;
         $id('ting-control').className = 'ting-control per' + tingper;
     }
-    tingapi += per;
-    tingapi = tingapi + '&' + tex + '=';
-    var content = $id('bodybox').getElementsByTagName('p');
-    var pnum = content.length;
-    urls = '';
-    for (i = 0; i < pnum; i++) {
-        var v = content[i].innerHTML;
-        v = v.replace(/<[^<>]+>|&nbsp;|nbsp;|nbsp|&/g, '');
-        if (!v) {
-            continue;
-        }
-        v = encodeURI(v);
-        v = v + '{697}';
-        urls += v;
+    var paragraphs = $id('bodybox').getElementsByTagName('p');
+    tingSegments = [];
+    for (var i = 0; i < paragraphs.length; i++) {
+        var text = paragraphs[i].textContent.trim();
+        if (text) tingSegments.push({ text: encodeURIComponent(text), paragraph: i });
     }
-    urls += '{697}';
-    urls = urls.replace('{697}{697}', '');
-    srcArr = urls.split('{697}');
-    if (autoplaycookie == '1') {
-        $id('tingautoplay').innerHTML = '√';
-    } else {
-        $id('tingautoplay').innerHTML = '×';
-    }
-    if (typeof(hash) == 'undefined') {
-        tingapi = '';
-    }
-    setcookie('autoplaycookie', autoplaycookie);
-    $id('tingbox').innerHTML = tingbox;
+    if (!tingSegments.length) return false;
+
+    $id('tingautoplay').textContent = autoplaycookie == '1' ? '√' : '×';
     var content = new Audio();
     content.id = 'contentplayer';
-    content.preload = true;
-    content.controls = true;
-    content.loop = false;
-    var src = tingapi + srcArr.shift();
-    src = src.replace('speaker=' + per, 'speaker=' + tingper);
-    content.src = src;
-    wss();
+    content.preload = 'none';
     content.addEventListener('ended', playEndedHandler, false);
-    document.getElementById("tingbox").appendChild(content);
-    var tingspdnum = getcookie('tingspdnum');
-    if (!tingspdnum) {
-        tingspdnum = 8;
-    }
-    tingspd(tingspdnum, '', 'no');
-    if (autoplaycookie == '1' || hash == '#ting') {
+    box.appendChild(content);
+    tingLoadSegment(content, 0);
+    if (!skipAutoplay && (autoplaycookie == '1' || hash == '#ting')) {
         var issafariBrowser = /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
         if (issafariBrowser) {
             tingtip('play?');
@@ -542,33 +540,13 @@ function tingplay() {
     }
 
     function playEndedHandler() {
-        var src = srcArr.shift();
-        if (src) {
-            var tingper = getcookie('ting-control');
-            if (!tingper) {
-                tingper = per;
-            }
-            src = tingapi + src;
-            src = src.replace('speaker=' + per, 'speaker=' + tingper);
-            content.src = src;
-            wss();
-            var tingspdnum = getcookie('tingspdnum');
-            if (!tingspdnum) {
-                tingspdnum = 8;
-            }
-            tingspd(tingspdnum, '', 'no');
+        if (tingLoadSegment(content, tingSegmentIndex + 1)) {
             pplay();
         } else {
-            content.load();
-            var autoplaycookie = getcookie('autoplaycookie');
-            if (autoplaycookie == '1') {
-                tingtip('go!');
-            } else {
-                tingtip('next?');
-            }
+            tingcontrols('pause');
+            tingtip(tingAutoPlayEnabled() ? 'go!' : 'next?');
         }
     }
-    var content = $id('contentplayer');
     content.controls = false;
     content.ontimeupdate = function() {
         var cur = content.currentTime;
@@ -728,66 +706,27 @@ function tingready() {
         $id('ting-control').className = 'ting-control per' + per;
     }
     var tingspdnum = getcookie('tingspdnum');
-    if (tingspdnum) {
-        tingspd(tingspdnum, '', '', 'no');
-    }
+    tingspd(tingspdnum || 10, '', '', 'no');
 }
 
-function tingspd(num, jiajian, noplay, no) {
-    var contentplayer = $id('contentplayer');
-    if (!contentplayer && no != 'no') {
-        pplay();
-        tingspd(num, jiajian, noplay);
-        return false;
+function tingspd(selection) {
+    var speed = Number(selection === undefined ? getcookie('tingspdnum') : selection);
+    if ([5, 10, 15, 20].indexOf(speed) === -1) {
+        // 兼容旧的 3～15 档语速设置。
+        speed = speed >= 3 && speed <= 15 ? (speed < 7.5 ? 5 : speed < 12.5 ? 10 : 15) : 10;
     }
-    var spd = $id('spd');
-    if (contentplayer) {
-        var src = contentplayer.src;
-    } else {
-        var src = '';
+    var rate = speed / 10;
+    var player = $id('contentplayer');
+    if (player) {
+        player.defaultPlaybackRate = rate;
+        player.playbackRate = rate;
     }
-    for (i = 1; i < 16; i++) {
-        var x = i / 10;
-        var x01 = 'speed=' + x + '&';
-        if (src.indexOf(x01) > -1 || no == 'no') {
-            if (!num) {
-                if (jiajian == 'jia') {
-                    var num = i + 1;
-                    if (num > 15) {
-                        num = 15;
-                    }
-                } else {
-                    var num = i - 1;
-                    if (num < 3) {
-                        num = 3;
-                    }
-                }
-            }
-            spd.innerHTML = num;
-            var x = num / 10;
-            x02 = 'speed=' + x + '&';
-            src = src.replace(x01, x02);
-            break;
-        }
+    var options = document.querySelectorAll('[data-ting-speed]');
+    for (var i = 0; i < options.length; i++) {
+        options[i].setAttribute('aria-pressed', Number(options[i].getAttribute('data-ting-speed')) === speed ? 'true' : 'false');
     }
-    $id('spd1').className = '';
-    $id('spd0').className = '';
-    $id('spd2').className = '';
-    if (num == 3) {
-        $id('spd1').className = 'cur';
-    } else if (num == 8) {
-        $id('spd0').className = 'cur';
-    } else if (num == 13) {
-        $id('spd2').className = 'cur';
-    }
-    if (typeof(hash) == 'undefined') {
-        src = '';
-    }
-    setcookie('tingspdnum', num);
-    if (noplay != 'no' && no != 'no') {
-        contentplayer.src = src;
-        pplay();
-    }
+    if (selection !== undefined) setcookie('tingspdnum', speed);
+    return rate;
 }
 
 function tingflow(id) {
@@ -805,135 +744,9 @@ function tingflow(id) {
             pplay();
         }
     } else if (id == 'n') {
-        var arr = urls.split('{697}');
-        var total01 = arr.length;
-        var total02 = srcArr.length;
-        var next = total01 - total02;
-        if (next == total01) {
-            tingtip('go!');
-        } else {
-            var contentplayer = $id('contentplayer');
-            var src = contentplayer.src;
-            var arr = src.split(tex + '=');
-            src = arr[0] + tex + '=';
-            var arr = urls.split('{697}');
-            src = src + arr[next];
-            contentplayer.src = src;
-            srcArr = [];
-            var ii = '';
-            var len = arr.length;
-            for (i = 0; i < len; i++) {
-                if (i > next) {
-                    ii++;
-                    srcArr[ii - 1] = arr[i];
-                }
-            }
-            pplay(next);
-        }
+        if (!tingSelectSegment(tingSegmentIndex + 1)) tingtip('go!');
     } else if (id == 'f') {
-        var arr = urls.split('{697}');
-        var total01 = arr.length;
-        var total02 = srcArr.length;
-        var next = total01 - total02;
-        next = next - 2;
-        if (next < 0) {
-            tingtip('go!!');
-        } else {
-            var contentplayer = $id('contentplayer');
-            var src = contentplayer.src;
-            var arr = src.split(tex + '=');
-            src = arr[0] + tex + '=';
-            var arr = urls.split('{697}');
-            src = src + arr[next];
-            contentplayer.src = src;
-            srcArr = [];
-            var ii = '';
-            var len = arr.length;
-            for (i = 0; i < len; i++) {
-                if (i > next) {
-                    ii++;
-                    srcArr[ii - 1] = arr[i];
-                }
-            }
-            pplay(next);
-        }
-    } else if (id == 'c') {
-        tingcontrols('pause');
-        tingautoplay('x');
-        tf.className = 'ting-flow';
-    } else {
-        tf.className = 'ting-flow play';
-        pplay();
-    }
-}
-
-function tingflow(id) {
-    synth ? synth.cancel(msg) : '';
-    var tf = $id('ting-flow');
-    if (id == 'i') {
-        var t = $id('tingplaybox').offsetTop;
-        t = t - 50;
-        window.scrollTo(0, t);
-    } else if (id == 'p') {
-        var cn = tf.className;
-        if (cn.indexOf('play') > -1) {
-            tingcontrols('pause');
-        } else {
-            pplay();
-        }
-    } else if (id == 'n') {
-        var arr = urls.split('{697}');
-        var total01 = arr.length;
-        var total02 = srcArr.length;
-        var next = total01 - total02;
-        if (next == total01) {
-            tingtip('go!');
-        } else {
-            var contentplayer = $id('contentplayer');
-            var src = contentplayer.src;
-            var arr = src.split(tex + '=');
-            src = arr[0] + tex + '=';
-            var arr = urls.split('{697}');
-            src = src + arr[next];
-            contentplayer.src = src;
-            srcArr = [];
-            var ii = '';
-            var len = arr.length;
-            for (i = 0; i < len; i++) {
-                if (i > next) {
-                    ii++;
-                    srcArr[ii - 1] = arr[i];
-                }
-            }
-            pplay(next);
-        }
-    } else if (id == 'f') {
-        var arr = urls.split('{697}');
-        var total01 = arr.length;
-        var total02 = srcArr.length;
-        var next = total01 - total02;
-        next = next - 2;
-        if (next < 0) {
-            tingtip('go!!');
-        } else {
-            var contentplayer = $id('contentplayer');
-            var src = contentplayer.src;
-            var arr = src.split(tex + '=');
-            src = arr[0] + tex + '=';
-            var arr = urls.split('{697}');
-            src = src + arr[next];
-            contentplayer.src = src;
-            srcArr = [];
-            var ii = '';
-            var len = arr.length;
-            for (i = 0; i < len; i++) {
-                if (i > next) {
-                    ii++;
-                    srcArr[ii - 1] = arr[i];
-                }
-            }
-            pplay(next);
-        }
+        if (!tingSelectSegment(tingSegmentIndex - 1)) tingtip('go!!');
     } else if (id == 'c') {
         tingcontrols('pause');
         tingautoplay('x');

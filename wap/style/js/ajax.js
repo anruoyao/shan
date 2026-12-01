@@ -256,24 +256,15 @@ var per = '5';
 
 function tingcontrols(id, x) {
     var content = $id('contentplayer');
-    if (!content) {
-        setTimeout(function() {
-            tingplay();
-            tingcontrols(id, x);
-        }, 1000);
-        return false;
+    if (!content && id === 'play') {
+        tingplay(true);
+        content = $id('contentplayer');
     }
+    if (!content) return false;
     if (id == 'play') {
-        var src = content.src;
-        var tingspdnum = getcookie('tingspdnum');
-        if (tingspdnum) {
-            tingspdnum = tingspdnum / 10;
-            var reg = /speed=(.*?)&/;
-            src = src.replace(reg, 'speed=' + tingspdnum + '&');
-            content.src = src;
-            wss();
-        }
-        content.play();
+        tingspd();
+        if (synth) wss();
+        else content.play();
         $id('tingplaybox').className = 'tingplaybox play-ready';
         $id('ting-flow').className = 'ting-flow play';
     } else if (id == 'pause') {
@@ -308,29 +299,10 @@ function tingcontrols(id, x) {
         content.volume = volume;
         wss();
     } else if (id == 'per') {
-        var src = $id('contentplayer').src;
-        var tc = getcookie('ting-control');
-        if (tc) {
-            per = tc;
-        }
-        if (typeof(hash) == 'undefined') {
-            src = '';
-        }
-        src = src.replace('speaker=' + per + '&', 'speaker=' + x + '&');
         content.pause();
-        $id('tingplaybox').className = 'tingplaybox';
-        $id('ting-control').className = 'ting-control per' + x;
-        var currentTime = content.currentTime;
-        var tingspdnum = getcookie('tingspdnum');
-        if (tingspdnum) {
-            tingspdnum = tingspdnum / 10;
-            var reg = /speed=(.*?)&/;
-            src = src.replace(reg, 'speed=' + tingspdnum + '&');
-        }
-        content.src = src;
-        wss();
-        content.currentTime = currentTime;
         setcookie('ting-control', x);
+        $id('ting-control').className = 'ting-control per' + x;
+        tingLoadSegment(content, tingSegmentIndex, x);
         pplay();
     }
 }
@@ -386,25 +358,7 @@ function wss() {
             return false;
         }
     }
-    var rate = $id('spd').innerHTML;
-    rate = parseInt(rate);
-    if (navigator.userAgent.match(/(iPhone|iPod|Android|ios)/i)) {
-        if (rate == 9) {
-            rate = 1.1;
-        } else if (rate > 2 && rate < 9) {
-            rate = (rate + 2) / 10;
-        } else {
-            rate = (rate / 10) + 0.2;
-        }
-    } else {
-        if (rate == 9) {
-            rate = 1.8;
-        } else if (rate > 2 && rate < 9) {
-            rate = (rate + 2) / 10;
-        } else {
-            rate = (rate / 10) + 2;
-        }
-    }
+    var rate = parseInt($id('spd').textContent || '10', 10) / 10;
     var volume = $id('ting-v-02').style.width;
     if (!volume) {
         volume = 0;

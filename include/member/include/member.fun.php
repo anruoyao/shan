@@ -122,8 +122,53 @@ function author_chapter_editor_text($html){
 }
 
 function author_chapter_length($content){
-	$text=str_replace(array(' ',"　","\t","\n","\r"),'',strip_tags($content));
-	return (int)ceil(strlen($text)/3);
+	$text=author_chapter_editor_text(author_chapter_editor_html($content));
+	$text=preg_replace('/[\\s\\x{00a0}　]+/u','',$text);
+	return mb_strlen($text,'UTF-8');
+}
+
+// 只读取本地正文或旧缓存，不在作者页触发采集，也不把缓存路径算作正文。
+function author_stored_chapter_length($content){
+	global $CHAPTER_HTMLTXT;
+	$content=(string)$content;
+	$reference=trim($content);
+	if(preg_match('~\A(?:https?:)?//\S+\z~i',$reference)) return null;
+	$path=null;
+	if(preg_match('~\A[0-9]{4}(?:/[0-9]{1,2}){1,3}/[a-f0-9]{32}\z~i',$reference)){
+		$path='/dynamic/htmltxt/'.$reference.'.txt';
+	}else if(preg_match('/\A\{697\}([0-9]+),([0-9]+)\z/',$reference,$ids)){
+		$path='/files/article/txt/'.intdiv((int)$ids[1],1000).'/'.$ids[1].'/'.$ids[2].'.txt';
+	}
+	if($path!==null){
+		$root=$CHAPTER_HTMLTXT ?? (defined('ROOT_PATH')?ROOT_PATH:dirname(__DIR__,3));
+		$file=rtrim($root,'/').$path;
+		if(!is_file($file)) return null;
+		$content=@file_get_contents($file);
+		if($content===false) return null;
+		if(!mb_check_encoding($content,'UTF-8')){
+			$encoding=mb_detect_encoding($content,array('GB18030','GBK','GB2312'),true);
+			if(!$encoding) return null;
+			$content=mb_convert_encoding($content,'UTF-8',$encoding);
+		}
+	}
+	return author_chapter_length($content);
+}
+
+// 调用方已持有作品行锁；不能重算的旧作品仅应用可确认的增量。
+function author_locked_book_word_count($uid,$bookId,$fallback){
+	global $dsql;
+	$rows=$dsql->query("select a.content from ay_article a inner join ay_content c on c.id=a.id where a.id=$bookId and c.uid=$uid and a.status in(0,1,2)");
+	$total=0;
+	while($row=$rows->fetch_assoc()){
+		$length=author_stored_chapter_length($row['content']);
+		if($length===null){
+			$total=$fallback;
+			break;
+		}
+		$total+=$length;
+	}
+	$rows->free();
+	return max(0,$total);
 }
 
 // 作者端工作台图标（内联 SVG，避免额外图片与 CDN 依赖）
@@ -258,6 +303,36 @@ function member_home_data(){
 	return $data;
 }
 
+function author_book_word_totals($uid){
+	static $cache=array();
+	global $dsql;
+	$uid=author_object_id($uid);
+	if(!$uid) return array();
+	if(isset($cache[$uid])) return $cache[$uid];
+	$rows=$dsql->query("select c.id as book_id,c.subscode,a.xid,a.content from ay_content c left join ay_article a on a.id=c.id and a.status in(0,1,2) where c.uid=$uid and c.gtype=4 and c.status in(0,1,2)");
+	$totals=array();
+	while($row=$rows->fetch_assoc()){
+		$bookId=(int)$row['book_id'];
+		if(!isset($totals[$bookId])){
+			$totals[$bookId]=array('words'=>0,'stored'=>(int)$row['subscode'],'countable'=>true);
+		}
+		if($row['content']!==null){
+			$length=author_stored_chapter_length($row['content']);
+			if($length===null){
+				$totals[$bookId]['countable']=false;
+			}else{
+				$totals[$bookId]['words']+=$length;
+			}
+		}
+	}
+	$rows->free();
+	foreach($totals as $bookId=>$total){
+		if(!$total['countable']) $totals[$bookId]['words']=$total['stored'];
+	}
+	$cache[$uid]=$totals;
+	return $totals;
+}
+
 // 作者端首页数据：创作天数、累计字数、作品粉丝等
 function author_home_data(){
 	global $dsql;
@@ -315,9 +390,14 @@ function author_home_data(){
 		$data['sign_label']='签约审核中';
 		$data['sign_class']='is-pending';
 	}
-	$x=$dsql->one("select count(*) c,sum(cast(subscode as unsigned)) w,sum(score) f,min(create_time) first_time from ay_content where uid=$uid and status in(0,1,2)",1);
+	$x=$dsql->one("select count(*) c,sum(case when coalesce(gtype,0)<>4 then cast(subscode as unsigned) else 0 end) w,sum(score) f,min(create_time) first_time from ay_content where uid=$uid and status in(0,1,2)",1);
 	$data['works']=intval($x['c']);
-	$data['words']=intval($x['w']);
+	$bookWordTotals=author_book_word_totals($uid);
+	$wordTotal=0;
+	foreach($bookWordTotals as $bookWordTotal){
+		$wordTotal+=$bookWordTotal['words'];
+	}
+	$data['words']=$wordTotal+intval($x['w']);
 	$data['fans']=intval($x['f']);
 	$first=$x['first_time'];
 	if(!$first || strpos($first,'0000')===0){
@@ -558,12 +638,14 @@ function author_sign_conditions($uid=0){
 	$m=$dsql->one("select xingming,idcard,usermobile,sign from ay_member where ucode=$uid limit 1",1);
 	$data['sign']=intval($m['sign']);
 	$data['realname']=($m['xingming'] && $m['idcard'] && $m['usermobile']);
-	$dd=$dsql->all("select id,title,subscode,ico,description,status from ay_content where uid=$uid and status in(1,2) order by subscode desc",1);
+	$dd=$dsql->all("select id,title,subscode,gtype,ico,description,status from ay_content where uid=$uid and status in(1,2) order by subscode desc",1);
+	$novelWords=author_book_word_totals($uid);
 	$maxWords=0;
 	$infoOk=false;
 	$eligibleWork=array();
 	foreach($dd as $x){
-		$w=intval($x['subscode']);
+		$bookId=(int)$x['id'];
+		$w=(int)$x['gtype']===4 && isset($novelWords[$bookId])?$novelWords[$bookId]['words']:intval($x['subscode']);
 		if($w>$maxWords){
 			$maxWords=$w;
 		}
@@ -617,7 +699,8 @@ function author_recent_works($uid=0,$limit=3,$showActions=false){
 	}
 	$m=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
 	$sign=intval($m['sign']);
-	$dd=$dsql->all("select id,title,status,ico,visits,subscode from ay_content where uid=$uid and status in(0,1,2) order by id desc limit $limit",1);
+	$dd=$dsql->all("select id,title,status,ico,visits,subscode,gtype from ay_content where uid=$uid and status in(0,1,2) order by id desc limit $limit",1);
+	$novelWords=author_book_word_totals($uid);
 	if(!$dd){
 		return '';
 	}
@@ -626,12 +709,14 @@ function author_recent_works($uid=0,$limit=3,$showActions=false){
 		$status=intval($xx['status']);
 		$status_text=$status==1?'已通过':($status==2?'审核中':'未通过');
 		$status_class=$status==1?'is-ok':($status==2?'is-pending':'is-bad');
+		$bookId=(int)$xx['id'];
+		$wordCount=(int)$xx['gtype']===4 && isset($novelWords[$bookId])?$novelWords[$bookId]['words']:(int)$xx['subscode'];
 		$cover=$xx['ico']?ico($xx['ico']):ico();
 		$title=htmlspecialchars($xx['title'],ENT_QUOTES,'UTF-8');
 		$url=author_book_url('yc_edit',$xx['id']);
 		$xxx.='<div class="aw-work-mini">';
 		$xxx.='<a class="aw-work-mini__cover" href="'.$url.'"><img crs="'.$cover.'" src="template/tpl/image/blank.gif" onerror="this.src=&#39;uploads/empty.jpg&#39;" alt="'.$title.'"></a>';
-		$xxx.='<div class="aw-work-mini__body"><a class="aw-work-mini__title" href="'.$url.'">'.$title.'</a><span class="aw-work-mini__meta">'.$xx['visits'].' 次访问 · '.aw_num($xx['subscode']).' 字</span>';
+		$xxx.='<div class="aw-work-mini__body"><a class="aw-work-mini__title" href="'.$url.'">'.$title.'</a><span class="aw-work-mini__meta">'.$xx['visits'].' 次访问 · '.aw_num($wordCount).' 字</span>';
 		if($showActions){
 			$xxx.='<div class="aw-work-mini__actions">';
 			$xxx.='<a href="'.author_book_url('yc_add',$xx['id']).'">发布章节</a>';
@@ -1152,6 +1237,7 @@ function biglist(){
 		$xxx=rtrim($xxx,',');
 	}
 	if($my=='yc'){
+		author_book_word_totals($uid);
 		$x=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
 		$sign=$x[sign];
 		$dd=$dsql->all("select id,status from ay_content where status in(0,1,2) and uid=$uid order by id desc",1);
@@ -1867,14 +1953,25 @@ function chalist(){
 	global $dsql,$page;
 	$id=author_object_id($page);
 	$uid=author_object_id(session('pboot_ucode'));
-	$dd=$dsql->query("select a.xid,a.xtitle,a.status from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2) and a.id=$id and c.uid=$uid order by a.id desc");
+	$dd=$dsql->query("select a.xid,a.xtitle,a.status,a.content from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2) and a.id=$id and c.uid=$uid order by a.id desc");
 	$rows_aw=$xxx='';
 	$ii=0;
+	$totalWords=0;
+	$totalCountable=true;
 	while($xx=$dd->fetch_assoc()){
 		$ii++;
 		$xid=$xx['xid'];
 		$xtitle=$xx['xtitle'];
 		$status=$xx['status'];
+		$chapterWords=null;
+		if(defined('AUTHOR_LAYOUT')){
+			$chapterWords=author_stored_chapter_length($xx['content'] ?? '');
+			if($chapterWords===null){
+				$totalCountable=false;
+			}else{
+				$totalWords+=$chapterWords;
+			}
+		}
 		if($status==0){
 			$ds='<span class="red">(未过审)</span>';
 		}else if($status==1){
@@ -1894,6 +1991,7 @@ function chalist(){
 			$rows_aw.='<label class="aw-check"><input id="ck'.$ii.'" type="checkbox" value="'.$xid.'"><span></span></label>';
 			$rows_aw.='<span class="aw-badge '.$status_class.'">'.$status_text.'</span>';
 			$rows_aw.='<a class="aw-chapter-row__title" href="'.$url.'">'.$xtitle_aw.'</a>';
+			$rows_aw.='<span class="aw-chapter-row__words">'.($chapterWords===null?'待统计':aw_num($chapterWords).' 字').'</span>';
 			$rows_aw.='<div class="aw-chapter-row__actions">'.$preview.'<a href="'.$url.'">编辑</a></div>';
 			$rows_aw.='</li>';
 		}else{
@@ -1908,7 +2006,9 @@ function chalist(){
 	$dd->free();
 	// 作者端工作台：章节行
 	if(defined('AUTHOR_LAYOUT')){
-		$out=$rows_aw?'<ul class="chalist aw-chapter-list">'.$rows_aw.'</ul>':'<div class="aw-empty">'.aw_icon('book').'<span>还没有章节，发布第一章吧。</span></div>';
+		$storedWords=$totalCountable?$totalWords:(int)($GLOBALS['authorBook']['subscode'] ?? $totalWords);
+		$out='<p class="aw-chapter-total">本书总字数 <strong>'.aw_num($storedWords).'</strong> 字'.($totalCountable?'':' <span>（含待统计章节）</span>').'</p>';
+		$out.=$rows_aw?'<ul class="chalist aw-chapter-list">'.$rows_aw.'</ul>':'<div class="aw-empty">'.aw_icon('book').'<span>还没有章节，发布第一章吧。</span></div>';
 		$out.='<div class="aw-chapter-actions"><a class="aw-btn aw-btn--primary" href="'.author_book_url('yc_add',$id).'">'.aw_icon('plus').'新增章节</a></div>';
 		return $out;
 	}
@@ -2425,12 +2525,13 @@ function yc_add_fun($uid,$book){
             $sqlPublishAt=author_sql_text($publishAt);
             $dsql->amd("insert into ay_member_add_update (xid,update_time) values ($xid,$sqlPublishAt)");
         }
-        $text=str_replace(array(' ',"　","\t","\n","\r"),'',strip_tags($content));
-        $len=mb_strlen($text,'UTF-8');
+        $len=author_chapter_length($content);
         $monthly=explode(',',(string)($book['num_zs_month'] ?? ''));
         $month=date('Y-m');
         $monthlyTotal=($monthly[1] ?? '')===$month?(int)$monthly[0]+$len:$len;
-        $dsql->amd("update ay_content set num_zs_month='$monthlyTotal,$month',subscode=COALESCE(subscode,0)+$len,update_time='$time' where id=$bookId and uid=$uid limit 1");
+        $dsql->amd("update ay_content set num_zs_month='$monthlyTotal,$month',update_time='$time' where id=$bookId and uid=$uid limit 1");
+        $bookWords=author_locked_book_word_count($uid,$bookId,(int)($book['subscode'] ?? 0));
+        $dsql->amd("update ay_content set subscode=$bookWords where id=$bookId and uid=$uid limit 1");
         $url=author_book_url('yc_chapter',$bookId);
     }else{
         $category=$dsql->one("select scode from ay_content_sort where pcode=$scode order by sorting asc limit 1",1);
@@ -2475,8 +2576,8 @@ function yc_edit_fun($uid,$book,$chapter){
     $sqlTitle=author_sql_text($title);
     if($chapter){
         $xid=(int)$chapter['xid'];
-        $previous=sbyouNet_Body($xid,$chapter['content'],0);
-        $len=author_chapter_length($content)-author_chapter_length($previous);
+        $previous=$chapter['content'] ?? '';
+        $previousLength=author_stored_chapter_length($previous);
         $member=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
         $status=$member['sign']==3?1:2;
         $authorSay=trim(strip_tags(author_post_text('author_say')));
@@ -2486,7 +2587,8 @@ function yc_edit_fun($uid,$book,$chapter){
         $dsql->amd("update ay_article a inner join ay_content c on c.id=a.id
             set a.xtitle=$sqlTitle,a.content=$sqlContent,a.author_say=$sqlAuthorSay,a.status=$status,a.pmk=0,a.wmk=0,a.ts=0,a.errid=0,a.cjid=0
             where a.xid=$xid and a.id=$bookId and c.uid=$uid");
-        $dsql->amd("update ay_content set subscode=GREATEST(0,CAST(COALESCE(subscode,0) AS SIGNED)+($len)) where id=$bookId and uid=$uid limit 1");
+        $bookWords=author_locked_book_word_count($uid,$bookId,(int)($book['subscode'] ?? 0));
+        $dsql->amd("update ay_content set subscode=$bookWords where id=$bookId and uid=$uid limit 1");
         $url=author_book_url('yc_chapter',$bookId);
     }else{
         $category=$dsql->one("select scode from ay_content_sort where pcode=$scode order by sorting asc limit 1",1);

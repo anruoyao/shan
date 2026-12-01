@@ -103,7 +103,7 @@ $sh_banner = $dsql->one("select adbody from ay_ad where adstatus='1' and id=104 
 						<a class="sh-home-editor__cover" href="<?php echo sh_e(sh_book_url($sh_book['id']));?>"><?php echo sh_cover_img($sh_book['ico'], $sh_book['title']);?></a>
 						<div class="sh-home-editor__copy">
 							<h3><a href="<?php echo sh_e(sh_book_url($sh_book['id']));?>"><?php echo sh_e($sh_book['title']);?></a></h3>
-							<p class="sh-home-editor__meta"><?php echo sh_e($sh_book['author']);?> · <?php echo sh_e(sh_cat_name($sh_book['scode']));?></p>
+							<p class="sh-home-editor__meta"><?php echo sh_e(sh_public_author_name($sh_book['author']));?> · <?php echo sh_e(sh_cat_name($sh_book['scode']));?></p>
 							<p class="sh-home-editor__desc"><?php echo sh_e(sh_short($sh_book['description'], 54) ?: '暂无简介');?></p>
 						</div>
 					</article>
@@ -116,7 +116,7 @@ $sh_banner = $dsql->one("select adbody from ay_ad where adstatus='1' and id=104 
 				<?php if ($sh_spotlight) { ?>
 				<a class="sh-home-spotlight__cover" href="<?php echo sh_e(sh_book_url($sh_spotlight['id']));?>"><?php echo sh_cover_img($sh_spotlight['ico'], $sh_spotlight['title']);?></a>
 				<h3><a href="<?php echo sh_e(sh_book_url($sh_spotlight['id']));?>"><?php echo sh_e($sh_spotlight['title']);?></a></h3>
-				<p class="sh-home-spotlight__author"><?php echo sh_e($sh_spotlight['author']);?></p>
+				<p class="sh-home-spotlight__author"><?php echo sh_e(sh_public_author_name($sh_spotlight['author']));?></p>
 				<p class="sh-home-spotlight__desc"><?php echo sh_e(sh_short($sh_spotlight['description'], 72) ?: '暂无简介');?></p>
 				<?php } else { echo sh_empty('本频道暂无推荐作品'); } ?>
 			</aside>

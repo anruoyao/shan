@@ -1,4 +1,5 @@
 <?php
+require_once(dirname(__DIR__).'/catalog.fun.php');
 $pbstr='scode,name,id,xid,title,status,likes,oppose,author,ico,visits,update_time,subtitle,subscode,lastid,lasttitle,firstid,keywords,description,over,mcode,tip_,uid,qyxxx,score,gid,vipxxx';
 $pbstr=explode(',',$pbstr);
 foreach($pbstr as $v){
@@ -90,6 +91,9 @@ if($scode!='none' && !is_numeric($scode) && is_numeric($id)){
 	$description=decode_string($description);
 	$description=str_replace(array(PHP_EOL,"\t","\n","\r"),'<br>',$description);
 	$author=decode_string($author);
+	$author_is_private=sh_author_is_private($author);
+	if($author_is_private) $author='';
+	$author_display=$author_is_private?'佚名':($author?:'佚名');
 	$ico=ico($ico,1);
 	if($subtitle==1){
 		$over='完结';

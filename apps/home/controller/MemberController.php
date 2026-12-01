@@ -240,7 +240,7 @@ class MemberController extends Controller
                 $ucode=5;
             }
             $username=post('username'); // 接受用户名、邮箱、手机三种方式
-            $nickname=post('nickname');
+            $nickname=trim(strip_tags(post('nickname')));
             $password=post('password');
             $rpassword=post('rpassword');
             
@@ -282,6 +282,16 @@ class MemberController extends Controller
                 }
             }
             
+            if (!$nickname) {
+                alert_back('请输入公开展示的笔名！');
+            }
+            if (mb_strlen($nickname,'UTF-8')>25) {
+                alert_back('笔名不能超过25个字符！');
+            }
+            if (preg_match('/^1[0-9]{10}$/',$nickname)) {
+                alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
+            }
+
             if ($password != $rpassword) {
                 alert_back('确认密码不正确！');
             }
@@ -440,7 +450,16 @@ class MemberController extends Controller
                 error($x,$url,3);
             }
 
-            $nickname=post('nickname');
+            $nickname=trim(strip_tags(post('nickname')));
+            if(!$nickname){
+                alert_back('请输入公开展示的笔名！');
+            }
+            if(mb_strlen($nickname,'UTF-8')>25){
+                alert_back('笔名不能超过25个字符！');
+            }
+            if(preg_match('/^1[0-9]{10}$/',$nickname)){
+                alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
+            }
             $useremail=post('useremail');
             $usermobile=post('usermobile');
             $password=post('password');
@@ -516,6 +535,8 @@ class MemberController extends Controller
             
             // 执行修改
             $this->model->modUser($data);
+            $sqlNickname=author_sql_text($nickname);
+            $dsql->amd("update ay_content set author=$sqlNickname where uid=$uid and gtype=4");
             uf($headpic,'headpic',$uid);
             $x='修改成功！';
             success($x,-1,3);
@@ -845,17 +866,14 @@ class MemberController extends Controller
             http_response_code(404);
             error('章节不存在或无权访问！',author_book_url('yc_chapter',$bookId),3);
         }
-        $len=0;
-        while($chapter=$chapters->fetch_assoc()){
-            $len+=author_chapter_length(sbyouNet_Body((int)$chapter['xid'],$chapter['content'],0));
-        }
         $chapters->free();
         $deleted=$dsql->amd("delete a from ay_article a inner join ay_content c on c.id=a.id where a.id=$bookId and a.xid in ($xidSql) and c.uid=$uid");
         if($deleted!==count($xids)){
             $dsql->query('ROLLBACK');
             error('删除失败！',author_book_url('yc_chapter',$bookId),3);
         }
-        $dsql->amd("update ay_content set subscode=GREATEST(0,CAST(COALESCE(subscode,0) AS SIGNED)-$len) where id=$bookId and uid=$uid limit 1");
+        $bookWords=author_locked_book_word_count($uid,$bookId,(int)($book['subscode'] ?? 0));
+        $dsql->amd("update ay_content set subscode=$bookWords where id=$bookId and uid=$uid limit 1");
         $dsql->query('COMMIT');
         success('删除成功！',author_book_url('yc_chapter',$bookId),3);
     }
@@ -1152,6 +1170,9 @@ class MemberController extends Controller
             if(!$nickname){
                 alert_back('请输入笔名！');
             }
+            if(preg_match('/^1[0-9]{10}$/',$nickname)){
+                alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
+            }
             if($idcard && !preg_match('/(^\d{15}$)|(^\d{17}[\dXx]$)/',$idcard)){
                 alert_back('身份证号格式不正确！');
             }
@@ -1198,6 +1219,8 @@ class MemberController extends Controller
             }
             $sql=trim($sql,',');
             $dsql->amd("update ay_member set $sql where ucode=$uid limit 1");
+            $sqlNickname=author_sql_text($nickname);
+            $dsql->amd("update ay_content set author=$sqlNickname where uid=$uid");
             uf_($wximg,$uid);
             uf($headpic,'headpic',$uid);
             $x='修改成功！';
