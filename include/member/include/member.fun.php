@@ -401,7 +401,9 @@ function author_gf_data($uid=0,$bookId=0){
 		'total'=>0,
 		'settled'=>0,
 		'this_month'=>0,
-		'last_month'=>0
+		'last_month'=>0,
+		'auto_this_month'=>0,
+		'auto_last_month'=>0
 	);
 	if(!$uid){
 		return $data;
@@ -413,6 +415,19 @@ function author_gf_data($uid=0,$bookId=0){
 	$dd=$dsql->all("select g.*,c.title from ay_gf g left join ay_content c on g.id=c.id where $where order by g.idx desc",1);
 	$curYm=date('Y-n');
 	$lastYm=date('Y-n',strtotime('first day of last month'));
+	
+	// 读取本站订阅自动统计（本月和上月）
+	$curPeriod=date('Y-m');
+	$lastPeriod=date('Y-m',strtotime('first day of last month'));
+	$autoStats=$dsql->all("select period,SUM(dy_fen) dy_fen_sum from ay_gf_monthly_stat where author_uid=$uid and period IN ('$curPeriod','$lastPeriod') group by period",1);
+	foreach($autoStats as $stat){
+		$autoAmount=floatval($stat['dy_fen_sum'])/100;
+		if($stat['period']==$curPeriod){
+			$data['auto_this_month']=$autoAmount;
+		}else if($stat['period']==$lastPeriod){
+			$data['auto_last_month']=$autoAmount;
+		}
+	}
 	foreach($dd as $xx){
 		$yf=$xx['yf'];
 		$jeNum=floatval(str_replace(',','',$xx['je']));
@@ -465,6 +480,23 @@ function author_gf_summary_html($data){
 	$xxx.='<div class="aw-gf-summary__item"><span>本月稿费</span><strong>¥'.number_format($data['this_month'],2).'</strong></div>';
 	$xxx.='<div class="aw-gf-summary__item"><span>上月稿费</span><strong>¥'.number_format($data['last_month'],2).'</strong></div>';
 	$xxx.='</div>';
+	
+	// 本站订阅收入（自动统计，待结算）
+	if($data['auto_this_month']>0 || $data['auto_last_month']>0){
+		$xxx.='<div class="aw-gf-auto aw-section">';
+		$xxx.='<div class="aw-gf-auto__head">'.aw_icon('chart-bar').'<span>本站订阅收入（待结算）</span></div>';
+		$xxx.='<div class="aw-gf-auto__body">';
+		if($data['auto_this_month']>0){
+			$xxx.='<div class="aw-gf-auto__item"><span>本月订阅</span><strong>¥'.number_format($data['auto_this_month'],2).'</strong><em>系统统计</em></div>';
+		}
+		if($data['auto_last_month']>0){
+			$xxx.='<div class="aw-gf-auto__item"><span>上月订阅</span><strong>¥'.number_format($data['auto_last_month'],2).'</strong><em>系统统计</em></div>';
+		}
+		$xxx.='</div>';
+		$xxx.='<div class="aw-gf-auto__foot"><span>说明：本站金币订阅收入自动统计（80%），待财务审核后生成正式结算单。渠道收入需单独核算。</span></div>';
+		$xxx.='</div>';
+	}
+	
 	return $xxx;
 }
 
