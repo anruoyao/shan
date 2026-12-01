@@ -36,7 +36,7 @@ function gf_monthly_tables_ready($dsql)
     return !empty($eventTable) && !empty($statTable);
 }
 
-function gf_monthly_record_subscription($dsql, $buyIdx, $bookId, $authorUid, $coinAmount, $coinRate, $createTime)
+function gf_monthly_record_subscription($dsql, $buyIdx, $bookId, $authorUid, $coinAmount, $coinRate, $createTime, $buyerUid = 0)
 {
     static $eventTableReady = null;
     if ($eventTableReady === null) {
@@ -47,7 +47,9 @@ function gf_monthly_record_subscription($dsql, $buyIdx, $bookId, $authorUid, $co
     $authorUid = intval($authorUid);
     $coinAmount = intval($coinAmount);
     $coinRate = floatval($coinRate);
-    if (!$eventTableReady || !$buyIdx || !$bookId || !$authorUid || $coinAmount <= 0 || $coinRate <= 0) {
+    $buyerUid = intval($buyerUid);
+    // 排除已核实的渠道账号（书临互动 uid=3386）
+    if (!$eventTableReady || !$buyIdx || !$bookId || !$authorUid || $coinAmount <= 0 || $coinRate <= 0 || $buyerUid == 3386) {
         return false;
     }
     $rateSql = number_format($coinRate, 6, '.', '');
@@ -96,7 +98,8 @@ function gf_monthly_backfill_legacy($dsql, $window, $coinRate, $bookId = 0)
     $start = escape_string($window['start']);
     $end = escape_string($window['end']);
     $bookSql = $bookId ? ' AND b.id=' . intval($bookId) : '';
-    return $dsql->amd("INSERT IGNORE INTO ay_gf_subscription_event (buy_idx,book_id,author_uid,coin_amount,coin_rate,gross_rmb,create_time) SELECT b.idx,b.id,c.uid,b.jz,'$rateSql',ROUND(b.jz/$rateSql,8),b.create_time FROM ay_member_buy b INNER JOIN ay_content c ON c.id=b.id WHERE b.lx=1 AND b.create_time>='$start' AND b.create_time<'$end' AND c.uid>4$bookSql");
+    // 排除已核实的渠道账号（书临互动 uid=3386），渠道采购额走 qd 而非本站订阅 dy
+    return $dsql->amd("INSERT IGNORE INTO ay_gf_subscription_event (buy_idx,book_id,author_uid,coin_amount,coin_rate,gross_rmb,create_time) SELECT b.idx,b.id,c.uid,b.jz,'$rateSql',ROUND(b.jz/$rateSql,8),b.create_time FROM ay_member_buy b INNER JOIN ay_content c ON c.id=b.id WHERE b.lx=1 AND b.uid!=3386 AND b.create_time>='$start' AND b.create_time<'$end' AND c.uid>4$bookSql");
 }
 
 function gf_monthly_generate($dsql, $period, $coinRate, $bookId = 0)

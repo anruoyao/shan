@@ -1878,21 +1878,16 @@ function dycontent($dy=null,$id=null,$xid=null){
 		$idx=$x[idx];
 		$max_xid=$x[max_xid];
 		if($max_xid){
-			$x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-			$max_xid_=$x[xid];
-			if($max_xid<$max_xid_){
-				$need_pay_chapter_num=$max_xid_-$max_xid;
+			// 补订计费：按本书实际新增章节计数，不按全站章节号差（xid 全站自增会包含其他书）
+			$x=$dsql->one("select count(*) from ay_article where status=1 and id=$id and xid>$max_xid",1);
+			$new_chapters=$x['count(*)'];
+			if($new_chapters>0){
+				// 减去上次购买后又单独买过的章节
+				$x=$dsql->one("select count(*) from ay_member_buy where id=$id and uid=$uid and idx>$idx order by idx asc",1);
+				$count=$x['count(*)'];
+				$need_pay_chapter_num=$new_chapters-$count;
 				if(!$need_pay_chapter_num || $need_pay_chapter_num<0){
 					$need_pay_chapter_num=0;
-				}else{
-					$x=$dsql->one("select count(*) from ay_member_buy where id=$id and uid=$uid and idx>$idx order by idx asc",1);
-					$count=$x['count(*)'];
-					if($count){
-						$need_pay_chapter_num=$need_pay_chapter_num-$count;
-						if(!$need_pay_chapter_num || $need_pay_chapter_num<0){
-							$need_pay_chapter_num=0;
-						}
-					}
 				}
 			}else{
 	            $x='当前内容已经订阅过啦！';
@@ -1966,7 +1961,7 @@ function dycontent($dy=null,$id=null,$xid=null){
 	}
 	if($dy=='jb' && $uid_){
 		require_once ROOT_PATH.'/include/gf/monthly.php';
-		gf_monthly_record_subscription($dsql,$dsql->insertId(),$id,$uid_,$jinbi,$rmb2jinbi,$time);
+		gf_monthly_record_subscription($dsql,$dsql->insertId(),$id,$uid_,$jinbi,$rmb2jinbi,$time,$uid);
 	}
 
 	// 订阅量
