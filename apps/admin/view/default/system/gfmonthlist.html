@@ -1,0 +1,82 @@
+{include file='common/head.html'}
+<style>
+.gf-sum { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
+.gf-sum__item { min-width: 140px; padding: 12px 16px; border: 1px solid #e6e6e6; border-radius: 4px; background: #fff; }
+.gf-sum__item span { display: block; color: #888; font-size: 12px; }
+.gf-sum__item strong { display: block; margin-top: 4px; color: #333; font-size: 20px; font-weight: 600; }
+.gf-sum__item strong.is-pending { color: #e6a23c; }
+.gf-sum__item strong.is-done { color: #2f9e44; }
+.gf-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.gf-bar input.layui-input { width: 140px; display: inline-block; }
+.gf-qd-input { width: 110px; height: 30px; }
+.gf-tag { display: inline-block; padding: 1px 7px; border-radius: 3px; font-size: 12px; line-height: 20px; }
+.gf-tag--pending { background: #fdf6ec; color: #e6a23c; border: 1px solid #faecd8; }
+.gf-tag--done { background: #f0f9eb; color: #2f9e44; border: 1px solid #e1f3d8; }
+.gf-tag--none { background: #f4f4f5; color: #909399; border: 1px solid #e9e9eb; }
+.gf-tag--manual { background: #f4f8fb; color: #2f80a8; border: 1px solid #d9e8f0; }
+.gf-muted { color: #999; font-size: 12px; }
+.gf-note { margin: 0 0 14px; padding: 10px 14px; background: #f4f8fb; border-left: 3px solid #2f80a8; line-height: 1.7; color: #555; }
+</style>
+<div class="layui-body">
+    <div class="layui-tab layui-tab-brief">
+        <ul class="layui-tab-title">
+            <li class="layui-this">月度稿费汇总</li>
+            <li><a href="?p=/Sort/index">内容管理</a></li>
+        </ul>
+        <div class="layui-tab-content">
+            <div class="gf-note">
+                本页数据来自系统自动统计（本站金币订阅 × 80%），与手工稿费单分开保存，不会自动写入作者结算单。<br>
+                渠道账单需人工填写：有渠道授权的作品显示“待填写”，填写并保存后才会参与渠道收入核算；未授权的作品渠道金额按 0 计。
+            </div>
+            <div class="gf-bar">
+                <form action="?p=/Sort/gfmonth" method="get" class="layui-form" style="display:inline-block;">
+                    <input type="hidden" name="p" value="/Sort/gfmonth">
+                    <input type="text" name="period" value="{$period}" class="layui-input" placeholder="YYYY-MM">
+                    <button class="layui-btn layui-btn-primary" lay-submit>查看</button>
+                </form>
+                <a href="?p=/Sort/gfmonth&period={$period}" class="layui-btn layui-btn-primary">全部作品</a>
+                <a href="?p=/Sort/gfmonth&period={$period}&only=pending" class="layui-btn {if($only=='pending')}{else}layui-btn-primary{/if}">只看渠道待填写</a>
+            </div>
+            <div class="gf-sum">
+                <div class="gf-sum__item"><span>统计月份</span><strong>{$period}</strong></div>
+                <div class="gf-sum__item"><span>作品数</span><strong>{$count_all}</strong></div>
+                <div class="gf-sum__item"><span>订阅总额</span><strong>¥{$total_gross}</strong></div>
+                <div class="gf-sum__item"><span>应结订阅稿费</span><strong>¥{$total_dy}</strong></div>
+                <div class="gf-sum__item"><span>渠道待填写</span><strong class="is-pending">{$pending_qd}</strong></div>
+                <div class="gf-sum__item"><span>渠道已填写</span><strong class="is-done">{$filled_qd}</strong></div>
+                <div class="gf-sum__item"><span>渠道合计</span><strong>¥{$total_qd}</strong></div>
+            </div>
+            <form action="?p=/Sort/gfmonth&period={$period}&only={$only}" method="post" class="layui-form">
+                <input type="hidden" name="formcheck" value="{$formcheck}">
+                <table class="layui-table">
+                    <thead>
+                        <tr>
+                            <th>作品ID</th>
+                            <th>作品名</th>
+                            <th>作者</th>
+                            <th>订阅总额</th>
+                            <th>自动80%</th>
+                            <th>当前值</th>
+                            <th>渠道账单</th>
+                            <th>渠道状态</th>
+                            <th>更新时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {if($list)}
+                        {$list}
+                        {else}
+                        <tr><td colspan="10" style="text-align:center;color:#999;">该月份暂无统计记录，请先在作品页执行“重新统计”。</td></tr>
+                        {/if}
+                    </tbody>
+                </table>
+                <div class="gf-bar">
+                    <button class="layui-btn" name="stat_action" value="save_qd_batch" lay-submit>保存本页渠道账单</button>
+                    <span class="gf-muted">留空的输入框不修改原值；金额最多两位小数。</span>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{include file='common/foot.html'}

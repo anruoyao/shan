@@ -261,6 +261,44 @@ function gf_monthly_reset_dy($dsql, $bookId, $period, $updatedBy)
     $dsql->amd("UPDATE ay_gf_monthly_stat SET dy_fen=dy_calculated_fen,dy_manual=0,updated_by='$updatedBy',update_time='" . escape_string(date('Y-m-d H:i:s')) . "' WHERE book_id=$bookId AND period='$period' LIMIT 1");
 }
 
+/**
+ * 只保存渠道账单，不改动订阅统计与 dy_manual。
+ * 单独拆出，避免“填渠道金额”把订阅值顺带标记成人工修改。
+ */
+function gf_monthly_save_qd($dsql, $bookId, $period, $qdFen, $updatedBy)
+{
+    $bookId = intval($bookId);
+    $period = gf_monthly_valid_period($period);
+    if (!$bookId || !$period) {
+        throw new InvalidArgumentException('统计数据无效。');
+    }
+    $stat = gf_monthly_get_stat($dsql, $bookId, $period);
+    if (empty($stat['idx'])) {
+        throw new RuntimeException('该月份尚未生成统计记录，请先重新统计。');
+    }
+    $fields = gf_monthly_channel_fields($dsql);
+    $book = $dsql->one('SELECT id,uid' . ($fields ? ',' . implode(',', $fields) : '') . " FROM ay_content WHERE id=$bookId LIMIT 1", 1);
+    if (!$book) {
+        throw new RuntimeException('作品不存在，无法保存渠道账单。');
+    }
+    if (!gf_monthly_channel_enabled($book, $fields)) {
+        throw new RuntimeException('该作品未开启渠道授权，不能填写渠道账单。');
+    }
+    if ($qdFen === null) {
+        $qdUpdate = 'qd_fen=NULL,qd_manual=0';
+    } else {
+        $qdFen = intval($qdFen);
+        if ($qdFen < 0) {
+            throw new InvalidArgumentException('渠道账单金额不能为负数。');
+        }
+        $qdUpdate = "qd_fen=$qdFen,qd_manual=1";
+    }
+    $updatedBy = escape_string(substr((string) $updatedBy, 0, 100));
+    $idx = intval($stat['idx']);
+    $dsql->amd("UPDATE ay_gf_monthly_stat SET $qdUpdate,updated_by='$updatedBy',update_time='" . escape_string(date('Y-m-d H:i:s')) . "' WHERE idx=$idx AND book_id=$bookId AND period='$period' LIMIT 1");
+    return true;
+}
+
 function gf_monthly_fen_text($fen)
 {
     return number_format(intval($fen) / 100, 2, '.', '');

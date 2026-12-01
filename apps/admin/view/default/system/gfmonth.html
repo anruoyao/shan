@@ -11,6 +11,7 @@
         <ul class="layui-tab-title">
             <li><a href="?p=/Sort/gf/id/{$id}&act=look">稿费清单</a></li>
             <li class="layui-this">本站月度统计</li>
+            <li><a href="?p=/Sort/gfmonth&period={$period}">月度稿费汇总</a></li>
         </ul>
         <div class="layui-tab-content gf-monthly">
             <div class="loc">《{$title}》</div>
@@ -51,6 +52,7 @@
                 <div class="layui-form-item">
                     <div class="layui-input-block gf-monthly__actions">
                         <button class="layui-btn" name="stat_action" value="save">保存修改</button>
+                        <button class="layui-btn layui-btn-primary" name="stat_action" value="save_qd">只保存渠道账单</button>
                         <button class="layui-btn layui-btn-primary" name="stat_action" value="reset_dy">恢复订阅自动值</button>
                         <a href="?p=/Sort/gf/id/{$id}&act=add" class="layui-btn layui-btn-primary">手工稿费录入</a>
                     </div>

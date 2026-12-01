@@ -2079,6 +2079,23 @@ class SortController extends Controller
 					gf_monthly_save_stat($dsql,$id,$period,$dyFen,$qdFen,session('username'));
 					success('统计数据已保存！',$autoUrl);
 					return;
+				}else if($statAction=='save_qd'){
+					$qdInput=isset($_POST['qd'])?$_POST['qd']:'';
+					if(is_array($qdInput) || is_object($qdInput)){
+						error('渠道金额格式无效！',-1);
+					}
+					$qdInput=trim((string)$qdInput);
+					$qdFen=$qdInput===''?null:gf_monthly_parse_money_fen($qdInput);
+					if($qdFen===false){
+						error('渠道金额格式无效，请填写最多两位小数的非负金额！',-1);
+					}
+					try{
+						gf_monthly_save_qd($dsql,$id,$period,$qdFen,session('username'));
+					}catch(Throwable $e){
+						error($e->getMessage(),-1);
+					}
+					success('渠道账单已保存！',$autoUrl);
+					return;
 				}else if($statAction=='reset_dy'){
 					gf_monthly_reset_dy($dsql,$id,$period,session('username'));
 					success('订阅统计已恢复自动计算值！',$autoUrl);
@@ -2232,6 +2249,132 @@ class SortController extends Controller
 			$this->display('system/gf.html');
 		}
 	}
+
+	// 月度稿费汇总：按月份查看全部作品的自动统计，并集中填写渠道账单
+	public function gfmonth(){
+		global $dsql;
+		require_once ROOT_PATH.'/include/gf/monthly.php';
+		$periodInput=isset($_GET['period'])?$_GET['period']:'';
+		$period=gf_monthly_valid_period($periodInput);
+		if(!$period){
+			$period=gf_monthly_previous_period();
+		}
+		$only=get('only','string');
+		$listUrl='?p=/Sort/gfmonth&period='.$period.($only?'&only='.$only:'');
+		if($_POST){
+			$statAction=isset($_POST['stat_action']) && is_string($_POST['stat_action'])?$_POST['stat_action']:'';
+			if($statAction!='save_qd_batch'){
+				error('操作类型无效！',-1);
+			}
+			$input=isset($_POST['qd']) && is_array($_POST['qd'])?$_POST['qd']:array();
+			$saved=0;
+			$skipped=0;
+			$failed=array();
+			foreach($input as $bookId=>$value){
+				$bookId=intval($bookId);
+				if(!$bookId || is_array($value) || is_object($value)){
+					continue;
+				}
+				$value=trim((string)$value);
+				if($value===''){
+					$skipped++;
+					continue;
+				}
+				$fen=gf_monthly_parse_money_fen($value);
+				if($fen===false){
+					$failed[]=$bookId;
+					continue;
+				}
+				try{
+					gf_monthly_save_qd($dsql,$bookId,$period,$fen,session('username'));
+					$saved++;
+				}catch(Throwable $e){
+					$failed[]=$bookId;
+				}
+			}
+			$msg='渠道账单已保存 '.$saved.' 条';
+			if($skipped){
+				$msg.='，空白未改动 '.$skipped.' 条';
+			}
+			if($failed){
+				$msg.='，失败 '.count($failed).' 条（作品ID：'.implode('、',array_slice($failed,0,10)).'）';
+			}
+			success($msg,$listUrl);
+			return;
+		}
+		$rows=$dsql->all("select s.*,c.title,c.uid book_uid,m.username,m.nickname from ay_gf_monthly_stat s left join ay_content c on c.id=s.book_id left join ay_member m on m.ucode=s.author_uid where s.period='$period' order by s.dy_fen desc,s.book_id asc",1);
+		$totalRows=0;
+		$totalDy=0;
+		$totalGross=0;
+		$pendingQd=0;
+		$filledQd=0;
+		$noChannel=0;
+		$totalQd=0;
+		$list='';
+		$countAll=count($rows);
+		foreach($rows as $xx){
+			$channelEnabled=intval($xx['channel_enabled'])===1;
+			$qdNull=$xx['qd_fen']===null;
+			if($channelEnabled && $qdNull){
+				$pendingQd++;
+			}else if($channelEnabled){
+				$filledQd++;
+				$totalQd+=intval($xx['qd_fen']);
+			}else{
+				$noChannel++;
+			}
+			if($only=='pending' && !($channelEnabled && $qdNull)){
+				continue;
+			}
+			$totalRows++;
+			$totalDy+=intval($xx['dy_fen']);
+			$totalGross+=floatval($xx['gross_rmb']);
+			$bookId=intval($xx['book_id']);
+			$bookTitle=htmlspecialchars((string)$xx['title'],ENT_QUOTES,'UTF-8');
+			if($bookTitle===''){
+				$bookTitle='<span class="red">作品已删除</span>';
+			}
+			$authorName=htmlspecialchars((string)($xx['nickname']?$xx['nickname']:$xx['username']),ENT_QUOTES,'UTF-8');
+			if($channelEnabled){
+				if($qdNull){
+					$qdInput='<input type="text" name="qd['.$bookId.']" value="" class="layui-input gf-qd-input" placeholder="待填写" maxlength="20">';
+					$qdStatus='<span class="gf-tag gf-tag--pending">待填写</span>';
+				}else{
+					$qdInput='<input type="text" name="qd['.$bookId.']" value="'.gf_monthly_fen_text($xx['qd_fen']).'" class="layui-input gf-qd-input" maxlength="20">';
+					$qdStatus='<span class="gf-tag gf-tag--done">已填写</span>';
+				}
+			}else{
+				$qdInput='<span class="gf-muted">未授权</span>';
+				$qdStatus='<span class="gf-tag gf-tag--none">无渠道</span>';
+			}
+			$dyManual=intval($xx['dy_manual'])===1?'<span class="gf-tag gf-tag--manual">人工</span>':'';
+			$list.='<tr>
+				<td>'.$bookId.'</td>
+				<td>'.$bookTitle.'</td>
+				<td>'.$authorName.'<br><span class="gf-muted">UID '.intval($xx['author_uid']).'</span></td>
+				<td>'.number_format(floatval($xx['gross_rmb']),2,'.','').'</td>
+				<td>'.gf_monthly_fen_text($xx['dy_calculated_fen']).'</td>
+				<td>'.gf_monthly_fen_text($xx['dy_fen']).' '.$dyManual.'</td>
+				<td>'.$qdInput.'</td>
+				<td>'.$qdStatus.'</td>
+				<td>'.$xx['update_time'].'</td>
+				<td><a href="?p=/Sort/gf/id/'.$bookId.'&act=auto&period='.$period.'" class="layui-btn layui-btn-xs">明细</a></td>
+			</tr>';
+		}
+		$this->assign('period',$period);
+		$this->assign('only',$only);
+		$this->assign('list',$list);
+		$this->assign('count_all',$countAll);
+		$this->assign('count_rows',$totalRows);
+		$this->assign('total_dy',gf_monthly_fen_text($totalDy));
+		$this->assign('total_gross',number_format($totalGross,2,'.',''));
+		$this->assign('total_qd',gf_monthly_fen_text($totalQd));
+		$this->assign('pending_qd',$pendingQd);
+		$this->assign('filled_qd',$filledQd);
+		$this->assign('no_channel',$noChannel);
+		$this->display('system/gfmonthlist.html');
+	}
+
 	public function sq(){
 		global $dsql,$sq_xxx;
 		if(!$sq_xxx){
