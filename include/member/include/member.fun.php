@@ -478,18 +478,65 @@ function author_gf_data($uid=0,$bookId=0){
 }
 
 function author_gf_summary_html($data){
-	// 稿费自动统计功能测试中，暂时隐藏作者端显示
-	$xxx='<div class="aw-gf-summary aw-section" style="text-align:center;padding:40px 20px;">';
-	$xxx.='<div style="font-size:18px;color:#666;margin-bottom:12px;">'.aw_icon('info-circle').' 稿费自动统计功能测试中</div>';
-	$xxx.='<div style="font-size:14px;color:#999;">系统正在优化稿费统计流程，完成后将为您提供更准确的稿费数据。<br>如有疑问，请联系平台客服。</div>';
+	$xxx='<div class="aw-gf-summary aw-section">';
+	$xxx.='<div class="aw-gf-summary__item"><span>总稿费</span><strong>¥'.number_format($data['total'],2).'</strong></div>';
+	$xxx.='<div class="aw-gf-summary__item"><span>已结算</span><strong>¥'.number_format($data['settled'],2).'</strong></div>';
+	$xxx.='<div class="aw-gf-summary__item"><span>本月稿费</span><strong>¥'.number_format($data['this_month'],2).'</strong></div>';
+	$xxx.='<div class="aw-gf-summary__item"><span>上月稿费</span><strong>¥'.number_format($data['last_month'],2).'</strong></div>';
 	$xxx.='</div>';
+	
+	// 本站订阅收入（自动统计，待结算）
+	if($data['auto_this_month']>0 || $data['auto_last_month']>0){
+		$xxx.='<div class="aw-gf-auto aw-section">';
+		$xxx.='<div class="aw-gf-auto__head">'.aw_icon('chart').'<span>本站订阅收入</span></div>';
+		$xxx.='<div class="aw-gf-auto__body">';
+		if($data['auto_last_month']>0){
+			$xxx.='<div class="aw-gf-auto__item"><span>上月订阅</span><strong>¥'.number_format($data['auto_last_month'],2).'</strong><em>待结算</em></div>';
+		}
+		if($data['auto_this_month']>0){
+			$xxx.='<div class="aw-gf-auto__item"><span>本月订阅</span><strong>¥'.number_format($data['auto_this_month'],2).'</strong><em>进行中</em></div>';
+		}
+		$xxx.='</div>';
+		$xxx.='<div class="aw-gf-auto__foot"><span>说明：本站金币订阅收入系统按 80% 自动统计。上月为已结束月份的待结算金额，需财务审核后生成正式结算单；本月为进行中数据，仅供参考。渠道收入不在其中，需单独核算。</span></div>';
+		$xxx.='</div>';
+	}
 	
 	return $xxx;
 }
 
 function author_gf_cards_html($data,$showBook=false){
-	// 稿费自动统计功能测试中，暂时隐藏作者端明细显示
-	return '<div class="aw-empty" style="padding:40px 20px;">'.aw_icon('wallet').'<span>稿费明细功能优化中，敬请期待</span></div>';
+	if(empty($data['rows'])){
+		return '<div class="aw-empty">'.aw_icon('wallet').'<span>暂无稿费结算记录</span></div>';
+	}
+	$xxx='<div class="aw-gf-list">';
+	foreach($data['rows'] as $row){
+		$dyEnd=$row['dy_pct'];
+		$qdEnd=$row['dy_pct']+$row['qd_pct'];
+		if($row['data_total']>0){
+			$donut='conic-gradient(var(--aw-blue) 0 '.$dyEnd.'%, var(--aw-green) '.$dyEnd.'% '.$qdEnd.'%, var(--aw-orange) '.$qdEnd.'% 100%)';
+		}else{
+			$donut='conic-gradient(#e5e6eb 0 100%)';
+		}
+		$statusClass=$row['pending']?'is-pending':'is-ok';
+		$statusText=$row['pending']?'待结算':'已结算';
+		$xxx.='<div class="aw-gf-card">';
+		$xxx.='<div class="aw-gf-card__head">';
+		$xxx.='<div class="aw-gf-card__title"><strong>'.$row['yf'].'</strong>'.($showBook?'<span>'.$row['book'].'</span>':'').'</div>';
+		$xxx.='<span class="aw-badge '.$statusClass.'">'.$statusText.'</span>';
+		$xxx.='</div>';
+		$xxx.='<div class="aw-gf-card__body">';
+		$xxx.='<div class="aw-donut" style="background:'.$donut.'"><span>¥'.$row['je'].'</span></div>';
+		$xxx.='<div class="aw-gf-legend">';
+		$xxx.='<div><i class="is-dy"></i><span>订阅收入</span><strong>¥'.$row['dy'].'</strong><em>'.$row['dy_pct'].'%</em></div>';
+		$xxx.='<div><i class="is-qd"></i><span>渠道收入</span><strong>¥'.$row['qd'].'</strong><em>'.$row['qd_pct'].'%</em></div>';
+		$xxx.='<div><i class="is-pt"></i><span>平台激励</span><strong>¥'.$row['pt'].'</strong><em>'.$row['pt_pct'].'%</em></div>';
+		$xxx.='</div>';
+		$xxx.='</div>';
+		$xxx.='<div class="aw-gf-card__foot"><span>结算时间：'.$row['update_time'].'</span><span>发放总金额：¥'.$row['je'].'</span></div>';
+		$xxx.='</div>';
+	}
+	$xxx.='</div>';
+	return $xxx;
 }
 
 // 签约条件检查
