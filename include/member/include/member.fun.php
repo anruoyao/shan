@@ -99,6 +99,28 @@ function author_post_text($name){
 	return is_string($value)?$value:'';
 }
 
+// 编辑时兼容历史 HTML 和按行保存的章节正文。
+function author_chapter_editor_html($content){
+	$html=str_replace(array("\r\n","\r"),"\n",(string)$content);
+	$html=preg_replace('~<br\s*/\s*>[ \t]*\n~i','<br>',$html);
+	$html=preg_replace('~<br\s*/?\s*>|&lt;br\s*/?\s*&gt;~i','<br>',$html);
+	$block='</?(?:p|div|li|blockquote|h[1-6])\b[^<>]*>';
+	$html=preg_replace('~('.$block.')[ \t]*\n[ \t\n]*~i','$1',$html);
+	$html=preg_replace('~(?<![ \t\n])[ \t]*\n[ \t\n]*(?='.$block.')~i','',$html);
+	$html=preg_replace('~&(?:amp;)?(?:nbsp|#0*160|#x0*a0)(?:;|(?![a-z0-9]))~i','&nbsp;',$html);
+	// 收起旧编辑器叠加的长串换行标记，不压缩纯文本的实际换行。
+	return preg_replace('~(?:<br>){4,}~','<br><br>',$html);
+}
+
+// 普通文本框使用真实换行，不直接显示 HTML 排版标记。
+function author_chapter_editor_text($html){
+	$text=preg_replace('~<br>|</(?:p|div|li|blockquote|h[1-6])\s*>~i',"\n",$html);
+	// 只去掉 HTML 标签，保留正文里的比较符号和普通尖括号。
+	$text=preg_replace('~<!--[\s\S]*?-->|</?[a-z][a-z0-9:-]*(?=\s|/?>)(?:[^<>"\']|"[^"]*"|\'[^\']*\')*>~i','',$text);
+	$text=html_entity_decode($text,ENT_QUOTES | ENT_HTML5,'UTF-8');
+	return str_replace("\xc2\xa0",' ',$text);
+}
+
 function author_chapter_length($content){
 	$text=str_replace(array(' ',"　","\t","\n","\r"),'',strip_tags($content));
 	return (int)ceil(strlen($text)/3);
