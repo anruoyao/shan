@@ -43,8 +43,10 @@ $html = author_gf_summary_html($withAuto);
 check(strpos($html, 'aw-gf-auto') !== false, '有订阅收入时显示自动统计区块');
 check(strpos($html, '¥23.00') !== false, '本月订阅金额显示为 ¥23.00');
 check(strpos($html, '¥15.50') !== false, '上月订阅金额显示为 ¥15.50');
-check(strpos($html, '待结算') !== false, '明确标注待结算，不与正式稿费混淆');
-check(strpos($html, '渠道收入需单独核算') !== false, '注明渠道收入需单独核算');
+check(strpos($html, '上月订阅</span><strong>¥15.50</strong><em>待结算</em>') !== false, '上月标为待结算（权威金额）');
+check(strpos($html, '本月订阅</span><strong>¥23.00</strong><em>进行中</em>') !== false, '本月明确标为进行中，不当作最终收入');
+check(strpos($html, '仅供参考') !== false, '注明本月数据仅供参考');
+check(strpos($html, '渠道收入不在其中') !== false, '注明渠道收入单独核算');
 check(substr_count($html, 'aw-gf-auto__item') === 2, '两个月份各一条记录');
 
 // 4) 只统计到分位，不显示浮点误差
