@@ -80,12 +80,49 @@ function gf_monthly_channel_enabled($book, $fields)
     return false;
 }
 
-function gf_monthly_calculated_dy_fen($grossRmb)
+/**
+ * 计算整本购买的新增章节数
+ * @param object $dsql 数据库对象
+ * @param int $buyIdx 当前购买记录的 idx
+ * @param int $bookId 书ID
+ * @param int $buyerUid 购买用户ID
+ * @param int $currentMaxXid 本次购买时记录的全站最大xid
+ * @return int 新增章节数
+ */
+function gf_monthly_whole_book_chapters($dsql, $buyIdx, $bookId, $buyerUid, $currentMaxXid)
 {
-    if (!is_numeric($grossRmb) || floatval($grossRmb) < 0) {
-        return false;
+    $buyIdx = intval($buyIdx);
+    $bookId = intval($bookId);
+    $buyerUid = intval($buyerUid);
+    $currentMaxXid = intval($currentMaxXid);
+    
+    // 查找该用户该书的上一次购买记录
+    $prevBuy = $dsql->one("SELECT max_xid FROM ay_member_buy WHERE uid=$buyerUid AND id=$bookId AND idx<$buyIdx AND xid=0 ORDER BY idx DESC LIMIT 1", 1);
+    
+    if (!$prevBuy) {
+        // 首次购买，查全部章节数（扣除免费章）
+        $book = $dsql->one("SELECT num_dy_first FROM ay_content WHERE id=$bookId LIMIT 1", 1);
+        $freeChapters = $book ? intval($book['num_dy_first']) : 0;
+        $result = $dsql->one("SELECT COUNT(*) as cnt FROM ay_article WHERE id=$bookId AND status=1", 1);
+        $totalChapters = $result ? intval($result['cnt']) : 0;
+        return max(0, $totalChapters - $freeChapters);
+    } else {
+        // 补订，用上次的 max_xid 计算新增章节数
+        $prevMaxXid = intval($prevBuy['max_xid']);
+        $result = $dsql->one("SELECT COUNT(*) as cnt FROM ay_article WHERE id=$bookId AND xid>$prevMaxXid AND xid<=$currentMaxXid AND status=1", 1);
+        return $result ? intval($result['cnt']) : 0;
     }
-    return (int) round(floatval($grossRmb) * 80, 0, PHP_ROUND_HALF_UP);
+}
+
+/**
+ * 按新公式计算作者所得（单位：分）
+ * 新公式：订阅数 × 0.1元 × 80% = 订阅数 × 8分
+ * @param int $subscriptionCount 订阅章节总数
+ * @return int 作者所得（分）
+ */
+function gf_monthly_calculated_dy_fen($subscriptionCount)
+{
+    return intval($subscriptionCount) * 8;
 }
 
 function gf_monthly_backfill_legacy($dsql, $window, $coinRate, $bookId = 0)
@@ -125,21 +162,49 @@ function gf_monthly_generate($dsql, $period, $coinRate, $bookId = 0)
     foreach ($books as $book) {
         $booksById[intval($book['id'])] = $book;
     }
-    $totals = $dsql->all("SELECT book_id,author_uid,SUM(gross_rmb) AS gross_rmb FROM ay_gf_subscription_event WHERE create_time>='$start' AND create_time<'$end'" . ($bookId ? ' AND book_id=' . $bookId : '') . ' GROUP BY book_id,author_uid', 1);
+    // 新公式：统计订阅章节数（不再用金币总额）
+    // 从 ay_member_buy 直接计算订阅数
+    $buys = $dsql->all("SELECT b.idx,b.uid as buyer_uid,b.id,b.xid,b.max_xid,c.uid as author_uid FROM ay_member_buy b INNER JOIN ay_content c ON c.id=b.id WHERE b.lx=1 AND b.uid!=3386 AND b.create_time>='$start' AND b.create_time<'$end'" . ($bookId ? ' AND b.id=' . $bookId : '') . ' AND c.uid>4', 1);
+    
+    // 按书统计订阅章节数
+    $subscriptionsByBook = array(); // book_id:author_uid => subscription_count
+    foreach ($buys as $buy) {
+        $buyIdx = intval($buy['idx']);
+        $buyerUid = intval($buy['buyer_uid']);
+        $rowBookId = intval($buy['id']);
+        $authorUid = intval($buy['author_uid']);
+        $xid = intval($buy['xid']);
+        $maxXid = intval($buy['max_xid']);
+        $key = $rowBookId . ':' . $authorUid;
+        
+        if (!isset($subscriptionsByBook[$key])) {
+            $subscriptionsByBook[$key] = 0;
+        }
+        
+        if ($xid > 0) {
+            // 单章购买，1笔=1章
+            $subscriptionsByBook[$key] += 1;
+        } else {
+            // 整本购买，计算新增章节数
+            $chapters = gf_monthly_whole_book_chapters($dsql, $buyIdx, $rowBookId, $buyerUid, $maxXid);
+            $subscriptionsByBook[$key] += $chapters;
+        }
+    }
+    
     $rows = array();
-    foreach ($totals as $total) {
-        $rowBookId = intval($total['book_id']);
-        $authorUid = intval($total['author_uid']);
+    foreach ($subscriptionsByBook as $key => $subscriptionCount) {
+        list($rowBookId, $authorUid) = explode(':', $key);
+        $rowBookId = intval($rowBookId);
+        $authorUid = intval($authorUid);
         if ($bookId && $rowBookId !== $bookId) {
             continue;
         }
         $book = isset($booksById[$rowBookId]) ? $booksById[$rowBookId] : array();
-        $grossRmb = floatval($total['gross_rmb']);
-        $rows[$rowBookId . ':' . $authorUid] = array(
+        $rows[$key] = array(
             'book_id' => $rowBookId,
             'author_uid' => $authorUid,
-            'gross_rmb' => $grossRmb,
-            'dy_calculated_fen' => gf_monthly_calculated_dy_fen($grossRmb),
+            'subscription_count' => $subscriptionCount,
+            'dy_calculated_fen' => gf_monthly_calculated_dy_fen($subscriptionCount),
             'channel_enabled' => gf_monthly_channel_enabled($book, $fields) ? 1 : 0
         );
     }
@@ -154,7 +219,7 @@ function gf_monthly_generate($dsql, $period, $coinRate, $bookId = 0)
             $rows[$key] = array(
                 'book_id' => $rowBookId,
                 'author_uid' => $authorUid,
-                'gross_rmb' => 0,
+                'subscription_count' => 0,
                 'dy_calculated_fen' => 0,
                 'channel_enabled' => $channelEnabled ? 1 : 0
             );
@@ -166,11 +231,12 @@ function gf_monthly_generate($dsql, $period, $coinRate, $bookId = 0)
     foreach ($rows as $row) {
         $rowBookId = intval($row['book_id']);
         $authorUid = intval($row['author_uid']);
-        $grossRmb = number_format($row['gross_rmb'], 8, '.', '');
+        $subscriptionCount = intval($row['subscription_count']);
+        $grossRmb = number_format($subscriptionCount * 0.1, 8, '.', ''); // 订阅数 × 0.1元，保持向下兼容
         $dyFen = intval($row['dy_calculated_fen']);
         $channelEnabled = intval($row['channel_enabled']);
         $qdFen = $channelEnabled ? 'NULL' : '0';
-        $dsql->amd("INSERT INTO ay_gf_monthly_stat (period,book_id,author_uid,gross_rmb,dy_calculated_fen,dy_fen,channel_enabled,qd_fen,formula_version,updated_by,created_at,update_time) VALUES ('$period',$rowBookId,$authorUid,'$grossRmb',$dyFen,$dyFen,$channelEnabled,$qdFen,'site-sub-80-v1','monthly-job','$now','$now') ON DUPLICATE KEY UPDATE author_uid=VALUES(author_uid),gross_rmb=VALUES(gross_rmb),dy_calculated_fen=VALUES(dy_calculated_fen),dy_fen=IF(dy_manual=0,VALUES(dy_fen),dy_fen),channel_enabled=VALUES(channel_enabled),qd_fen=IF(qd_manual=1,qd_fen,IF(VALUES(channel_enabled)=1,NULL,0)),formula_version=VALUES(formula_version),updated_by='monthly-job',update_time=VALUES(update_time)");
+        $dsql->amd("INSERT INTO ay_gf_monthly_stat (period,book_id,author_uid,gross_rmb,dy_calculated_fen,dy_fen,channel_enabled,qd_fen,formula_version,updated_by,created_at,update_time) VALUES ('$period',$rowBookId,$authorUid,'$grossRmb',$dyFen,$dyFen,$channelEnabled,$qdFen,'subscription-count-v1','monthly-job','$now','$now') ON DUPLICATE KEY UPDATE author_uid=VALUES(author_uid),gross_rmb=VALUES(gross_rmb),dy_calculated_fen=VALUES(dy_calculated_fen),dy_fen=IF(dy_manual=0,VALUES(dy_fen),dy_fen),channel_enabled=VALUES(channel_enabled),qd_fen=IF(qd_manual=1,qd_fen,IF(VALUES(channel_enabled)=1,NULL,0)),formula_version=VALUES(formula_version),updated_by='monthly-job',update_time=VALUES(update_time)");
     }
     return count($rows);
 }
