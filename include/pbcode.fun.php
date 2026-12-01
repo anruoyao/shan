@@ -5705,10 +5705,10 @@ function tingplaybox($title=null,$id=null,$xid=null,$ico=null){
 	<div class="ting-speed-options" role="group" aria-label="朗读倍速">
 		<script>var tex="text";</script>
 		<span>倍速</span>
-		<button type="button" data-ting-speed="5" onclick="tingspd(5)" aria-pressed="false">0.5×</button>
-		<button type="button" data-ting-speed="10" onclick="tingspd(10)" aria-pressed="true">1×</button>
-		<button type="button" data-ting-speed="15" onclick="tingspd(15)" aria-pressed="false">1.5×</button>
-		<button type="button" data-ting-speed="20" onclick="tingspd(20)" aria-pressed="false">2×</button>
+		<button type="button" class="ting-speed-option" data-ting-speed="5" onclick="tingspd(5)" aria-pressed="false">0.5×</button>
+		<button type="button" class="ting-speed-option cur" data-ting-speed="10" onclick="tingspd(10)" aria-pressed="true">1×</button>
+		<button type="button" class="ting-speed-option" data-ting-speed="15" onclick="tingspd(15)" aria-pressed="false">1.5×</button>
+		<button type="button" class="ting-speed-option" data-ting-speed="20" onclick="tingspd(20)" aria-pressed="false">2×</button>
 	</div>
 	<div class="ting-control per6" id="ting-control">
 		<p class="p1" onclick="tingcontrols(\'per\',\'1\')">成熟大叔</p>
