@@ -416,10 +416,14 @@ function author_gf_data($uid=0,$bookId=0){
 	$curYm=date('Y-n');
 	$lastYm=date('Y-n',strtotime('first day of last month'));
 	
-	// 读取本站订阅自动统计（本月和上月）
+	// 读取本站订阅自动统计（本月和上月）；单本页只统计该作品
 	$curPeriod=date('Y-m');
 	$lastPeriod=date('Y-m',strtotime('first day of last month'));
-	$autoStats=$dsql->all("select period,SUM(dy_fen) dy_fen_sum from ay_gf_monthly_stat where author_uid=$uid and period IN ('$curPeriod','$lastPeriod') group by period",1);
+	$autoWhere="author_uid=$uid";
+	if($bookId){
+		$autoWhere.=" and book_id=$bookId";
+	}
+	$autoStats=$dsql->all("select period,SUM(dy_fen) dy_fen_sum from ay_gf_monthly_stat where $autoWhere and period IN ('$curPeriod','$lastPeriod') group by period",1);
 	foreach($autoStats as $stat){
 		$autoAmount=floatval($stat['dy_fen_sum'])/100;
 		if($stat['period']==$curPeriod){
@@ -484,7 +488,7 @@ function author_gf_summary_html($data){
 	// 本站订阅收入（自动统计，待结算）
 	if($data['auto_this_month']>0 || $data['auto_last_month']>0){
 		$xxx.='<div class="aw-gf-auto aw-section">';
-		$xxx.='<div class="aw-gf-auto__head">'.aw_icon('chart-bar').'<span>本站订阅收入（待结算）</span></div>';
+		$xxx.='<div class="aw-gf-auto__head">'.aw_icon('chart').'<span>本站订阅收入（待结算）</span></div>';
 		$xxx.='<div class="aw-gf-auto__body">';
 		if($data['auto_this_month']>0){
 			$xxx.='<div class="aw-gf-auto__item"><span>本月订阅</span><strong>¥'.number_format($data['auto_this_month'],2).'</strong><em>系统统计</em></div>';
