@@ -77,7 +77,6 @@ $x=$dsql->one("select * from ay_content where id=$id limit 1",1);
 $scode=$x[scode];
 $title=$x[title];
 $author=$x[author];
-if(preg_match('/^\s*1[0-9]{10}\s*$/',(string)$author)) $author='佚名';
 $update_time=$x[update_time];
 $ico=$x[ico];
 $ico=ico($ico,1);

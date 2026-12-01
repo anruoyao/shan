@@ -85,9 +85,6 @@ class ListController extends Controller
         $url_break_char = $this->config('url_break_char') ?: '_';
         
         foreach ($data as $key => $value) {
-            if (preg_match('/^\s*1[0-9]{10}\s*$/', trim((string) $value->author))) {
-                $data[$key]->author = '佚名';
-            }
             if ($value->outlink) {
                 $data[$key]->apilink = $value->outlink;
             } else {

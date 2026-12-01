@@ -1,14 +1,9 @@
 <?php
 if (!function_exists('sh_author_is_private')) {
-	function sh_author_is_private($author){
-		return preg_match('/^1[0-9]{10}$/',trim((string)$author))===1;
-	}
+	function sh_author_is_private($author){ return false; }
 }
 if (!function_exists('sh_public_author_name')) {
-	function sh_public_author_name($author){
-		$author=trim((string)$author);
-		return $author==='' || sh_author_is_private($author)?'佚名':$author;
-	}
+    function sh_public_author_name($author) { return trim((string) $author); }
 }
 $HTTP_HOST=$_SERVER['HTTP_HOST'];
 $pcbase=pcbase();

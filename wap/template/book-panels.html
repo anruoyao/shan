@@ -30,11 +30,11 @@
 
 <section class="book-people" aria-label="作品资料">
     <div class="book-author-row">
-        <a class="book-author-profile" href="<?php echo $author !== '' ? sh_wap_book_detail_e(pbcode('author', $author)) : '#';?>">
+        <a class="book-author-profile" href="<?php echo sh_wap_book_detail_e(pbcode('author', $author));?>">
             <span class="book-author-name"><?php echo sh_wap_book_detail_e($author ?: '佚名');?><?php if ($sh_wap_book_detail['author_title']) { ?><em><?php echo sh_wap_book_detail_e($sh_wap_book_detail['author_title']);?></em><?php } ?></span>
             <span class="book-author-bio"><?php echo sh_wap_book_detail_e($sh_wap_book_detail['author_bio'] ?: '暂无作者简介');?></span>
         </a>
-        <a class="book-author-works" href="<?php echo $author !== '' ? sh_wap_book_detail_e(pbcode('author', $author)) : '#';?>" aria-label="查看作者的 <?php echo intval($sh_wap_book_detail['author_count']);?> 部作品">
+        <a class="book-author-works" href="<?php echo sh_wap_book_detail_e(pbcode('author', $author));?>" aria-label="查看作者的 <?php echo intval($sh_wap_book_detail['author_count']);?> 部作品">
             <?php foreach ($sh_wap_book_detail['author_books'] as $sh_wap_author_book) { ?>
             <img src="<?php echo sh_wap_book_detail_e(ico($sh_wap_author_book['ico'], 1));?>" alt="<?php echo sh_wap_book_detail_e(sh_wap_book_detail_text($sh_wap_author_book['title']));?>" loading="lazy" onerror="this.onerror=null;this.src='style/image/empty.jpg'">
             <?php } ?>

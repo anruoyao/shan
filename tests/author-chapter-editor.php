@@ -36,8 +36,6 @@ check_chapter_editor(author_chapter_length('<p>甲&amp;乙<br> 123</p>') === 6, 
 check_chapter_editor(author_chapter_length('A&#x1F600; B') === 3, '章节统计将实体与扩展 Unicode 字符各计一个');
 check_chapter_editor(author_stored_chapter_length('https://example.com/chapter') === null, '列表统计不会为远程章节发起外部请求');
 check_chapter_editor(author_stored_chapter_length('135') === 3, '正文长度函数按正文文本计数，不把章节 ID 当正文');
-check_chapter_editor(sh_public_author_name('13800138000') === '佚名', '公开页面不暴露手机号形式的旧作者名');
-check_chapter_editor(sh_public_author_name('山海听风') === '山海听风', '正常笔名保持显示');
 
 $dsql = new class {
     public function one($sql, $unused) { return array('table' => 'ay_article'); }

@@ -5,8 +5,7 @@ $sh_pb = $this->getVar('pbarr');
 $sh_book_id = intval($sh_pb['id']);
 $sh_scode = intval($sh_pb['scode']);
 $sh_title = $sh_pb['title'];
-$sh_author_raw = $sh_pb['author'];
-$sh_author = sh_public_author_name($sh_author_raw);
+$sh_author = $sh_pb['author'];
 $sh_ico = $sh_pb['ico'];
 $sh_over = $sh_pb['over'];
 $sh_subscode = $sh_pb['subscode'];
@@ -55,7 +54,7 @@ if (!empty($GLOBALS['pay_ready'])) {
 					<h1><?php echo sh_e($sh_title);?><span class="sh-tag <?php echo $sh_over === '连载' ? 'sh-tag--ing' : '';?>"><?php echo sh_e($sh_over);?></span></h1>
 					<p class="sh-bookhero__meta">
 						<span>作者</span>
-						<a href="<?php echo sh_author_url($sh_author_raw);?>"><?php echo sh_e($sh_author);?></a>
+						<a href="<?php echo sh_author_url($sh_author);?>"><?php echo sh_e($sh_author);?></a>
 						<span>·</span>
 						<a href="<?php echo sh_cat_url($sh_scode);?>"><?php echo sh_e($sh_cat_name);?></a>
 						<span>·</span>

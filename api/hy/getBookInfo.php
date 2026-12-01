@@ -23,7 +23,7 @@ if($sign!=$sign_){
 	}else{
 		$id=$x[id];
 		$title=$x[title];
-		$author=preg_match('/^1[0-9]{10}$/',trim((string)$x[author]))?'佚名':$x[author];
+		$author=$x[author];
 		$description=$x[description];
 		$subtitle=$x[subtitle];
 

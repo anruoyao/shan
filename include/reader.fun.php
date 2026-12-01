@@ -1,16 +1,9 @@
 <?php
 if (!function_exists('sh_author_is_private')) {
-    function sh_author_is_private($author)
-    {
-        return preg_match('/^1[0-9]{10}$/', trim((string) $author)) === 1;
-    }
+    function sh_author_is_private($author) { return false; }
 }
 if (!function_exists('sh_public_author_name')) {
-    function sh_public_author_name($author)
-    {
-        $author = trim((string) $author);
-        return $author === '' || sh_author_is_private($author) ? '佚名' : $author;
-    }
+    function sh_public_author_name($author) { return trim((string) $author); }
 }
 /**
  * 读者端展示函数库
@@ -841,7 +834,7 @@ function sh_honored_authors()
     global $dsql;
     return $dsql->all("select b.author,b.works,m.headpic,m.author_honor from ay_member m
         join (select author,min(uid) as owner,count(*) as works from ay_content
-            where status=1 and author<>'' and author not regexp '^1[0-9]{10}$' group by author having count(distinct uid)=1) b
+            where status=1 and author<>'' group by author having count(distinct uid)=1) b
         on m.ucode=b.owner and m.nickname=b.author
         where trim(m.author_honor)<>'' order by b.works desc,b.author asc", 1);
 }
@@ -911,7 +904,7 @@ function sh_author_directory($num = 60)
 {
     global $dsql;
     $num = intval($num);
-    $rows = $dsql->all("select author,count(*) as c,sum(subscode) as w from ay_content where status=1 and author<>'' and author not regexp '^1[0-9]{10}$' group by author order by c desc,w desc limit $num", 1);
+    $rows = $dsql->all("select author,count(*) as c,sum(subscode) as w from ay_content where status=1 and author<>'' group by author order by c desc,w desc limit $num", 1);
     $html = '<div class="sh-authordir">';
     foreach ($rows as $r) {
         if (sh_author_is_private($r['author'])) continue;

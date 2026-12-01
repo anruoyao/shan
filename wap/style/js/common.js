@@ -323,7 +323,9 @@ function tingspd(selection) {
     }
     var options = document.querySelectorAll('[data-ting-speed]');
     for (var i = 0; i < options.length; i++) {
-        options[i].setAttribute('aria-pressed', Number(options[i].getAttribute('data-ting-speed')) === speed ? 'true' : 'false');
+        var active = Number(options[i].getAttribute('data-ting-speed')) === speed;
+        options[i].classList.toggle('cur', active);
+        options[i].setAttribute('aria-pressed', active ? 'true' : 'false');
     }
     if (selection !== undefined) setcookie('tingspdnum', speed);
     return rate;
