@@ -2310,7 +2310,7 @@ class SortController extends Controller
 			success($msg,$listUrl);
 			return;
 		}
-		$rows=$dsql->all("select s.*,c.title,c.uid book_uid,m.username,m.nickname from ay_gf_monthly_stat s left join ay_content c on c.id=s.book_id left join ay_member m on m.ucode=s.author_uid where s.period='$period' order by s.dy_fen desc,s.book_id asc",1);
+		$rows=$dsql->all("select s.*,c.title,c.uid book_uid,m.username,m.nickname from ay_gf_monthly_stat s left join ay_content c on c.id=s.book_id left join ay_member m on m.id=s.author_uid where s.period='$period' order by s.dy_fen desc,s.book_id asc",1);
 		$totalRows=0;
 		$totalDy=0;
 		$totalGross=0;
