@@ -27,7 +27,7 @@
                         <button class="layui-btn layui-btn-primary" name="stat_action" value="calculate">重新统计</button>
                     </div>
                 </div>
-                {if($has_stat)}
+                {if([$view.has_stat])}
                 <div class="layui-form-item">
                     <label class="layui-form-label">本站订阅总额</label>
                     <div class="layui-input-inline gf-monthly__amount">
@@ -40,12 +40,12 @@
                     <div class="layui-input-inline gf-monthly__amount">
                         <input type="text" name="dy" value="{$dy}" class="layui-input" required>
                     </div>
-                    <div class="layui-form-mid layui-word-aux">自动值 ¥{$dy_calculated}{if($dy_manual)}，当前值由编辑修改{/if}</div>
+                    <div class="layui-form-mid layui-word-aux">自动值 ¥{$dy_calculated}{if([$view.dy_manual])}，当前值由编辑修改{/if}</div>
                 </div>
                 <div class="layui-form-item">
                     <label class="layui-form-label">渠道账单</label>
                     <div class="layui-input-inline gf-monthly__amount">
-                        <input type="text" name="qd" value="{$qd}" class="layui-input" {if(!$channel_enabled)}disabled{/if}>
+                        <input type="text" name="qd" value="{$qd}" class="layui-input" {if(![$view.channel_enabled])}disabled{/if}>
                     </div>
                     <div class="layui-form-mid layui-word-aux">{$qd_note}</div>
                 </div>

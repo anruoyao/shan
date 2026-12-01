@@ -101,6 +101,13 @@ foreach (array('gfmonthlist.html', 'gfmonth.html', 'gflook.html') as $tpl) {
     check($okCompile, $tpl . ' 模板可编译');
 }
 
+// 7b) 条件必须用 [$var.key] 形式：裸 $var 在模板作用域内未定义，判断会恒假
+foreach (array('gfmonthlist.html', 'gfmonth.html', 'gflook.html', 'sort.html') as $tpl) {
+    $src = file_get_contents($root . '/system/' . $tpl);
+    $bad = preg_match('/\{if\(\s*!?\$[a-z_][\w]*\s*[)=!<>]/', $src);
+    check(!$bad, $tpl . ' 未使用裸标量条件（须为 [$view.key] 形式）');
+}
+
 // 8) 金额解析边界
 check(gf_monthly_parse_money_fen('1,234.56') === 123456, '千分位金额解析正确');
 check(gf_monthly_parse_money_fen('0') === 0, '零金额解析为 0');

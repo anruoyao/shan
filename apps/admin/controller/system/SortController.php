@@ -2117,6 +2117,11 @@ class SortController extends Controller
 			$this->assign('period',$period);
 			$this->assign('has_stat',!empty($stat['idx'])?1:0);
 			$this->assign('channel_enabled',$channelEnabled?1:0);
+			$this->assign('view',array(
+				'has_stat'=>!empty($stat['idx'])?1:0,
+				'channel_enabled'=>$channelEnabled?1:0,
+				'dy_manual'=>!empty($stat['dy_manual'])?1:0
+			));
 			$this->assign('dy',!empty($stat['idx'])?gf_monthly_fen_text($stat['dy_fen']):'0.00');
 			$this->assign('dy_calculated',!empty($stat['idx'])?gf_monthly_fen_text($stat['dy_calculated_fen']):'0.00');
 			$this->assign('gross_rmb',!empty($stat['idx'])?number_format((float)$stat['gross_rmb'],2,'.',''):'0.00');
@@ -2259,7 +2264,10 @@ class SortController extends Controller
 		if(!$period){
 			$period=gf_monthly_previous_period();
 		}
-		$only=get('only','string');
+		$only=isset($_GET['only']) && is_string($_GET['only'])?$_GET['only']:'';
+		if($only!=='pending'){
+			$only='';
+		}
 		$listUrl='?p=/Sort/gfmonth&period='.$period.($only?'&only='.$only:'');
 		if($_POST){
 			$statAction=isset($_POST['stat_action']) && is_string($_POST['stat_action'])?$_POST['stat_action']:'';
@@ -2363,6 +2371,10 @@ class SortController extends Controller
 		}
 		$this->assign('period',$period);
 		$this->assign('only',$only);
+		$this->assign('view',array('only_pending'=>$only==='pending'?1:0));
+		if($list===''){
+			$list='<tr><td colspan="10" style="text-align:center;color:#999;">该月份暂无统计记录，请先在作品页执行“重新统计”。</td></tr>';
+		}
 		$this->assign('list',$list);
 		$this->assign('count_all',$countAll);
 		$this->assign('count_rows',$totalRows);

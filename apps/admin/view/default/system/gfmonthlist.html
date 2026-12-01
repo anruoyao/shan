@@ -35,7 +35,7 @@
                     <button class="layui-btn layui-btn-primary" lay-submit>查看</button>
                 </form>
                 <a href="?p=/Sort/gfmonth&period={$period}" class="layui-btn layui-btn-primary">全部作品</a>
-                <a href="?p=/Sort/gfmonth&period={$period}&only=pending" class="layui-btn {if($only=='pending')}{else}layui-btn-primary{/if}">只看渠道待填写</a>
+                <a href="?p=/Sort/gfmonth&period={$period}&only=pending" class="layui-btn {if([$view.only_pending])}{else}layui-btn-primary{/if}">只看渠道待填写</a>
             </div>
             <div class="gf-sum">
                 <div class="gf-sum__item"><span>统计月份</span><strong>{$period}</strong></div>
@@ -64,11 +64,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        {if($list)}
                         {$list}
-                        {else}
-                        <tr><td colspan="10" style="text-align:center;color:#999;">该月份暂无统计记录，请先在作品页执行“重新统计”。</td></tr>
-                        {/if}
                     </tbody>
                 </table>
                 <div class="gf-bar">
