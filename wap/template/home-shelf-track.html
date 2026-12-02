@@ -1,0 +1,17 @@
+<div class="wap-home-shelf__track">
+    <?php foreach ($sh_wap_shelf['rows'] as $sh_wap_shelf_book) {
+        $sh_wap_shelf_title = sh_wap_catalog_text($sh_wap_shelf_book['title']);
+        if (!empty($sh_wap_shelf['show_date'])) {
+            $sh_wap_shelf_date = strtotime((string) $sh_wap_shelf_book['update_time']);
+            $sh_wap_shelf_meta = $sh_wap_shelf_date ? date('m-d', $sh_wap_shelf_date) : '';
+        } else {
+            $sh_wap_shelf_meta = sh_public_author_name(sh_wap_catalog_text($sh_wap_shelf_book['author']));
+        }
+    ?>
+    <a class="wap-home-shelf__item" href="<?php echo sh_wap_catalog_e(pbcode('book', intval($sh_wap_shelf_book['id'])));?>" title="<?php echo sh_wap_catalog_e($sh_wap_shelf_title);?>">
+        <img src="<?php echo sh_wap_catalog_e(ico($sh_wap_shelf_book['ico'], 1));?>" alt="" width="60" height="80" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='style/image/empty.jpg'">
+        <span class="wap-home-shelf__title"><?php echo sh_wap_catalog_e($sh_wap_shelf_title);?></span>
+        <span class="wap-home-shelf__meta"><?php echo sh_wap_catalog_e($sh_wap_shelf_meta);?></span>
+    </a>
+    <?php } ?>
+</div>

@@ -98,12 +98,22 @@ function sh_wap_catalog_scope_ids($scode)
 function sh_wap_catalog_scope($scode, $alias = '')
 {
     $ids = sh_wap_catalog_scope_ids($scode);
-    return $ids ? ' and ' . $alias . 'scode in (' . implode(',', $ids) . ')' : '';
+    return $ids ? sh_wap_catalog_code_scope($ids, $alias) : '';
+}
+
+function sh_wap_catalog_code_scope($codes, $alias = '')
+{
+    return $codes ? ' and ' . $alias . 'scode in (' . implode(',', array_map('intval', $codes)) . ')' : ' and 1=0';
 }
 
 function sh_wap_catalog_url($scode = 0, $options = array())
 {
     $url = $scode ? pbcode('category', intval($scode)) : pbcode('shuku');
+    return sh_wap_catalog_query_url($url, $options);
+}
+
+function sh_wap_catalog_query_url($url, $options)
+{
     if ($options) $url .= (strpos($url, '?') === false ? '?' : '&') . http_build_query($options, '', '&', PHP_QUERY_RFC3986);
     return $url;
 }
@@ -114,6 +124,31 @@ function sh_wap_catalog_channel($category, $settings = null)
     $key = sh_wap_catalog_key($category['scode'], 'channel');
     if (isset($settings[$key]) && in_array($settings[$key], array('boy', 'girl'), true)) return $settings[$key];
     return preg_match('/女频|女生|言情|耽美|纯爱/u', $category['name']) ? 'girl' : 'boy';
+}
+
+function sh_wap_catalog_channel_categories($channel)
+{
+    global $dsql;
+    $categories = sh_wap_catalog_categories();
+    if (!$categories || $channel === '') return $categories;
+
+    $keys = array();
+    foreach ($categories as $scode => $category) {
+        $keys[] = "'" . sh_wap_catalog_key($scode, 'channel') . "'";
+    }
+    $settings = array();
+    foreach ((array) $dsql->all('select name,value from ay_config where name in (' . implode(',', $keys) . ')', 1) as $row) {
+        $settings[$row['name']] = $row['value'];
+    }
+    return array_filter($categories, function ($category) use ($channel, $settings) {
+        return sh_wap_catalog_channel($category, $settings) === $channel;
+    });
+}
+
+function sh_wap_catalog_signed_scope()
+{
+    // 与作品详情页使用相同的作者签约状态。
+    return ' and exists (select 1 from ay_member m where m.ucode=ay_content.uid and m.sign=3)';
 }
 
 function sh_wap_catalog_directory()

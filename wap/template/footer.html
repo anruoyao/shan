@@ -1,6 +1,6 @@
 <?php
 $sh_wap_footer_has_nav = !in_array($template ?? '', array('book.html', 'article.html'), true);
-if($memberadd=='1' && !strstr($template,'article')){
+if($memberadd=='1' && !isset($sh_wap_home) && !strstr($template,'article')){
 echo '
 <div class="money" style="margin-bottom:0.75rem;">
 	<center>

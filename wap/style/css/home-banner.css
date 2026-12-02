@@ -4,8 +4,13 @@
 
 .wap-home-banner {
     position: relative;
-    height: clamp(145px, 37vw, 190px);
-    margin: 12px 12px 4px;
+    box-sizing: border-box;
+    height: calc(clamp(145px, 37vw, 190px) + 26px);
+    margin: 10px 12px 4px;
+    overflow: hidden;
+    border: 1px solid #e1e5ea;
+    border-radius: 14px;
+    background: #f5f6f8;
     isolation: isolate;
 }
 
@@ -13,6 +18,10 @@
 .wap-home-banner__slide {
     position: absolute;
     inset: 0;
+}
+
+.wap-home-banner__slides {
+    inset: 12px 10px;
 }
 
 .wap-home-banner__slide {
@@ -87,8 +96,6 @@
     box-sizing: border-box;
     overflow: hidden;
     padding: 13px 12px 24px 34%;
-    border-radius: 8px;
-    background: #f0f1f2;
 }
 
 .wap-home-banner__summary a {
@@ -108,12 +115,11 @@
 .wap-home-banner__dots {
     position: absolute;
     z-index: 3;
-    right: 0;
-    bottom: 4px;
-    left: 34%;
+    right: 12px;
+    bottom: 6px;
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-end;
     gap: 2px;
 }
 
@@ -146,57 +152,6 @@
 .wap-home-banner__dots button:focus-visible {
     outline: 2px solid #41485d;
     outline-offset: -2px;
-}
-
-.wap-home-shortcuts {
-    display: flex;
-    justify-content: space-around;
-    margin: 8px 12px 12px;
-    padding: 12px 4px 8px;
-    border-radius: 6px;
-    background: #fff;
-}
-
-.wap-home-shortcuts .guide-nav-a {
-    position: static;
-    display: flex;
-    width: 33.333%;
-    height: 58px;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    color: #373a40;
-    font-size: 14px;
-    text-align: center;
-}
-
-.wap-home-shortcuts .guide-nav-a > .icon {
-    position: static;
-    display: block;
-    width: 28px;
-    height: 28px;
-    margin: 0 auto;
-    background-image: url('../image/wap_sprite.png');
-    background-repeat: no-repeat;
-    background-size: 87px 87px;
-}
-
-.wap-home-shortcuts .icon-sort {
-    background-position: -63px -28px;
-}
-
-.wap-home-shortcuts .icon-rank {
-    background-position: 0 0;
-}
-
-.wap-home-shortcuts .icon-free {
-    background-position: 0 -30px;
-}
-
-.wap-home-shortcuts .guide-nav-h {
-    position: static;
-    display: block;
-    line-height: 20px;
 }
 
 @media (prefers-reduced-motion: reduce) {

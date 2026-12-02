@@ -1253,6 +1253,7 @@ function checkContentHeight() {
 }
 
 function initZbtjSwiper() {
+    const container = document.querySelector('.uni-swiper-slides');
     const slides = Array.from(
         document.querySelectorAll('.swiper_item_zbtj')
     );
@@ -1260,6 +1261,8 @@ function initZbtjSwiper() {
         document.querySelectorAll('.infobox > div')
     );
     const total = slides.length;
+    if (!container || !total) return;
+
     const activeClasses = ['active1', 'active2', 'active3', 'active4', 'active5'];
     const slotMaps = {
         1: [0],
@@ -1270,9 +1273,10 @@ function initZbtjSwiper() {
     };
     let current = 0;
     let startX = 0;
-    let deltaX = 0;
-    let dragging = false;
+    let pointerId = null;
+    let preventClick = false;
     let timer = null;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     function fix(i) {
         return (i % total + total) % total;
@@ -1309,7 +1313,7 @@ function initZbtjSwiper() {
     }
 
     function startAuto() {
-        timer = setInterval(next, 3000);
+        if (total > 1 && !reducedMotion.matches) timer = setInterval(next, 3000);
     }
 
     function stopAuto() {
@@ -1320,34 +1324,35 @@ function initZbtjSwiper() {
         stopAuto();
         startAuto();
     }
-    const container = document.querySelector('.uni-swiper-slides');
-    container.addEventListener('pointerdown', (e) => {
-        dragging = true;
-        startX = e.clientX;
-        deltaX = 0;
+    container.addEventListener('pointerdown', (event) => {
+        if (!event.isPrimary || event.button !== 0) return;
+        pointerId = event.pointerId;
+        startX = event.clientX;
+        preventClick = false;
         stopAuto();
-        e.preventDefault();
-        if (container.setPointerCapture) {
-            container.setPointerCapture(e.pointerId);
-        }
-    });
-    container.addEventListener('pointermove', (e) => {
-        if (!dragging) return;
-        deltaX = e.clientX - startX;
     });
 
-    function endDrag() {
-        if (!dragging) return;
-        dragging = false;
+    window.addEventListener('pointerup', (event) => {
+        if (event.pointerId !== pointerId) return;
+        pointerId = null;
 
-        if (Math.abs(deltaX) > 50) {
-            deltaX > 0 ? prev() : next();
+        const deltaX = event.clientX - startX;
+        preventClick = Math.abs(deltaX) > 50;
+        if (preventClick) {
+            if (deltaX > 0) prev();
+            else next();
         }
-
         restartAuto();
-    }
-    container.addEventListener('pointerup', endDrag);
-    container.addEventListener('pointercancel', endDrag);
+    });
+    window.addEventListener('pointercancel', (event) => {
+        if (event.pointerId !== pointerId) return;
+        pointerId = null;
+        restartAuto();
+    });
+    container.addEventListener('dragstart', (event) => event.preventDefault());
+    container.addEventListener('click', (event) => {
+        if (preventClick && event.detail > 0) event.preventDefault();
+    });
     infos.forEach((el, i) => {
         el.addEventListener('click', () => {
             current = i;

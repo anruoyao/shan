@@ -1,10 +1,17 @@
 <?php
 require_once dirname(__FILE__) . '/../catalog.fun.php';
+$sh_wap_rank_channel = $_GET['channel'] ?? '';
+if (!in_array($sh_wap_rank_channel, array('boy', 'girl'), true)) $sh_wap_rank_channel = '';
 $sh_wap_rank_category = isset($_GET['category']) && is_scalar($_GET['category']) ? intval($_GET['category']) : 0;
-$sh_wap_rank_category_map = sh_wap_catalog_categories();
+$sh_wap_rank_category_map = sh_wap_catalog_channel_categories($sh_wap_rank_channel);
 if (!isset($sh_wap_rank_category_map[$sh_wap_rank_category])) $sh_wap_rank_category = 0;
 $sh_wap_rank_scope = sh_wap_catalog_scope($sh_wap_rank_category);
 $sh_wap_rank_book_scope = sh_wap_catalog_scope($sh_wap_rank_category, 'b.');
+if ($sh_wap_rank_channel !== '') {
+	$sh_wap_rank_codes = array_keys($sh_wap_rank_category_map);
+	$sh_wap_rank_scope .= sh_wap_catalog_code_scope($sh_wap_rank_codes);
+	$sh_wap_rank_book_scope .= sh_wap_catalog_code_scope($sh_wap_rank_codes, 'b.');
+}
 $sh_wap_rank_types = array(
 	'sale' => '畅销',
 	'month' => '月票',
@@ -29,6 +36,16 @@ foreach (array('&', '=', '?') as $sh_wap_delimiter) {
 if ($my === 'visits') $my = 'sale';
 if (!isset($sh_wap_rank_types[$my])) $my = 'sale';
 if (!isset($sh_wap_rank_periods[$page])) $page = 'week';
+
+$sh_wap_rank_signed = $my === 'new' && ($_GET['signed'] ?? '') === '1';
+if ($sh_wap_rank_signed) $sh_wap_rank_scope .= sh_wap_catalog_signed_scope();
+$sh_wap_rank_url = function ($type, $period, $category) use ($sh_wap_rank_channel, $sh_wap_rank_signed) {
+	$options = array();
+	if ($sh_wap_rank_channel !== '') $options['channel'] = $sh_wap_rank_channel;
+	if ($category) $options['category'] = $category;
+	if ($sh_wap_rank_signed && $type === 'new') $options['signed'] = 1;
+	return sh_wap_catalog_query_url(rtrim(pbcode('paihang', $type), '/') . '/' . $period . '/', $options);
+};
 
 $sh_wap_rank_rows = array();
 $sh_wap_rank_empty = '';
@@ -94,8 +111,9 @@ if ($my === 'month' || $my === 'urge') {
 }
 
 if (!$sh_wap_rank_rows && !$sh_wap_rank_empty) {
-	$sh_wap_rank_empty = '当前周期暂无作品';
+	$sh_wap_rank_empty = $sh_wap_rank_signed ? '当前周期暂无已签约作品' : '当前周期暂无作品';
 }
+if ($sh_wap_rank_signed) $sh_wap_rank_note = '仅展示已签约作品 · ' . $sh_wap_rank_note;
 $template = 'paihang.html';
 require_once(dirname(__FILE__)."/../../template/".$template);
 ?>

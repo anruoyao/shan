@@ -1,0 +1,13 @@
+<section class="wap-home-shelf" aria-label="<?php echo sh_wap_catalog_e($sh_wap_shelf['title']);?>">
+    <div class="wap-home-shelf__header">
+        <h3><?php echo sh_wap_catalog_e($sh_wap_shelf['title']);?></h3>
+        <?php if (isset($sh_wap_shelf['more'])) { ?>
+        <a href="<?php echo sh_wap_catalog_e($sh_wap_shelf['more']);?>">更多 <span aria-hidden="true">›</span></a>
+        <?php } ?>
+    </div>
+    <?php if ($sh_wap_shelf['rows']) { ?>
+    <?php require __DIR__ . '/home-shelf-track.html'; ?>
+    <?php } else { ?>
+    <p class="wap-home-empty"><?php echo sh_wap_catalog_e($sh_wap_shelf['empty'] ?? '暂无作品');?></p>
+    <?php } ?>
+</section>

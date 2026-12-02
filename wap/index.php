@@ -13,7 +13,9 @@ $path=explode('/',$cs);
 $x1=$path[0];
 $arr=explode('_',$x1);
 $x1=$arr[0];
-if(strstr($x1,'&')){
+if (strpos($path[0], 'channel=') === 0) {
+    $x1 = '';
+} else if(strstr($x1,'&')){
     $x=explode('&',$x1);
     $x1=$x[1];
 }
@@ -66,6 +68,8 @@ if($x1=='member'){
 	}
 	$tpl='template';
 	$template='index.html';
+	require_once('include/home.fun.php');
+	$sh_wap_home = sh_wap_home_data($_GET['channel'] ?? '');
 }
 require_once($tpl.'/'.$template);
 ?>

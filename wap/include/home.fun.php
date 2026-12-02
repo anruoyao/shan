@@ -1,0 +1,54 @@
+<?php
+function sh_wap_home_data($channel)
+{
+    global $dsql;
+    $channel = $channel === 'girl' ? 'girl' : 'boy';
+    $categories = sh_wap_catalog_channel_categories($channel);
+    $scope = sh_wap_catalog_code_scope(array_keys($categories));
+    $books = 'select id,scode,title,author,ico,description,uid from ay_content where status=1' . $scope;
+    $covers = 'select id,title,author,ico from ay_content where status=1' . $scope;
+
+    $headlines = (array) $dsql->all($books . ' and isheadline=1 order by id desc limit 5', 1);
+    $banner = $headlines ? array_slice($headlines, 0, 4) : (array) $dsql->all($books . ' order by visits desc,id desc limit 4', 1);
+
+    $categoryBooks = array();
+    foreach ($categories as $scode => $category) {
+        $categoryBooks[$scode] = (array) $dsql->all($books . sh_wap_catalog_scope($scode) . ' order by update_time desc,id desc limit 6', 1);
+    }
+
+    $recommendations = array();
+    foreach (array('bjlj' => '编辑力荐', 'rdjx' => '热读精选', 'hrlz' => '火热连载', 'qljz' => '潜力佳作') as $flag => $title) {
+        $recommendations[] = array(
+            'title' => $title,
+            'rows' => (array) $dsql->all($covers . " and $flag=1 order by id desc limit 100", 1),
+        );
+    }
+
+    return array(
+        'channel' => $channel,
+        'categories' => $categories,
+        'category_books' => $categoryBooks,
+        'banner' => $banner,
+        'trend' => $headlines,
+        'bestsellers' => array(
+            'title' => '畅销精品',
+            'rows' => (array) $dsql->all($covers . ' and isrecommend=1 order by id desc limit 8', 1),
+            'more' => sh_wap_catalog_url(0, array('channel' => $channel)),
+        ),
+        'recommendations' => $recommendations,
+        'latest' => array(
+            array(
+                'title' => '新书速递',
+                'rows' => (array) $dsql->all($covers . sh_wap_catalog_signed_scope() . ' order by create_time desc,id desc limit 12', 1),
+                'more' => sh_wap_catalog_query_url(rtrim(pbcode('paihang', 'new'), '/') . '/all/', array('channel' => $channel, 'signed' => 1)),
+                'empty' => '暂无已签约新书',
+            ),
+            array(
+                'title' => '最近更新',
+                'rows' => (array) $dsql->all('select id,title,ico,update_time from ay_content where status=1' . $scope . ' order by update_time desc,id desc limit 12', 1),
+                'more' => sh_wap_catalog_query_url(pbcode('paihang', 'update', '', 'week'), array('channel' => $channel)),
+                'show_date' => true,
+            ),
+        ),
+    );
+}

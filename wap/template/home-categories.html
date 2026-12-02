@@ -1,0 +1,46 @@
+<?php if ($sh_wap_home['categories']) { ?>
+<section class="wap-home-shelf wap-home-categories" data-home-categories aria-labelledby="classic-element">
+    <div class="wap-home-shelf__header">
+        <h3 id="classic-element">分类强推</h3>
+    </div>
+    <div class="wap-home-categories__tabs" role="tablist" aria-label="推荐分类">
+        <?php $sh_wap_category_first = key($sh_wap_home['categories']); ?>
+        <?php foreach ($sh_wap_home['categories'] as $sh_wap_category_code => $sh_wap_category) {
+            $sh_wap_category_active = $sh_wap_category_code === $sh_wap_category_first;
+        ?>
+        <button type="button" id="home-category-tab-<?php echo $sh_wap_category_code;?>" role="tab" aria-controls="home-category-<?php echo $sh_wap_category_code;?>" aria-selected="<?php echo $sh_wap_category_active ? 'true' : 'false';?>"<?php echo $sh_wap_category_active ? '' : ' tabindex="-1"';?>><?php echo sh_wap_catalog_e($sh_wap_category['name']);?></button>
+        <?php } ?>
+    </div>
+    <?php foreach ($sh_wap_home['category_books'] as $sh_wap_category_code => $sh_wap_category_rows) { ?>
+    <div id="home-category-<?php echo $sh_wap_category_code;?>" role="tabpanel" aria-labelledby="home-category-tab-<?php echo $sh_wap_category_code;?>"<?php echo $sh_wap_category_code === $sh_wap_category_first ? '' : ' hidden';?>>
+        <?php if ($sh_wap_category_rows) { ?>
+        <div class="wap-home-categories__featured">
+            <?php foreach (array_slice($sh_wap_category_rows, 0, 2) as $sh_wap_category_book) {
+                $sh_wap_category_title = sh_wap_catalog_text($sh_wap_category_book['title']);
+                $sh_wap_category_author = sh_public_author_name(sh_wap_catalog_text($sh_wap_category_book['author']));
+                $sh_wap_category_description = sh_wap_catalog_text($sh_wap_category_book['description']);
+            ?>
+            <a class="wap-home-categories__book" href="<?php echo sh_wap_catalog_e(pbcode('book', intval($sh_wap_category_book['id'])));?>">
+                <img src="<?php echo sh_wap_catalog_e(ico($sh_wap_category_book['ico'], 1));?>" alt="" width="60" height="80" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='style/image/empty.jpg'">
+                <div class="wap-home-categories__details">
+                    <h4><?php echo sh_wap_catalog_e($sh_wap_category_title);?></h4>
+                    <?php if ($sh_wap_category_author !== '') { ?><span><?php echo sh_wap_catalog_e($sh_wap_category_author);?></span><?php } ?>
+                    <?php if ($sh_wap_category_description !== '') { ?><p><?php echo sh_wap_catalog_e($sh_wap_category_description);?></p><?php } ?>
+                </div>
+            </a>
+            <?php } ?>
+        </div>
+        <?php
+        $sh_wap_category_cover_rows = array_slice($sh_wap_category_rows, 2);
+        if ($sh_wap_category_cover_rows) {
+            $sh_wap_shelf = array('rows' => $sh_wap_category_cover_rows);
+            require __DIR__ . '/home-shelf-track.html';
+        }
+        ?>
+        <?php } else { ?>
+        <p class="wap-home-empty">该分类暂无作品</p>
+        <?php } ?>
+    </div>
+    <?php } ?>
+</section>
+<?php } ?>

@@ -43,6 +43,9 @@
         <?php if (isset($sh_wap_catalog_view)) { ?>
         <?php
         $sh_wap_catalog_back_url = $sh_wap_catalog_view === 'directory' ? './' : sh_wap_catalog_url($sh_wap_catalog_view === 'list' ? $scode : 0);
+        if ($sh_wap_catalog_view === 'directory' && isset($_GET['channel'])) {
+            $sh_wap_catalog_back_url = sh_wap_catalog_query_url('./', array('channel' => $sh_wap_catalog_channel));
+        }
         if ($sh_wap_catalog_view === 'store') {
             $sh_wap_catalog_back_channel = sh_wap_catalog_channel(array('scode' => $scode, 'name' => $name), $sh_wap_catalog_settings);
             $sh_wap_catalog_back_url = sh_wap_catalog_url(0, array('channel' => $sh_wap_catalog_back_channel));
@@ -55,15 +58,14 @@
         </header>
         <?php } elseif (isset($template) && $template === 'paihang.html') { ?>
 		<div class="wap-rank-topbar">
-			<a class="wap-rank-topbar__back" href="./" aria-label="返回首页"><span aria-hidden="true"></span></a>
-			<a class="wap-rank-topbar__all" href="<?php echo sh_wap_catalog_e(rtrim(pbcode('paihang',$my),'/') . '/' . $page . '/');?>">全部</a>
+			<a class="wap-rank-topbar__back" href="<?php echo sh_wap_catalog_e(sh_wap_catalog_query_url('./', $sh_wap_rank_channel === '' ? array() : array('channel' => $sh_wap_rank_channel)));?>" aria-label="返回首页"><span aria-hidden="true"></span></a>
+			<a class="wap-rank-topbar__all" href="<?php echo sh_wap_catalog_e($sh_wap_rank_url($my, $page, 0));?>">全部</a>
 			<nav class="wap-rank-topbar__categories" aria-label="小说分类">
 				<?php
-				$sh_wap_rank_categories = $dsql->all("select scode,name from ay_content_sort where status=1 order by sorting asc,id asc",1);
-				foreach ($sh_wap_rank_categories as $sh_wap_rank_category_row) {
-					$sh_wap_rank_category_name = str_replace('·','',decode_string($sh_wap_rank_category_row['name']));
+				foreach ($sh_wap_rank_category_map as $sh_wap_rank_code => $sh_wap_rank_category_row) {
+					$sh_wap_rank_category_name = str_replace('·','',$sh_wap_rank_category_row['name']);
 				?>
-				<a href="<?php echo sh_wap_catalog_e(rtrim(pbcode('paihang',$my),'/') . '/' . $page . '/&category=' . intval($sh_wap_rank_category_row['scode']));?>"<?php echo $sh_wap_rank_category === intval($sh_wap_rank_category_row['scode']) ? ' class="cur" aria-current="page"' : '';?>><?php echo htmlspecialchars($sh_wap_rank_category_name,ENT_QUOTES,'UTF-8');?></a>
+				<a href="<?php echo sh_wap_catalog_e($sh_wap_rank_url($my, $page, $sh_wap_rank_code));?>"<?php echo $sh_wap_rank_category === $sh_wap_rank_code ? ' class="cur" aria-current="page"' : '';?>><?php echo sh_wap_catalog_e($sh_wap_rank_category_name);?></a>
 				<?php } ?>
 			</nav>
 		</div>
