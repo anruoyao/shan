@@ -1,0 +1,514 @@
+<?php
+/**
+ * App API：书城、分类、列表、排行、搜索、作品详情、目录、章节正文。
+ * 分类与频道规则直接复用 WAP 现有函数，保持与站点展示一致。
+ */
+defined('IS_INDEX') || exit('Forbidden');
+
+function app_api_book_card($row, $categories = null)
+{
+    if ($categories === null) {
+        require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+        $categories = sh_wap_catalog_categories();
+    }
+    $scode = intval(isset($row['scode']) ? $row['scode'] : 0);
+    $tags = preg_split('/[\s,，、|]+/u', app_api_text(isset($row['tags']) ? $row['tags'] : ''), -1, PREG_SPLIT_NO_EMPTY);
+    return array(
+        'id' => intval($row['id']),
+        'title' => app_api_text(isset($row['title']) ? $row['title'] : ''),
+        'author' => sh_public_author_name(app_api_text(isset($row['author']) ? $row['author'] : '')),
+        'cover' => app_api_cover(isset($row['ico']) ? $row['ico'] : ''),
+        'description' => app_api_text(isset($row['description']) ? $row['description'] : '', 120),
+        'category_id' => $scode,
+        'category' => isset($categories[$scode]) ? $categories[$scode]['name'] : '',
+        'state' => intval(isset($row['subtitle']) ? $row['subtitle'] : 0) === 1 ? '完结' : '连载',
+        'words' => intval(isset($row['subscode']) ? $row['subscode'] : 0),
+        'update_time' => isset($row['update_time']) ? $row['update_time'] : '',
+        'tags' => array_slice($tags, 0, 4),
+        'visits' => intval(isset($row['visits']) ? $row['visits'] : 0),
+        'subscribe_count' => intval(isset($row['num_dy']) ? $row['num_dy'] : 0)
+    );
+}
+
+function app_api_book_cards($rows, $categories = null)
+{
+    $list = array();
+    foreach ((array) $rows as $row) {
+        $list[] = app_api_book_card($row, $categories);
+    }
+    return $list;
+}
+
+function app_api_home()
+{
+    global $dsql;
+    require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+
+    $channel = app_api_str('channel', 'boy');
+    if (!in_array($channel, array('boy', 'girl'), true)) {
+        $channel = 'boy';
+    }
+    $categories = sh_wap_catalog_channel_categories($channel);
+    $scope = sh_wap_catalog_code_scope(array_keys($categories));
+    $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time';
+
+    $banner = $dsql->all("select $fields from ay_content where status=1 $scope and isheadline=1 order by id desc limit 5", 1);
+    if (!$banner) {
+        $banner = $dsql->all("select $fields from ay_content where status=1 $scope order by visits desc,id desc limit 5", 1);
+    }
+    $bestsellers = $dsql->all("select $fields from ay_content where status=1 $scope and isrecommend=1 order by id desc limit 8", 1);
+    $latest = $dsql->all("select $fields from ay_content where status=1 $scope order by update_time desc,id desc limit 12", 1);
+
+    $categoryList = array();
+    $categoryBooks = array();
+    foreach ($categories as $scode => $category) {
+        $categoryList[] = array(
+            'id' => intval($scode),
+            'name' => $category['name']
+        );
+        $rows = $dsql->all("select $fields from ay_content where status=1" . sh_wap_catalog_scope($scode) . " order by update_time desc,id desc limit 6", 1);
+        $categoryBooks[] = array(
+            'category_id' => intval($scode),
+            'category' => $category['name'],
+            'books' => app_api_book_cards($rows, $categories)
+        );
+    }
+
+    app_api_ok(array(
+        'channel' => $channel,
+        'categories' => $categoryList,
+        'banners' => app_api_book_cards($banner, $categories),
+        'bestsellers' => app_api_book_cards($bestsellers, $categories),
+        'latest' => app_api_book_cards($latest, $categories),
+        'category_books' => $categoryBooks
+    ));
+}
+
+function app_api_categories()
+{
+    require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+    $items = array();
+    foreach (sh_wap_catalog_directory() as $category) {
+        $items[] = array(
+            'id' => intval($category['scode']),
+            'name' => $category['name'],
+            'cover' => app_api_cover($category['ico']),
+            'book_count' => intval($category['count']),
+            'channel' => $category['channel']
+        );
+    }
+    app_api_ok(array('list' => $items));
+}
+
+function app_api_books()
+{
+    global $dsql;
+    require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+
+    $scode = app_api_int('category_id');
+    if (!$scode) {
+        $scode = app_api_int('scode');
+    }
+    $sort = app_api_str('sort', 'update');
+    $state = app_api_str('state', 'all');
+    $page = max(1, app_api_int('page', 1));
+    $perPage = 20;
+
+    $orders = array(
+        'update' => 'update_time desc,id desc',
+        'hot' => 'visits desc,id desc',
+        'new' => 'create_time desc,id desc',
+        'words' => 'subscode desc,id desc'
+    );
+    if (!isset($orders[$sort])) {
+        $sort = 'update';
+    }
+    $where = sh_wap_catalog_scope($scode);
+    if ($state === 'serial') {
+        $where .= " and subtitle<>'1'";
+    } elseif ($state === 'finished') {
+        $where .= " and subtitle='1'";
+    }
+
+    $count = $dsql->one("select count(*) as total from ay_content where status=1 $where", 1);
+    $total = $count ? intval($count['total']) : 0;
+    $pages = max(1, intval(ceil($total / $perPage)));
+    $page = min($pages, $page);
+    $offset = ($page - 1) * $perPage;
+    $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time';
+    $rows = $dsql->all("select $fields from ay_content where status=1 $where order by {$orders[$sort]} limit $offset,$perPage", 1);
+    $categories = sh_wap_catalog_categories();
+
+    app_api_ok(array(
+        'list' => app_api_book_cards($rows, $categories),
+        'total' => $total,
+        'page' => $page,
+        'pages' => $pages,
+        'page_size' => $perPage
+    ));
+}
+
+function app_api_rank()
+{
+    global $dsql;
+    require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+
+    $type = app_api_str('type', 'sale');
+    if (!in_array($type, array('sale', 'vote', 'fav', 'new', 'update'), true)) {
+        $type = 'sale';
+    }
+    $period = app_api_str('period', 'week');
+    $periods = array('day' => 1, 'week' => 7, 'month' => 30, 'all' => 0);
+    $days = isset($periods[$period]) ? $periods[$period] : 7;
+
+    $channel = app_api_str('channel', '');
+    if (!in_array($channel, array('boy', 'girl'), true)) {
+        $channel = '';
+    }
+    $categories = sh_wap_catalog_channel_categories($channel);
+    $category = app_api_int('category_id');
+    if (!$categories || !isset($categories[$category])) {
+        $category = 0;
+    }
+    $scope = sh_wap_catalog_scope($category);
+    $bookScope = sh_wap_catalog_scope($category, 'b.');
+    if ($channel !== '') {
+        $codes = array_keys($categories);
+        $scope .= sh_wap_catalog_code_scope($codes);
+        $bookScope .= sh_wap_catalog_code_scope($codes, 'b.');
+    }
+
+    $rows = array();
+    $note = '';
+    if ($type === 'fav') {
+        $periodSql = $days > 0 ? " and s.create_time >= date_sub(now(), interval $days day)" : '';
+        $rows = $dsql->all("select b.id,b.scode,b.title,b.author,b.description,b.ico,b.subscode,b.subtitle,b.tags,
+                b.visits,b.num_dy,b.likes,b.update_time,count(distinct s.uid) as rank_metric
+            from ay_member_stow s inner join ay_content b on b.id=s.id
+            where b.status=1 $bookScope $periodSql
+            group by b.id order by rank_metric desc,b.id desc limit 50", 1);
+        if (!$rows && $days > 0) {
+            $rows = $dsql->all("select b.id,b.scode,b.title,b.author,b.description,b.ico,b.subscode,b.subtitle,b.tags,
+                    b.visits,b.num_dy,b.likes,b.update_time,count(distinct s.uid) as rank_metric
+                from ay_member_stow s inner join ay_content b on b.id=s.id
+                where b.status=1 $bookScope
+                group by b.id order by rank_metric desc,b.id desc limit 50", 1);
+            $note = '所选周期暂无新增收藏，已显示累计收藏榜';
+        }
+    } else {
+        $orders = array(
+            'sale' => 'num_dy desc,visits desc,id desc',
+            'vote' => 'likes desc,id desc',
+            'new' => 'create_time desc,id desc',
+            'update' => 'update_time desc,id desc'
+        );
+        $field = $type === 'new' ? 'create_time' : 'update_time';
+        $filter = $days > 0 ? " and $field >= date_sub(now(), interval $days day)" : '';
+        if ($days > 0) {
+            $count = $dsql->one("select count(*) as c from ay_content where status=1 $scope $filter", 1);
+            if (intval($count['c']) < 10) {
+                $fallback = array('day' => 7, 'week' => 30, 'month' => 90);
+                $days = isset($fallback[$period]) ? $fallback[$period] : $days;
+                $filter = " and $field >= date_sub(now(), interval $days day)";
+                $note = '近期作品较少，已扩大时间范围';
+            }
+        }
+        $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,likes,update_time';
+        $rows = $dsql->all("select $fields from ay_content where status=1 $scope $filter order by {$orders[$type]} limit 50", 1);
+    }
+
+    app_api_ok(array(
+        'type' => $type,
+        'period' => $period,
+        'note' => $note,
+        'list' => app_api_book_cards($rows, $categories)
+    ));
+}
+
+function app_api_search()
+{
+    global $dsql;
+    require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+
+    $query = app_api_str('q');
+    if ($query === '') {
+        $query = app_api_str('keyword');
+    }
+    $page = max(1, app_api_int('page', 1));
+    $perPage = 20;
+    if ($query === '') {
+        app_api_ok(array('list' => array(), 'total' => 0, 'page' => 1, 'pages' => 1, 'page_size' => $perPage));
+    }
+
+    // 与 WAP 搜索保持相同的实体与通配符处理
+    $term = htmlspecialchars($query, ENT_QUOTES, 'UTF-8');
+    $exact = addslashes($term);
+    $like = addslashes(str_replace(array('!', '%', '_'), array('!!', '!%', '!_'), $term));
+    $where = "status=1 and (title like '%$like%' escape '!' or author like '%$like%' escape '!')";
+
+    $count = $dsql->one("select count(*) as total from ay_content where $where", 1);
+    $total = $count ? intval($count['total']) : 0;
+    $pages = max(1, intval(ceil($total / $perPage)));
+    $page = min($pages, $page);
+    $offset = ($page - 1) * $perPage;
+    $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time';
+    $rows = $dsql->all("select $fields from ay_content where $where
+        order by (title='$exact') desc,(author='$exact') desc,visits desc,id desc limit $offset,$perPage", 1);
+    $categories = sh_wap_catalog_categories();
+
+    app_api_ok(array(
+        'keyword' => $query,
+        'list' => app_api_book_cards($rows, $categories),
+        'total' => $total,
+        'page' => $page,
+        'pages' => $pages,
+        'page_size' => $perPage
+    ));
+}
+
+function app_api_book()
+{
+    global $dsql, $chapter_jb, $free_chapter, $vip_all;
+    require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+
+    $id = app_api_int('id');
+    if (!$id) {
+        $id = app_api_int('book_id');
+    }
+    if (!$id) {
+        app_api_fail(400, '缺少作品ID');
+    }
+    $book = $dsql->one("select * from ay_content where status=1 and id=$id limit 1", 1);
+    if (!$book) {
+        app_api_fail(404, '作品不存在');
+    }
+
+    $categories = sh_wap_catalog_categories();
+    $card = app_api_book_card($book, $categories);
+    $count = $dsql->one("select count(*) as c from ay_article where status=1 and id=$id", 1);
+    $chapterCount = $count ? intval($count['c']) : 0;
+    $first = $dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid asc limit 1", 1);
+    $latest = $dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1", 1);
+
+    $paidBook = intval($book['gid']) > 0 || $vip_all !== '';
+    $freeChapters = intval($free_chapter);
+    $chapterPrice = intval($chapter_jb);
+
+    $user = app_api_current_user(false);
+    $shelved = false;
+    $boughtFull = false;
+    $readXid = 0;
+    $boughtCount = 0;
+    if ($user) {
+        $ucode = intval($user['ucode']);
+        $row = $dsql->one("select id from ay_member_stow where uid=$ucode and id=$id limit 1", 1);
+        $shelved = (bool) $row;
+        $row = $dsql->one("select idx from ay_member_buy where uid=$ucode and id=$id and xid=0 limit 1", 1);
+        $boughtFull = (bool) $row;
+        $row = $dsql->one("select count(*) as c from ay_member_buy where uid=$ucode and id=$id", 1);
+        $boughtCount = $row ? intval($row['c']) : 0;
+        $row = $dsql->one("select www_669977_net_look from ay_member_data where uid=$ucode limit 1", 1);
+        if ($row) {
+            $entries = explode(',', (string) $row['www_669977_net_look']);
+            foreach ($entries as $entry) {
+                $parts = explode('-', $entry);
+                if (intval($parts[0]) === $id) {
+                    $readXid = isset($parts[1]) ? intval($parts[1]) : 0;
+                    break;
+                }
+            }
+        }
+    }
+
+    $fullPrice = ($paidBook && !$boughtFull)
+        ? max(0, $chapterCount - $freeChapters - $boughtCount) * $chapterPrice
+        : 0;
+
+    $card['chapter_count'] = $chapterCount;
+    $card['first_chapter'] = $first ? array('chapter_id' => intval($first['xid']), 'title' => app_api_text($first['xtitle'])) : null;
+    $card['latest_chapter'] = $latest ? array(
+        'chapter_id' => intval($latest['xid']),
+        'title' => app_api_text($latest['xtitle']),
+        'update_time' => $book['update_time']
+    ) : null;
+    $card['paid_book'] = $paidBook;
+    $card['free_chapters'] = $freeChapters;
+    $card['chapter_price'] = $chapterPrice;
+    $card['full_price'] = $fullPrice;
+    $card['shelved'] = $shelved;
+    $card['bought_full'] = $boughtFull;
+    $card['read_chapter_id'] = $readXid;
+
+    app_api_ok($card);
+}
+
+function app_api_catalog()
+{
+    global $dsql, $chapter_jb, $free_chapter, $vip_all;
+
+    $id = app_api_int('id');
+    if (!$id) {
+        $id = app_api_int('book_id');
+    }
+    if (!$id) {
+        app_api_fail(400, '缺少作品ID');
+    }
+    $book = $dsql->one("select id,gid,title,update_time from ay_content where status=1 and id=$id limit 1", 1);
+    if (!$book) {
+        app_api_fail(404, '作品不存在');
+    }
+
+    $page = max(1, app_api_int('page', 1));
+    $perPage = min(500, max(20, app_api_int('page_size', 200)));
+    $count = $dsql->one("select count(*) as c from ay_article where status=1 and id=$id", 1);
+    $total = $count ? intval($count['c']) : 0;
+    $pages = max(1, intval(ceil($total / $perPage)));
+    $page = min($pages, $page);
+    $offset = ($page - 1) * $perPage;
+
+    $rows = $dsql->all("select xid,xtitle from ay_article where status=1 and id=$id
+        order by xid asc limit $offset,$perPage", 1);
+
+    $paidBook = intval($book['gid']) > 0 || $vip_all !== '';
+    $freeChapters = intval($free_chapter);
+    $boughtXids = array();
+    $boughtAll = false;
+    $user = app_api_current_user(false);
+    if ($user) {
+        $ucode = intval($user['ucode']);
+        foreach ((array) $dsql->all("select xid from ay_member_buy where uid=$ucode and id=$id", 1) as $buy) {
+            $xid = intval($buy['xid']);
+            if ($xid === 0) {
+                $boughtAll = true;
+            } else {
+                $boughtXids[$xid] = true;
+            }
+        }
+    }
+
+    $chapters = array();
+    $index = $offset;
+    foreach ((array) $rows as $row) {
+        $index++;
+        $xid = intval($row['xid']);
+        $chapters[] = array(
+            'id' => $xid,
+            'title' => app_api_text($row['xtitle']),
+            'index' => $index,
+            'is_free' => !$paidBook || $index <= $freeChapters,
+            'bought' => $boughtAll || isset($boughtXids[$xid]),
+            'update_time' => $book['update_time']
+        );
+    }
+
+    app_api_ok(array(
+        'book_id' => $id,
+        'title' => app_api_text($book['title']),
+        'list' => $chapters,
+        'total' => $total,
+        'page' => $page,
+        'pages' => $pages,
+        'page_size' => $perPage,
+        'chapter_price' => intval($chapter_jb)
+    ));
+}
+
+function app_api_chapter()
+{
+    global $dsql, $jsonline, $chapter_jb, $free_chapter, $vip_all;
+
+    $xid = app_api_int('id');
+    if (!$xid) {
+        $xid = app_api_int('chapter_id');
+    }
+    if (!$xid) {
+        app_api_fail(400, '缺少章节ID');
+    }
+    $article = $dsql->one("select xid,id,xtitle,content,status from ay_article where xid=$xid limit 1", 1);
+    if (!$article || intval($article['status']) !== 1) {
+        app_api_fail(404, '章节不存在');
+    }
+    $bookId = intval($article['id']);
+    $book = $dsql->one("select id,title,gid,mcode,author,update_time from ay_content where status=1 and id=$bookId limit 1", 1);
+    if (!$book) {
+        app_api_fail(404, '作品不存在');
+    }
+
+    $content = (string) $article['content'];
+    if (strstr($content, 'http')) {
+        if (mb_substr($content, 0, 1, 'UTF-8') !== 'h') {
+            $content = str_replace('http', 'htttp', $content);
+            $content = sbyouNet_Body($xid, $content, $jsonline);
+            $content = str_replace('htttp', 'http', $content);
+        } else {
+            $content = sbyouNet_Body($xid, $content, $jsonline);
+        }
+    } else {
+        $content = sbyouNet_Body($xid, $content, $jsonline);
+    }
+
+    $user = app_api_current_user(false);
+    $bought = false;
+    if ($user) {
+        $ucode = intval($user['ucode']);
+        $row = $dsql->one("select idx from ay_member_buy where uid=$ucode and id=$bookId and (xid=$xid or xid=0) limit 1", 1);
+        $bought = (bool) $row;
+    }
+
+    $locked = false;
+    $reason = '';
+    $tip = '';
+    $final = $content;
+    $paidBook = intval($book['gid']) > 0 || $vip_all !== '';
+    if ($paidBook) {
+        $checked = checkuid($book['mcode'], $bookId, $xid, $content, 'wap');
+        if ($checked !== false) {
+            $parts = explode('{697}', $checked, 2);
+            $final = $parts[0];
+            $tipRaw = isset($parts[1]) ? $parts[1] : '';
+            if ($tipRaw !== '') {
+                $firstPaid = $dsql->one("select xid from ay_article where status=1 and id=$bookId order by xid asc limit " . intval($free_chapter) . ",1", 1);
+                $firstPaidXid = $firstPaid ? intval($firstPaid['xid']) : 0;
+                if ($firstPaidXid && $xid >= $firstPaidXid) {
+                    $locked = true;
+                    $tip = app_api_text($tipRaw, 200);
+                    $reason = 'pay';
+                    if (strpos($tipRaw, '登录') !== false) {
+                        $reason = 'login';
+                    } elseif (strpos($tipRaw, '到期') !== false) {
+                        $reason = 'expired';
+                    } elseif (strpos($tipRaw, '权限') !== false || strpos($tipRaw, '暂未开放') !== false) {
+                        $reason = 'level';
+                    }
+                } else {
+                    $final = $content;
+                }
+            }
+        }
+    }
+
+    // 先做付费鉴权，再做轻量正文清理。
+    // 不复用 reptags()，避免每次章节请求遍历全站标签并逐条查询数据库。
+    $final = preg_replace('/\{\d{1,6}\}/', '', $final);
+
+    $prev = $dsql->one("select xid from ay_article where status=1 and id=$bookId and xid<$xid order by xid desc limit 1", 1);
+    $next = $dsql->one("select xid from ay_article where status=1 and id=$bookId and xid>$xid order by xid asc limit 1", 1);
+    $balance = $user ? intval($user['jinbi']) : 0;
+
+    app_api_ok(array(
+        'book_id' => $bookId,
+        'book_title' => app_api_text($book['title']),
+        'chapter_id' => $xid,
+        'chapter_title' => app_api_text($article['xtitle']),
+        'content' => $final,
+        'locked' => $locked,
+        'reason' => $reason,
+        'tip' => $tip,
+        'bought' => $bought,
+        'price' => intval($chapter_jb),
+        'balance' => $balance,
+        'prev_chapter_id' => $prev ? intval($prev['xid']) : 0,
+        'next_chapter_id' => $next ? intval($next['xid']) : 0,
+        'update_time' => $book['update_time']
+    ));
+}
