@@ -8,6 +8,7 @@
  */
 namespace app\admin\model\member;
 
+use core\basic\Config;
 use core\basic\Model;
 
 class MemberModel extends Model
@@ -50,6 +51,60 @@ class MemberModel extends Model
             ->order('a.id desc')
             ->page()
             ->select();
+    }
+
+    // 作者管理的计数和列表必须使用同一过滤条件。
+    public function searchAuthors($keyword, $page, $size)
+    {
+        global $dsql;
+        $cfg = Config::get('database.slave') ?: Config::get('database');
+        if (is_multi_array($cfg)) {
+            $cfg = $cfg['slave' . mt_rand(1, count($cfg))];
+        }
+        $conn = $dsql->conn($cfg);
+
+        $where = ' from ay_member where sign!=0';
+        $types = '';
+        $params = array();
+        if ($keyword !== '') {
+            // 百分号、下划线和转义符本身均按字面匹配，兼容历史 HTML 实体写入。
+            $escape = array('!' => '!!', '%' => '!%', '_' => '!_');
+            $like = '%' . strtr($keyword, $escape) . '%';
+            $encoded = '%' . strtr(htmlspecialchars($keyword, ENT_QUOTES, 'UTF-8'), $escape) . '%';
+            $where .= " and (nickname like ? escape '!' or username like ? escape '!'";
+            $types = 'ss';
+            $params = array($like, $like);
+            if ($encoded !== $like) {
+                $where .= " or nickname like ? escape '!' or username like ? escape '!'";
+                $types .= 'ss';
+                array_push($params, $encoded, $encoded);
+            }
+            if (preg_match('/^[0-9]{1,10}$/D', $keyword)) {
+                $where .= ' or ucode=?';
+                $types .= 'i';
+                $params[] = (int) $keyword;
+            }
+            $where .= ')';
+        }
+
+        $count = $conn->prepare('select count(*) as total' . $where);
+        if ($types !== '') $count->bind_param($types, ...$params);
+        $count->execute();
+        $total = (int) $count->get_result()->fetch_assoc()['total'];
+        $count->close();
+
+        $pages = max(1, (int) ceil($total / $size));
+        $page = min($pages, max(1, (int) $page));
+        $offset = ($page - 1) * $size;
+        $params[] = $offset;
+        $params[] = $size;
+        $list = $conn->prepare('select id,ucode,status,username,nickname,register_time,last_login_time,score,jinbi,sign' . $where . ' order by id desc limit ?,?');
+        $list->bind_param($types . 'ii', ...$params);
+        $list->execute();
+        $rows = $list->get_result()->fetch_all(MYSQLI_ASSOC);
+        $list->close();
+        $conn->close();
+        return array('total' => $total, 'pages' => $pages, 'page' => $page, 'rows' => $rows);
     }
 
     // 检查会员
