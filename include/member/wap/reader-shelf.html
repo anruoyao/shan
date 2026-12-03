@@ -5,8 +5,8 @@
         <h1><?php echo $sh_reader_view === 'shelf' ? '我的书架' : '阅读记录';?></h1>
         <button type="button" data-ru-open="shelf-menu" aria-label="更多阅读选项"><?php echo sh_reader_icon('more');?></button>
     </header>
-    <?php if ($sh_reader_view === 'shelf') {
-        $sh_reader_features = array_slice($sh_reader_shelf['books'], 0, 3);
+    <?php
+        $sh_reader_features = $sh_reader_view === 'shelf' ? array_slice($sh_reader_shelf['books'], 0, 3) : array();
         if (!$sh_reader_features) {
             foreach ((array) $dsql->all('select id from ay_content where status=1 order by visits desc,id desc limit 3', 1) as $row) {
                 $feature = sh_reader_book($row['id']);
@@ -25,6 +25,7 @@
         <?php } ?>
     </section>
     <?php } ?>
+    <?php if ($sh_reader_view === 'shelf') { ?>
     <button class="ru-redpacket-strip" type="button" data-ru-notice="书友红包暂未开放，敬请期待。"><b>红包</b><span>书友红包即将开放，阅读惊喜敬请期待</span><small>更多<?php echo sh_reader_icon('arrow');?></small></button>
     <?php } ?>
     <nav class="ru-library-tabs" aria-label="我的阅读">
@@ -52,5 +53,5 @@
         <div class="ru-empty"><?php echo sh_reader_icon($sh_reader_view === 'shelf' ? 'shelf' : 'history');?><h2><?php echo $sh_reader_view === 'shelf' ? '书架还空着，等一本心动的书' : '还没有阅读记录';?></h2><p>在山海之间，遇见下一个好故事</p><a class="ru-outline-button" href="<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/?pbcode/shuku/');?>">去书城看看</a></div>
         <?php } ?>
     </section>
-    <?php echo sh_reader_pager($sh_reader_shelf['total'], $sh_reader_shelf['page'], 10, sh_reader_member_url($my));?>
+    <?php if ($sh_reader_view === 'history') echo sh_reader_pager($sh_reader_shelf['total'], $sh_reader_shelf['page'], 10, sh_reader_member_url($my));?>
 </main>
