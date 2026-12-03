@@ -257,6 +257,90 @@
         updateProgress();
     }
 
+    /* 段落评论：复用现有 xidcmt / idxcmt 接口，请求结果直接渲染到 ccbox。 */
+    var paragraphContent = document.getElementById("shReadContent");
+    if (paragraphContent) {
+        var paragraphList = Array.prototype.slice.call(paragraphContent.querySelectorAll("p"));
+        /* 正文由后端注入 onclick="xidcmt(...)"，PC 端统一走这里的委托事件，避免一次点击触发两次请求。 */
+        for (var pc = 0; pc < paragraphList.length; pc++) {
+            paragraphList[pc].removeAttribute("onclick");
+        }
+        var paragraphForm = document.getElementById("shParagraphCommentForm");
+        if (paragraphForm) {
+            var paragraphId = document.getElementById("idx");
+            var paragraphBox = document.getElementById("ccbox");
+            var paragraphSection = paragraphBox ? paragraphBox.closest(".sh-read__comments") : null;
+            var paragraphHint = document.getElementById("shParagraphCommentHint");
+            var paragraphText = document.getElementById("comment");
+            var paragraphCount = document.getElementById("cgNum");
+            var paragraphLogin = paragraphForm.getAttribute("data-login-url") || "";
+            var chapterId = typeof xid !== "undefined" ? xid : "";
+
+            for (var pb = 0; pb < paragraphList.length; pb++) {
+                var commentBtn = document.createElement("button");
+                commentBtn.type = "button";
+                commentBtn.className = "sh-paracomment-btn";
+                commentBtn.setAttribute("aria-label", "评论第 " + (pb + 1) + " 段");
+                commentBtn.textContent = "评论";
+                paragraphList[pb].appendChild(commentBtn);
+            }
+
+            var showParagraphComments = function (index, scroll) {
+                var paragraph = paragraphList[index - 1];
+                if (!paragraph) return;
+                for (var i = 0; i < paragraphList.length; i++) {
+                    paragraphList[i].classList.toggle("cur", paragraphList[i] === paragraph);
+                }
+                paragraphId.value = index;
+                paragraphHint.textContent = "正在查看第 " + index + " 段的评论";
+                if (typeof x_get === "function" && paragraphBox) {
+                    x_get("ajax.php?my=xidcmt&xid=" + encodeURIComponent(chapterId) + "&idx=" + encodeURIComponent(index), "ccbox", "xidcmt", index);
+                }
+                if (scroll) {
+                    var target = paragraphSection || paragraphBox || paragraphForm;
+                    target.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+            };
+
+            paragraphContent.addEventListener("click", function (event) {
+                if (event.target.closest("a")) return;
+                var paragraph = event.target.closest("p");
+                if (!paragraph) return;
+                showParagraphComments(paragraphList.indexOf(paragraph) + 1, true);
+            });
+
+            paragraphText.addEventListener("input", function () {
+                paragraphCount.textContent = 360 - paragraphText.value.length;
+            });
+
+            paragraphForm.addEventListener("submit", function (event) {
+                if (typeof uid === "undefined" || uid == 0 || !uid) {
+                    event.preventDefault();
+                    if (typeof openAuthModal === "function") {
+                        openAuthModal("login", paragraphLogin || undefined);
+                    } else if (paragraphLogin) {
+                        location.href = paragraphLogin;
+                    }
+                    return;
+                }
+                if (!paragraphId.value) {
+                    event.preventDefault();
+                    alert("请先点击正文中的段落，再发表段落评论。");
+                    return;
+                }
+                if (!paragraphText.value.trim()) {
+                    event.preventDefault();
+                    paragraphText.focus();
+                }
+            });
+
+            var commentHash = location.hash.match(/^#xidcmt_\d+_(\d+)$/);
+            if (commentHash) {
+                showParagraphComments(parseInt(commentHash[1], 10), true);
+            }
+        }
+    }
+
     /* ---------- 搜索结果高亮 ---------- */
 
     var hl = document.querySelectorAll('[data-sh-key]');

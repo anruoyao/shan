@@ -247,7 +247,7 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                         $id('bodybox').innerHTML=cDATA;
                     }
                 }
-                if (XID == 'xidcmt') {
+                if (XID == 'xidcmt' && !$id('shReadContent')) {
                     var h=window.innerHeight;
                     var ccbox=$id('ccbox');
                     ccbox.style.height=(h-240)+'px';
