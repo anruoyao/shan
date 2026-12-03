@@ -1,4 +1,9 @@
 <?php
+function sh_wap_home_legacy_description($value)
+{
+    return str_replace(array("\t", ' ', '　'), '', sh_wap_catalog_text($value));
+}
+
 function sh_wap_home_data($channel)
 {
     global $dsql;
@@ -16,11 +21,13 @@ function sh_wap_home_data($channel)
         $categoryBooks[$scode] = (array) $dsql->all($books . sh_wap_catalog_scope($scode) . ' order by update_time desc,id desc limit 6', 1);
     }
 
+    // 六个原版推荐位使用全站推荐标记，频道切换仍用于精选轮播、分类和最新书单。
+    $featured = 'select id,title,author,ico,description,scode,subtitle from ay_content where status=1';
     $recommendations = array();
-    foreach (array('bjlj' => '编辑力荐', 'rdjx' => '热读精选', 'hrlz' => '火热连载', 'qljz' => '潜力佳作') as $flag => $title) {
-        $recommendations[] = array(
+    foreach (array('bjlj' => '编辑力荐', 'rdjx' => '热度精选', 'hrlz' => '火热连载', 'qljz' => '潜力佳作') as $flag => $title) {
+        $recommendations[$flag] = array(
             'title' => $title,
-            'rows' => (array) $dsql->all($covers . " and $flag=1 order by id desc limit 100", 1),
+            'rows' => (array) $dsql->all($featured . " and $flag=1 order by id desc limit 100", 1),
         );
     }
 
@@ -29,11 +36,12 @@ function sh_wap_home_data($channel)
         'categories' => $categories,
         'category_books' => $categoryBooks,
         'banner' => $banner,
-        'trend' => $headlines,
+        'trend' => (array) $dsql->all($featured . ' and isheadline=1 order by id desc limit 5', 1),
+        'recommendation_categories' => sh_wap_catalog_categories(),
         'bestsellers' => array(
             'title' => '畅销精品',
-            'rows' => (array) $dsql->all($covers . ' and isrecommend=1 order by id desc limit 8', 1),
-            'more' => sh_wap_catalog_url(0, array('channel' => $channel)),
+            'rows' => (array) $dsql->all($featured . ' and isrecommend=1 order by id desc limit 8', 1),
+            'more' => pbcode('shuku'),
         ),
         'recommendations' => $recommendations,
         'latest' => array(

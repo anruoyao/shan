@@ -404,8 +404,7 @@ class MemberController extends Controller
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
-        // 移动端展示读者个人中心，作品管理仍沿用原作者工作台。
-        $this->tpl(__FUNCTION__, is_mobile());
+        $this->tpl(__FUNCTION__);
     }
 
     // 作者等级

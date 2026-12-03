@@ -85,7 +85,7 @@ $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
 					<input type="text" name="key" id="key" placeholder="搜索书名 / 作者" aria-label="搜索书名或作者" onclick="this.select()" autocomplete="off">
 				</div>
 				<a class="sh-top-link sh-top-link--pay" href="<?php echo sh_e(pbcode('member','pay'));?>">充值</a>
-				<a class="sh-top-link sh-top-link--author" href="<?php echo sh_e(pbcode('member','yc'));?>">作家专区</a>
+				<a class="sh-top-link sh-top-link--author" href="<?php echo sh_e(pbcode('member','ucenter'));?>">作家专区</a>
 				<a class="sh-shelf-link" href="<?php echo sh_e(pbcode('member','fav'));?>">书架</a>
 				<div class="sh-user pc-login" id="loginInfo">
 					<img style="position:relative;top:1px;" src="template/tpl/image/loading.gif" />&nbsp;登录信息加载中...
@@ -103,7 +103,7 @@ $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
 			<a href="<?php echo pbcode('tags');?>">标签</a>
 			<a href="app/" target="_blank">下载APP</a>
 			<a href="<?php echo sh_e(pbcode('member','pay'));?>">充值中心</a>
-			<a href="<?php echo sh_e(pbcode('member','yc'));?>">作家专区</a>
+			<a href="<?php echo sh_e(pbcode('member','ucenter'));?>">作家专区</a>
 			<a href="<?php echo sh_e(pbcode('member','fav'));?>">书架</a>
 			<a href="<?php echo pbcode('so');?>">搜索</a>
 			<a href="wap/" target="_blank">手机版</a>

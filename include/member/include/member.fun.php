@@ -698,11 +698,18 @@ function author_recent_works($uid=0,$limit=3,$showActions=false){
 		return '';
 	}
 	$m=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-	$sign=intval($m['sign']);
-	$dd=$dsql->all("select id,title,status,ico,visits,subscode,gtype from ay_content where uid=$uid and status in(0,1,2) order by id desc limit $limit",1);
-	$novelWords=author_book_word_totals($uid);
+	$sign=intval($m['sign'] ?? 0);
+	$editorFields=$sign===3?',u.ucode as editor_code,u.realname as editor_name':'';
+	$editorJoin=$sign===3?' left join ay_user u on u.ucode=c.ucode and c.ucode>0':'';
+	$dd=$dsql->all("select c.id,c.title,c.status,c.ico,c.subscode,c.gtype$editorFields from ay_content c$editorJoin where c.uid=$uid and c.status in(0,1,2) order by c.id desc limit $limit",1);
 	if(!$dd){
 		return '';
+	}
+	$novelWords=author_book_word_totals($uid);
+	$editors=array();
+	if($sign===3){
+		$directory=require ROOT_PATH.'/wap/include/profile-directory.php';
+		$editors=$directory['editors'] ?? array();
 	}
 	$xxx='<div class="aw-work-mini-list">';
 	foreach($dd as $xx){
@@ -716,7 +723,17 @@ function author_recent_works($uid=0,$limit=3,$showActions=false){
 		$url=author_book_url('yc_edit',$xx['id']);
 		$xxx.='<div class="aw-work-mini">';
 		$xxx.='<a class="aw-work-mini__cover" href="'.$url.'"><img crs="'.$cover.'" src="template/tpl/image/blank.gif" onerror="this.src=&#39;uploads/empty.jpg&#39;" alt="'.$title.'"></a>';
-		$xxx.='<div class="aw-work-mini__body"><a class="aw-work-mini__title" href="'.$url.'">'.$title.'</a><span class="aw-work-mini__meta">'.$xx['visits'].' 次访问 · '.aw_num($wordCount).' 字</span>';
+		$xxx.='<div class="aw-work-mini__body"><a class="aw-work-mini__title" href="'.$url.'">'.$title.'</a><span class="aw-work-mini__meta">'.aw_num($wordCount).' 字</span>';
+		$editorCode=(int)($xx['editor_code'] ?? 0);
+		if($sign===3 && $editorCode>0){
+			$editorName=trim((string)($editors[$editorCode]['name'] ?? ''));
+			if($editorName===''){
+				$editorName=trim((string)($xx['editor_name'] ?? ''));
+			}
+			if($editorName!==''){
+				$xxx.='<span class="aw-work-mini__meta">本书编辑 | '.htmlspecialchars($editorName,ENT_QUOTES,'UTF-8').'</span>';
+			}
+		}
 		if($showActions){
 			$xxx.='<div class="aw-work-mini__actions">';
 			$xxx.='<a href="'.author_book_url('yc_add',$xx['id']).'">发布章节</a>';

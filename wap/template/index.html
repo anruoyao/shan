@@ -162,23 +162,24 @@
     </div>
     <?php
     $sh_wap_shelf = $sh_wap_home['bestsellers'];
-    require __DIR__ . '/home-shelf.html';
+    $sh_wap_placement = 'bestsellers';
+    require __DIR__ . '/home-recommendation.html';
     ?>
     <div class="money">
         <center>
             <?php echo axd(25);?>
         </center>
     </div>
-    <?php if ($sh_wap_home['trend']) { ?>
-    <section class="wap-home-shelf wap-home-legacy-feature" aria-label="人气风向">
-        <div class="wap-home-shelf__header"><h3>人气风向</h3></div>
+    <section class="novel wap-home-legacy-feature" aria-label="人气风向">
+        <div class="novel-header"><div class="novel-header-l"><h3 class="novel-title">人气风向</h3></div></div>
+        <?php if ($sh_wap_home['trend']) { ?>
         <div class="uni-swiper-wrapper">
             <div class="uni-swiper-slides">
                 <div class="uni-swiper-slide-frame">
                     <?php foreach ($sh_wap_home['trend'] as $sh_wap_trend_index => $sh_wap_trend_book) { ?>
                     <div class="swiper_item_zbtj active<?php echo $sh_wap_trend_index + 1;?>">
                         <a href="<?php echo sh_wap_catalog_e(pbcode('book', intval($sh_wap_trend_book['id'])));?>" class="slide-image">
-                            <img src="<?php echo sh_wap_catalog_e(ico($sh_wap_trend_book['ico'], 1));?>" alt="<?php echo sh_wap_catalog_e(sh_wap_catalog_text($sh_wap_trend_book['title']));?>" width="60" height="80" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='style/image/empty.jpg'">
+                            <img src="<?php echo sh_wap_catalog_e(ico($sh_wap_trend_book['ico'], 1));?>" alt="<?php echo sh_wap_catalog_e(sh_wap_catalog_text($sh_wap_trend_book['title']));?>" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='style/image/empty.jpg'">
                         </a>
                     </div>
                     <?php } ?>
@@ -188,9 +189,9 @@
         <div class="infobox">
             <?php foreach ($sh_wap_home['trend'] as $sh_wap_trend_index => $sh_wap_trend_book) {
                 $sh_wap_trend_title = sh_wap_catalog_text($sh_wap_trend_book['title']);
-                $sh_wap_trend_name = $sh_wap_home['categories'][intval($sh_wap_trend_book['scode'])]['name'];
+                $sh_wap_trend_name = $sh_wap_home['recommendation_categories'][intval($sh_wap_trend_book['scode'])]['name'] ?? '';
                 $sh_wap_trend_author = sh_public_author_name(sh_wap_catalog_text($sh_wap_trend_book['author']));
-                $sh_wap_trend_description = sh_wap_catalog_text($sh_wap_trend_book['description']);
+                $sh_wap_trend_description = sh_wap_home_legacy_description($sh_wap_trend_book['description']);
             ?>
             <div<?php echo $sh_wap_trend_index === 0 ? ' class="cur"' : '';?>>
                 <div><span>[<?php echo sh_wap_catalog_e($sh_wap_trend_name);?>]</span><a href="<?php echo sh_wap_catalog_e(pbcode('book', intval($sh_wap_trend_book['id'])));?>"><?php echo sh_wap_catalog_e($sh_wap_trend_title);?></a></div>
@@ -208,9 +209,9 @@
             <?php } ?>
         </div>
         <script>initZbtjSwiper();</script>
+        <?php } ?>
     </section>
-    <?php } ?>
-    <?php foreach ($sh_wap_home['recommendations'] as $sh_wap_shelf) { require __DIR__ . '/home-shelf.html'; } ?>
+    <?php foreach ($sh_wap_home['recommendations'] as $sh_wap_placement => $sh_wap_shelf) { require __DIR__ . '/home-recommendation.html'; } ?>
     <div class="money">
         <center>
             <?php echo axd(26);?>

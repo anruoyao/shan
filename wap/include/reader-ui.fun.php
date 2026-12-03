@@ -144,7 +144,7 @@ function sh_reader_book($id, $xid = 0)
     return $row;
 }
 
-function sh_reader_shelf($mode, $page = 1)
+function sh_reader_shelf($mode, $page = 1, $all = false)
 {
     global $dsql;
     $history = sh_reader_history();
@@ -164,9 +164,10 @@ function sh_reader_shelf($mode, $page = 1)
         $items = array_intersect_key($items, $visible);
     }
     $total = count($items);
-    $page = min(max(1, intval($page)), max(1, intval(ceil($total / 10))));
+    $page = $all ? 1 : min(max(1, intval($page)), max(1, intval(ceil($total / 10))));
+    if (!$all) $items = array_slice($items, ($page - 1) * 10, 10, true);
     $books = array();
-    foreach (array_slice($items, ($page - 1) * 10, 10, true) as $id => $xid) {
+    foreach ($items as $id => $xid) {
         $book = sh_reader_book($id, $xid);
         if ($book) $books[] = $book;
     }
