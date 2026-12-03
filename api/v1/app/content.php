@@ -118,7 +118,7 @@ function app_api_books()
         'update' => 'update_time desc,id desc',
         'hot' => 'visits desc,id desc',
         'new' => 'create_time desc,id desc',
-        'words' => 'subscode desc,id desc'
+        'words' => 'cast(subscode as signed) desc,id desc'
     );
     if (!isset($orders[$sort])) {
         $sort = 'update';

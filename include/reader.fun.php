@@ -527,7 +527,7 @@ function sh_category_sort()
         'update' => array('label' => '最近更新', 'order' => 'update_time desc'),
         'hot' => array('label' => '人气最高', 'order' => 'visits desc'),
         'new' => array('label' => '最新上架', 'order' => 'create_time desc,id desc'),
-        'words' => array('label' => '字数最多', 'order' => 'subscode desc'),
+        'words' => array('label' => '字数最多', 'order' => 'cast(subscode as signed) desc,id desc'),
         'vote' => array('label' => '推荐最多', 'order' => 'likes desc'),
     );
 }

@@ -222,7 +222,7 @@ function sh_wap_catalog_book($book)
 function sh_wap_catalog_list($scode, $sort, $state, $page)
 {
     global $dsql;
-    $orders = array('update' => 'update_time desc,id desc', 'hot' => 'visits desc,id desc', 'new' => 'create_time desc,id desc', 'words' => 'subscode desc,id desc');
+    $orders = array('update' => 'update_time desc,id desc', 'hot' => 'visits desc,id desc', 'new' => 'create_time desc,id desc', 'words' => 'cast(subscode as signed) desc,id desc');
     if (!isset($orders[$sort])) $sort = 'update';
     $where = sh_wap_catalog_scope($scode);
     if ($state === 'serial') $where .= " and subtitle<>'1'";
