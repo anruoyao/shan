@@ -15,6 +15,11 @@ namespace core\basic {
     }
 }
 namespace {
+    if (PHP_SAPI !== 'cli') {
+        http_response_code(404);
+        exit;
+    }
+
     function is_multi_array($value) { return count($value) !== count($value, COUNT_RECURSIVE); }
     function get($key, $type = null) { return $key === 'page' ? ($_GET['page'] ?? 1) : null; }
     function gpvar($key) { return ''; }
