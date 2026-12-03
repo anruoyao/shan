@@ -1663,6 +1663,52 @@ body.is-night .sh-header .sh-shelf-link {
     padding: 0 18px 18px;
 }
 
+.sh-chapter.is-paid .sh-chapter__title {
+    flex: 0 1 auto;
+    min-width: 0;
+}
+
+.sh-chapter__paid {
+    display: inline-flex;
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid #bd8a3d;
+    border-radius: 2px;
+    color: #94671f;
+    font-size: 10px;
+    line-height: 1;
+}
+
+.sh-book-page .sh-comments .CommentBox .c .btn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    width: 100%;
+    height: auto;
+    min-height: 40px;
+    overflow: visible;
+}
+
+.sh-book-page .sh-comments .CommentBox .c .btn .tj {
+    flex: 0 0 auto;
+    width: auto;
+    height: 40px;
+    min-width: 0;
+    margin: 0 !important;
+    overflow: visible;
+}
+
+.sh-book-page .sh-comments .CommentBox .c .btn .tj input {
+    box-sizing: border-box;
+    width: auto;
+    max-width: 100%;
+    white-space: nowrap;
+}
+
 .sh-book-page .sh-sidecard {
     padding: 14px;
     border: 0;

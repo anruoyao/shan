@@ -767,11 +767,19 @@ function sh_chapter_list($id, $limit = 0)
     $rows = $dsql->all($sql, 1);
     $html = '';
     $i = 0;
+    $free_chapter = max(0, intval($GLOBALS['free_chapter'] ?? 0));
+    $chapter_jb = max(0, intval($GLOBALS['chapter_jb'] ?? 0));
+    $book_access = $dsql->one("select jinbi,jifen from ay_content where id=$id limit 1", 1);
+    $is_chapter_priced = $chapter_jb > 0 && intval($book_access['jinbi'] ?? 0) > 0 && intval($book_access['jifen'] ?? 0) <= 0;
     foreach ($rows as $r) {
         $i++;
-        $html .= '<a class="sh-chapter" href="' . sh_article_url($r['xid']) . '" data-title="' . sh_e($r['xtitle']) . '">';
+        $is_paid = $is_chapter_priced && $i > $free_chapter;
+        $html .= '<a class="sh-chapter' . ($is_paid ? ' is-paid' : '') . '" href="' . sh_article_url($r['xid']) . '" data-title="' . sh_e($r['xtitle']) . '">';
         $html .= '<span class="sh-chapter__no">' . str_pad($i, 3, '0', STR_PAD_LEFT) . '</span>';
         $html .= '<span class="sh-chapter__title">' . sh_e($r['xtitle']) . '</span>';
+        if ($is_paid) {
+            $html .= '<span class="sh-chapter__paid" aria-label="订阅章节" title="订阅章节">金</span>';
+        }
         $html .= '</a>';
     }
     if (!$html) {
