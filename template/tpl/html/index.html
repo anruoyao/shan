@@ -23,18 +23,23 @@ foreach ($sh_features as $sh_feature) {
 $sh_home_categories = sh_cat_map();
 $sh_home_scodes = sh_sex_scodes($sex);
 global $dsql;
-$sh_banner = $dsql->one("select adbody from ay_ad where adstatus='1' and id=104 limit 1", 1, usedbname());
+$sh_banner_ad = $dsql->one("select adbody from ay_ad where adstatus='1' and id=104 limit 1", 1, usedbname());
+global $PC_URL;
+$sh_base_url = !empty($PC_URL) ? rtrim($PC_URL, '/') : ((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== '' && strtolower($_SERVER['HTTPS']) !== 'off' ? 'https://' : 'http://') . ($_SERVER['HTTP_HOST'] ?? ''));
+$sh_banner_fallback = pbcode('shuku');
+$sh_banner_slides = sh_home_slide_items($sh_banner_ad['adbody'] ?? '', $sh_base_url, $sh_banner_fallback);
 ?>
 <main class="sh-main sh-home sh-home--billboard">
+	<?php if ($sh_banner_slides) { ?>
 	<section class="sh-home-hero" data-sh-home-carousel aria-label="精选作品">
 		<div class="sh-home-hero__slides" id="shHomeSlides">
-			<a class="sh-home-hero__slide" data-sh-home-slide href="<?php echo sh_e(pbcode('shuku'));?>" aria-label="进入书城精选作品">
-				<img src="template/tpl/image/home-banner-01.jpg?v=20261121" alt="精品阅读推荐横幅" fetchpriority="high" decoding="async">
+			<?php foreach ($sh_banner_slides as $sh_banner_index => $sh_banner_slide) { ?>
+			<a class="sh-home-hero__slide" data-sh-home-slide href="<?php echo sh_e($sh_banner_slide['link']);?>" aria-label="<?php echo sh_e($sh_banner_slide['title'] ?: '精选作品');?>" <?php if ($sh_banner_index) echo 'hidden';?>>
+				<img src="<?php echo sh_e($sh_banner_slide['pic']);?>" alt="<?php echo sh_e($sh_banner_slide['title'] ?: '精选作品');?>" <?php echo $sh_banner_index ? 'loading="lazy"' : 'fetchpriority="high"';?> decoding="async">
 			</a>
-			<a class="sh-home-hero__slide" data-sh-home-slide href="<?php echo sh_e(pbcode('shuku'));?>" aria-label="进入书城精选作品" hidden>
-				<img src="template/tpl/image/home-banner-02.jpg?v=20261121" alt="精品阅读推荐横幅" loading="lazy" decoding="async">
-			</a>
+			<?php } ?>
 		</div>
+		<?php if (count($sh_banner_slides) > 1) { ?>
 		<button class="sh-home-hero__arrow sh-home-hero__arrow--prev" type="button" data-sh-home-prev aria-label="上一张推荐横幅" aria-controls="shHomeSlides">
 			<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m12.5 4.5-5.5 5.5 5.5 5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
 		</button>
@@ -42,10 +47,11 @@ $sh_banner = $dsql->one("select adbody from ay_ad where adstatus='1' and id=104 
 			<svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m7.5 4.5 5.5 5.5-5.5 5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
 		</button>
 		<div class="sh-home-hero__dots" role="group" aria-label="选择推荐横幅">
-			<button type="button" data-sh-home-go="0" aria-label="第 1 张推荐横幅" aria-pressed="true"></button>
-			<button type="button" data-sh-home-go="1" aria-label="第 2 张推荐横幅" aria-pressed="false"></button>
+			<?php foreach ($sh_banner_slides as $sh_banner_index => $sh_banner_slide) { ?><button type="button" data-sh-home-go="<?php echo $sh_banner_index;?>" aria-label="第 <?php echo $sh_banner_index + 1;?> 张推荐横幅" aria-pressed="<?php echo $sh_banner_index ? 'false' : 'true';?>"></button><?php } ?>
 		</div>
+		<?php } ?>
 	</section>
+	<?php } ?>
 	<div class="sh-container">
 
 		<section class="sh-home-discovery" aria-label="作品分类与最近更新">
@@ -178,12 +184,6 @@ $sh_banner = $dsql->one("select adbody from ay_ad where adstatus='1' and id=104 
 			</div>
 		</section>
 
-		<?php if ($sh_banner && trim($sh_banner['adbody'])) { ?>
-		<section class="sh-section" aria-labelledby="shPromoTitle">
-			<div class="sh-section__head"><div class="sh-section__title"><h2 id="shPromoTitle">站内推荐</h2></div></div>
-			<div class="sh-home-promos"><?php echo $sh_banner['adbody'];?></div>
-		</section>
-		<?php } ?>
 
 	</div>
 </main>

@@ -755,6 +755,71 @@ function sh_chapter_count($id)
     return $row ? intval($row['c']) : 0;
 }
 
+function sh_home_slide_url($url, $baseUrl, $fallback = '')
+{
+    $url = trim(html_entity_decode((string) $url, ENT_QUOTES, 'UTF-8'));
+    if ($url === '') {
+        return $fallback;
+    }
+    if (preg_match('/[\x00-\x20\\\\]/', $url)) {
+        return '';
+    }
+    $parts = parse_url($url);
+    if ($parts === false || isset($parts['user']) || isset($parts['pass'])) {
+        return '';
+    }
+    if (isset($parts['scheme'])) {
+        if (!in_array(strtolower($parts['scheme']), array('http', 'https'), true) || empty($parts['host'])) {
+            return '';
+        }
+        $base = parse_url($baseUrl);
+        if (strtolower($parts['scheme']) === 'http' && strtolower($parts['host']) === strtolower($base['host'] ?? '') && strtolower($base['scheme'] ?? '') === 'https') {
+            $url = 'https://' . substr($url, strlen('http://'));
+        }
+        return $url;
+    }
+    if (isset($parts['host']) || strpos($url, '//') === 0) {
+        return '';
+    }
+    return rtrim($baseUrl, '/') . '/' . ltrim($url, '/');
+}
+
+function sh_home_slide_items($html, $baseUrl, $fallback = '')
+{
+    if (!class_exists('DOMDocument') || trim((string) $html) === '') {
+        return array();
+    }
+    $document = new DOMDocument();
+    $previous = libxml_use_internal_errors(true);
+    $loaded = $document->loadHTML('<?xml encoding="UTF-8"><div>' . $html . '</div>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
+    libxml_clear_errors();
+    libxml_use_internal_errors($previous);
+    if (!$loaded) {
+        return array();
+    }
+    $items = array();
+    foreach ($document->getElementsByTagName('a') as $anchor) {
+        $image = $anchor->getElementsByTagName('img')->item(0);
+        if (!$image) {
+            continue;
+        }
+        $pic = sh_home_slide_url($image->getAttribute('src'), $baseUrl);
+        if ($pic === '') {
+            continue;
+        }
+        $link = sh_home_slide_url($anchor->getAttribute('href'), $baseUrl, $fallback);
+        if ($link === '') {
+            $link = $fallback;
+        }
+        $items[] = array(
+            'pic' => $pic,
+            'link' => $link,
+            'title' => trim($image->getAttribute('alt')) ?: trim($anchor->getAttribute('title')),
+        );
+    }
+    return $items;
+}
+
 function sh_chapter_list($id, $limit = 0)
 {
     global $dsql;
