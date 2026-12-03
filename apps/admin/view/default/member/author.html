@@ -11,6 +11,18 @@
         <div class="layui-tab-content">
             <div class="layui-tab-item layui-show">
                 {if(![$uid])}
+                <form action="" method="get" class="layui-form" role="search" aria-label="搜索作者">
+                    <input type="hidden" name="p" value="/Member/author">
+                    <div class="layui-form-item nospace">
+                        <div class="layui-input-inline">
+                            <input type="search" name="keyword" value="{$author_keyword}" maxlength="100" placeholder="笔名、账号或作者 ID" aria-label="笔名、账号或作者 ID" class="layui-input">
+                        </div>
+                        <div class="layui-input-inline">
+                            <button type="submit" class="layui-btn">搜索</button>
+                            <a class="layui-btn layui-btn-primary" href="?p=/Member/author">清除搜索</a>
+                        </div>
+                    </div>
+                </form>
                 <table class="layui-table">
                     <thead>
                         <tr>

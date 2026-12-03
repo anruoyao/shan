@@ -309,6 +309,8 @@ class MemberController extends Controller
         $page=get('page','int');
         $status=gpvar('status');
         $sign=gpvar('sign');
+        $keyword = '';
+        $list = $pagebar = $username = '';
         if($uid){
             $x=$dsql->one("select username from ay_member where ucode=$uid limit 1",1);
             $username=$x[username];
@@ -359,27 +361,28 @@ class MemberController extends Controller
             $url='?p=/Member/author';
             location($url);
         }else{
-            $x=$dsql->one("select count(*) from ay_member where sign!=0",1);
-            $total=$x["count(*)"];
-            $pagenum=ceil($total/$OnePAGE_NUM);
-            $page?'':$page='1';
-            $page=min($pagenum,$page);!$page?$page=1:"";
-            $prepg=$page-1;
-            $nextpg=($page==$pagenum?0:$page+1);
-            $offset=($page-1)*$OnePAGE_NUM;
-            $dd=$dsql->all("select ucode,status,username,nickname,register_time,last_login_time,score,jinbi,sign from ay_member where sign!=0 order by id desc limit $offset,$OnePAGE_NUM",1);
+            $input = $_GET['keyword'] ?? '';
+            if (is_string($input) && mb_check_encoding($input, 'UTF-8')) {
+                $keyword = mb_substr(trim($input), 0, 100, 'UTF-8');
+            }
+            $results = $this->model->searchAuthors($keyword, $page, $OnePAGE_NUM);
+            $total = $results['total'];
+            $pagenum = $results['pages'];
+            $page = $results['page'];
+            $prepg = $page - 1;
+            $nextpg = $page < $pagenum ? $page + 1 : 0;
+            $dd = $results['rows'];
             foreach($dd as $xx){
-                $ucode=$xx[ucode];
-                $status=$xx[status];
-                $username=$xx[username];
-                $nickname=$xx[nickname];
-                $register_time=$xx[register_time];
-                $x=explode(' ',$register_time);
-                $register_time=$x[0];
-                $last_login_time=$xx[last_login_time];
-                $score=$xx[score];
-                $jinbi=$xx[jinbi];
-                $sign=$xx[sign];
+                $ucode=(int) $xx['ucode'];
+                $status=$xx['status'];
+                $username=htmlspecialchars((string) $xx['username'], ENT_QUOTES, 'UTF-8', false);
+                $nickname=htmlspecialchars((string) $xx['nickname'], ENT_QUOTES, 'UTF-8', false);
+                $x=explode(' ', (string) $xx['register_time']);
+                $register_time=htmlspecialchars($x[0], ENT_QUOTES, 'UTF-8');
+                $last_login_time=htmlspecialchars((string) $xx['last_login_time'], ENT_QUOTES, 'UTF-8');
+                $score=(int) $xx['score'];
+                $jinbi=(int) $xx['jinbi'];
+                $sign=$xx['sign'];
                 $x=$dsql->one("select count(*) from ay_content where uid=$ucode",1);
                 $artnum=$x['count(*)'];
                 if(!$artnum){
@@ -404,8 +407,7 @@ class MemberController extends Controller
                     $zzsh='<a href="?p=/Member/author/sign/'.$ucode.'_2"><i class="fa fa-toggle-off"></i></a>';
                     $zzqy='<a href="?p=/Member/author/sign/'.$ucode.'_3"><i class="fa fa-toggle-off"></i></a>';
                 }
-                $x=$dsql->one("select id from ay_member where ucode=$ucode limit 1",1);
-                $id=$x[id];
+                $id=(int) $xx['id'];
                 $list.='
                 <tr>
                     <td>'.$ucode.'</td>
@@ -420,8 +422,13 @@ class MemberController extends Controller
                     <td><a href="?p=/Sort/index/mode/4/uid/'.$ucode.'" class="layui-btn layui-btn-xs">作品（'.$artnum.'）</a></td>
                 </tr>';
             }
-            $pagebar=pagebox('author',$total,$pagenum,$page,$prepg,$nextpg);
+            if (!$dd) {
+                $empty = $keyword === '' ? '暂无作者' : '没有符合搜索条件的作者';
+                $list = '<tr><td colspan="10" class="layui-text-center">' . $empty . '</td></tr>';
+            }
+            $pagebar=pagebox('author',$total,$pagenum,$page,$prepg,$nextpg,null,$keyword);
         }
+        $this->assign('author_keyword',htmlspecialchars($keyword, ENT_QUOTES, 'UTF-8'));
         $this->assign('uid',$uid);
         $this->assign('list',$list);
         $this->assign('pagebar',$pagebar);
@@ -867,7 +874,9 @@ class MemberController extends Controller
         $this->display('member/addnew.html');
     }
 }
-function pagebox($my,$total,$pagenum,$page,$prepg,$nextpg,$uid=null){
+function pagebox($my,$total,$pagenum,$page,$prepg,$nextpg,$uid=null,$keyword=''){
+    $suffix = $keyword === '' ? '' : '&amp;keyword=' . rawurlencode($keyword);
+    $numnav = '';
     if($uid){
         $pageurl='?p=/Member/'.$my.'/uid/'.$uid.'/page/';
     }else{
@@ -881,15 +890,15 @@ function pagebox($my,$total,$pagenum,$page,$prepg,$nextpg,$uid=null){
         }else{
             $xurl=$pageurl.$prepg;
         }
-        $pre='<a href="'.$xurl.'">前一页</a>';
-        $first='<a href="'.$x.'">首页</a>';
+        $pre='<a href="'.$xurl.$suffix.'">前一页</a>';
+        $first='<a href="'.$x.$suffix.'">首页</a>';
     }else{
         $pre='<a class="no">前一页</a>';
         $first='<a class="no">首页</a>';
     }
     if($nextpg){
-        $next='<a href="'.$pageurl.$nextpg.'">后一页</a>';
-        $last='<a href="'.$pageurl.$pagenum.'">尾页</a>';
+        $next='<a href="'.$pageurl.$nextpg.$suffix.'">后一页</a>';
+        $last='<a href="'.$pageurl.$pagenum.$suffix.'">尾页</a>';
     }else{
         $next='<a class="no">后一页</a>';
         $last='<a class="no">尾页</a>';
@@ -906,7 +915,7 @@ function pagebox($my,$total,$pagenum,$page,$prepg,$nextpg,$uid=null){
                     if($i!=1){
                         $x=$pageurl.$i;
                     }
-                    $numnav.='<a class="page-num" href="'.$x.'">'.$i.'</a>';
+                    $numnav.='<a class="page-num" href="'.$x.$suffix.'">'.$i.'</a>';
                 }
             }
         }else{
@@ -914,14 +923,14 @@ function pagebox($my,$total,$pagenum,$page,$prepg,$nextpg,$uid=null){
                 if($page==$i){
                     $numnav.='<a class="page-num page-num-current">'.$i.'</a>';
                 }else{
-                    $numnav.='<a class="page-num" href="'.$pageurl.$i.'">'.$i.'</a>';
+                    $numnav.='<a class="page-num" href="'.$pageurl.$i.$suffix.'">'.$i.'</a>';
                 }
             }
         }
         $numnav.='<a class="page-num">...</a>';
         if($page!=$pagenum && $page!=($pagenum-1)){
             (($page+5)<=$pagenum)?$page_big=($page+5):$page_big=$pagenum;
-            $numnav.='<a class="page-num" href="'.$pageurl.$page_big.'">'.$page_big.'</a>';
+            $numnav.='<a class="page-num" href="'.$pageurl.$page_big.$suffix.'">'.$page_big.'</a>';
         }
     }
     $xxx='
