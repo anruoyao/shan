@@ -4,6 +4,7 @@ return array(
     'url_route' => array(
         
         'admin/Ad' => 'admin/system.Ad',
+        'admin/App' => 'admin/system.App',
         'admin/Sort' => 'admin/system.Sort',
         'admin/File' => 'admin/system.File',
         'admin/Cj' => 'admin/system.Cj',

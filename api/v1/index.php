@@ -20,5 +20,6 @@ require_once __DIR__ . '/app/auth.php';
 require_once __DIR__ . '/app/content.php';
 require_once __DIR__ . '/app/user.php';
 require_once __DIR__ . '/app/pay.php';
+require_once __DIR__ . '/app/update.php';
 
 app_api_dispatch();

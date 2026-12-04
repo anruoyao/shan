@@ -323,7 +323,8 @@ function app_api_dispatch()
         'pay/recharge' => 'app_api_pay_recharge',
         'pay/status' => 'app_api_pay_status',
         'pay/subscribe' => 'app_api_pay_subscribe',
-        'pay/return' => 'app_api_pay_return'
+        'pay/return' => 'app_api_pay_return',
+        'app/version' => 'app_api_app_version'
     );
     $route = app_api_route();
     if ($route === '') {

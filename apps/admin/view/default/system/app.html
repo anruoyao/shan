@@ -1,0 +1,81 @@
+{include file='common/head.html'}
+<div class="layui-body">
+    <div class="layui-tab layui-tab-brief" lay-filter="tab">
+        <ul class="layui-tab-title">
+            <li class="layui-this" lay-id="t1">版本列表</li>
+            <li lay-id="t2">新增版本</li>
+        </ul>
+        <div class="layui-tab-content">
+            <div class="layui-tab-item layui-show">
+                <div class="loc">
+                    说明：App 端按「版本序号」判断是否有新版本，每次发布请确保版本序号大于线上版本。
+                </div>
+                <table class="layui-table">
+                    <thead>
+                        <tr>
+                            <th>编号</th>
+                            <th>版本号</th>
+                            <th>版本序号</th>
+                            <th>下载地址</th>
+                            <th>强制更新</th>
+                            <th>状态</th>
+                            <th>发布时间</th>
+                            <th>相关操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>{$version_list}</tbody>
+                </table>
+            </div>
+            <div class="layui-tab-item">
+                <form action="{url./admin/App/add}" method="post" class="layui-form">
+                    <input type="hidden" name="formcheck" value="{$formcheck}">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">版本号</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="version_name" required lay-verify="required" placeholder="如：1.0.3" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">版本序号</label>
+                        <div class="layui-input-block">
+                            <input type="number" name="version_code" required lay-verify="required|number" placeholder="如：3，必须大于线上版本序号" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">下载地址</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="download_url" required lay-verify="required" placeholder="如：/app/book.apk 或 https://.../book.apk" class="layui-input">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">更新说明</label>
+                        <div class="layui-input-block">
+                            <textarea name="changelog" class="layui-textarea" style="height:160px" placeholder="每行一条更新内容"></textarea>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">强制更新</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="force_update" value="0" title="否" checked>
+                            <input type="radio" name="force_update" value="1" title="是">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">启用状态</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="status" value="1" title="启用" checked>
+                            <input type="radio" name="status" value="0" title="停用">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <div class="layui-input-block">
+                            <button class="layui-btn" lay-submit>立即提交</button>
+                            <button type="reset" class="layui-btn layui-btn-primary">重置</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{include file='common/foot.html'}

@@ -1,0 +1,66 @@
+{include file='common/head.html'}
+<div class="layui-body">
+    <div class="layui-tab layui-tab-brief" lay-filter="tab">
+        <ul class="layui-tab-title">
+            <li class="layui-this">修改版本</li>
+        </ul>
+        <div class="layui-tab-content">
+            <div class="layui-tab-item layui-show">
+                <form action="{url./admin/App/edit/id}/{$dtarr->id}" method="post" class="layui-form">
+                    <input type="hidden" name="formcheck" value="{$formcheck}">
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">编号</label>
+                        <div class="layui-input-block">
+                            <input type="text" class="layui-input" value="{$dtarr->id}" readonly="readonly" style="background:#f0f0f0;">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">版本号</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="version_name" required lay-verify="required" class="layui-input" value="{$dtarr->version_name}">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">版本序号</label>
+                        <div class="layui-input-block">
+                            <input type="number" name="version_code" required lay-verify="required|number" class="layui-input" value="{$dtarr->version_code}">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">下载地址</label>
+                        <div class="layui-input-block">
+                            <input type="text" name="download_url" required lay-verify="required" class="layui-input" value="{$dtarr->download_url}">
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">更新说明</label>
+                        <div class="layui-input-block">
+                            <textarea name="changelog" class="layui-textarea" style="height:160px">{$dtarr->changelog}</textarea>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">强制更新</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="force_update" value="0" title="否" {if([$dtarr->force_update]==0)} checked="checked"{/if}>
+                            <input type="radio" name="force_update" value="1" title="是" {if([$dtarr->force_update]==1)} checked="checked"{/if}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <label class="layui-form-label">启用状态</label>
+                        <div class="layui-input-block">
+                            <input type="radio" name="status" value="1" title="启用" {if([$dtarr->status]==1)} checked="checked"{/if}>
+                            <input type="radio" name="status" value="0" title="停用" {if([$dtarr->status]==0)} checked="checked"{/if}>
+                        </div>
+                    </div>
+                    <div class="layui-form-item">
+                        <div class="layui-input-block">
+                            <button class="layui-btn" lay-submit>立即提交</button>
+                            <a href="?p=/App/index" class="layui-btn layui-btn-primary">返回列表</a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{include file='common/foot.html'}
