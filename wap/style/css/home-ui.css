@@ -14,9 +14,10 @@
     display: flex;
     flex: none;
     overflow: hidden;
+    border: 1px solid #c8d8ee;
     border-radius: 999px;
-    background: #fff6da;
-    color: #3c3326;
+    background: #eaf2ff;
+    color: #244267;
 }
 
 .wap-home-channels a {
@@ -29,7 +30,8 @@
 }
 
 .wap-home-channels [aria-current="page"] {
-    background: #ffd648;
+    background: #2563eb;
+    color: #fff;
     font-weight: 600;
 }
 
@@ -61,6 +63,10 @@
 .wap-home-categories__tabs button:focus-visible {
     outline: 2px solid #4d6087;
     outline-offset: -2px;
+}
+
+.wap-home-channels [aria-current="page"]:focus-visible {
+    outline-color: #fff;
 }
 
 .wap-home-shortcuts {

@@ -90,6 +90,16 @@ require_once(dirname(__FILE__).'/header_inner.html');
                                 目录
                             </a>
                         </li>
+                        <?php if (!empty($qyxxx)) { ?>
+                        <li>
+                            <span class="book-signed-badge">
+                                <svg class="icon" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" width="30" height="30" aria-hidden="true" focusable="false">
+                                    <path d="M858.45 0h-692.9c-54.757 0-99.79 44.01-99.79 100.302v823.396c0 54.757 44.01 100.302 100.3 100.302h692.39c54.756 0 100.302-44.01 100.302-100.302V99.278C958.24 44.01 913.207 0 858.45 0zM289.392 217.491h446.241c13.306 0 23.54 10.747 23.54 23.54 0 13.306-10.746 23.54-23.54 23.54h-446.24c-13.306 0-23.54-13.305-23.54-23.54 0-12.793 9.722-23.54 23.54-23.54z m0 164.782h280.436c13.305 0 23.54 10.746 23.54 23.54 0 13.305-10.746 23.54-23.54 23.54H289.391c-13.305 0-23.54-13.305-23.54-23.54 0-12.794 9.723-23.54 23.54-23.54z m138.683 186.786c0 13.306-10.747 23.54-23.54 23.54H289.39c-13.305 0-23.54-10.746-23.54-23.54 0-13.305 10.747-23.54 23.54-23.54h115.143c12.793 0 26.099 9.723 23.54 23.54z m343.38 288.624L661.43 805.485l-110.025 52.198 26.1-104.396-80.856-104.907h110.025l54.756-104.396 54.757 104.396H826.21l-81.367 104.396 26.61 104.907z" fill="currentColor"></path>
+                                </svg>
+                                签约作品
+                            </span>
+                        </li>
+                        <?php } ?>
                         <?php if (!empty($GLOBALS['downTXT'])) { ?>
                         <li>
                             <a href="<?php echo pbcode('txt',$scode,$id);?>">
@@ -131,20 +141,6 @@ require_once(dirname(__FILE__).'/header_inner.html');
             <?php echo axd(31);?>
         </center>
     </div>
-    <div class="novel tred">
-        <div class="novel-header">
-            <div class="novel-header-l">
-                <h3 class="novel-title">最新章节</h3>
-            </div>
-            <div class="novel-header-r">
-                <a href="<?php echo pbcode('chapter',$id);?>">完整目录&gt;&gt;</a>
-            </div>
-        </div>
-        <ol class="novel-text-list" id="newlist">
-            <?php echo pagechapter($id,10);?>
-        </ol>
-        <div class="p2c"><a href="<?php echo pbcode('chapter',$id);?>">更多章节</a></div>
-    </div>
     <div class="money">
         <center>
             <?php echo axd(32);?>
@@ -160,29 +156,6 @@ require_once(dirname(__FILE__).'/header_inner.html');
             <?php require_once(ROOT_PATH.'/template/tpl/html/comment.html');?>
         </div>
     </div>
-    <div class="novel">
-        <div class="novel-header">
-            <div class="novel-header-l">
-                <h3 class="novel-title">猜你喜欢</h3>
-            </div>
-        </div>
-        <div class="novel-slide">
-            <ol class="novel-slide-ol">
-                <?php echo SByou_NeT_TJ(8);?>
-            </ol>
-        </div>
-    </div>
-    <div class="novel">
-        <div class="novel-header">
-            <div class="novel-header-l">
-                <h3 class="novel-title">好书推荐</h3>
-            </div>
-        </div>
-        <ol class="book-ol book-ol-normal">
-            <?php echo goodbook4tj(8);?>
-        </ol>
-    </div>
-    <div class="pbot"><a href="<?php echo pbcode('paihang');?>">好书排行榜</a></div>
 </div>
 <?php echo xxxaxd();?>
 <div class="fbbtn">
