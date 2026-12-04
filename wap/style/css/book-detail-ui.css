@@ -21,8 +21,14 @@
 }
 
 .page-book-detail .book-signed-badge {
-    min-width: 0;
-    font-size: 13px;
+    font-size: 14px;
+}
+
+.page-book-detail .book-signed-badge .icon {
+    display: block;
+    flex: 0 0 30px;
+    width: 30px;
+    height: 30px;
 }
 
 .page-book-detail .book-introduction .book-summary {
