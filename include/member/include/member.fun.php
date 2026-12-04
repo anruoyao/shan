@@ -157,7 +157,7 @@ function author_stored_chapter_length($content){
 // 调用方已持有作品行锁；不能重算的旧作品仅应用可确认的增量。
 function author_locked_book_word_count($uid,$bookId,$fallback){
 	global $dsql;
-	$rows=$dsql->query("select a.content from ay_article a inner join ay_content c on c.id=a.id where a.id=$bookId and c.uid=$uid and a.status in(0,1,2)");
+	$rows=$dsql->query("select a.content from ay_article a inner join ay_content c on c.id=a.id where a.id=$bookId and c.uid=$uid and a.status in(0,1,2,3)");
 	$total=0;
 	while($row=$rows->fetch_assoc()){
 		$length=author_stored_chapter_length($row['content']);
@@ -309,7 +309,7 @@ function author_book_word_totals($uid){
 	$uid=author_object_id($uid);
 	if(!$uid) return array();
 	if(isset($cache[$uid])) return $cache[$uid];
-	$rows=$dsql->query("select c.id as book_id,c.subscode,a.xid,a.content from ay_content c left join ay_article a on a.id=c.id and a.status in(0,1,2) where c.uid=$uid and c.gtype=4 and c.status in(0,1,2)");
+	$rows=$dsql->query("select c.id as book_id,c.subscode,a.xid,a.content from ay_content c left join ay_article a on a.id=c.id and a.status in(0,1,2,3) where c.uid=$uid and c.gtype=4 and c.status in(0,1,2)");
 	$totals=array();
 	while($row=$rows->fetch_assoc()){
 		$bookId=(int)$row['book_id'];
@@ -1176,14 +1176,13 @@ function min_list($data=null){
 		}else{
 		    $url=pbcode('content',$id);
 		}
+		$xtitle='';
 		if($xid){
-			$x=$dsql->one("select xtitle from ay_article where xid=$xid limit 1",1);
-			$xtitle=$x[xtitle];
+			require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
+			$xtitle=sh_chapter_visible_title($dsql,$xid);
 			if($xtitle){
 				$xtitle='<a href="'.pbcode('article',$xid).'" title="'.$xtitle.'" target="_blank">'.$xtitle.'</a>';
 			}
-		}else{
-			$xtitle='';
 		}
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
 		$name=$x[name];
@@ -1417,14 +1416,15 @@ function big_list($data=null,$js=null){
 				$xid2=$x[xid];
 				$xtitle2=$x[xtitle];
 				$new='<br><span>最新：</span><a class="n" href="'.pbcode('article',$xid2).'" title="'.$xtitle2.'" target="_blank">'.$xtitle2.'</a>';
+				$sq='';
 				if($xid && $my!='cmt' && $my!='re'){
-					$x=$dsql->one("select xid,xtitle from ay_article where xid=$xid limit 1",1);
-					$xtitle=$x[xtitle];
-					$sq='<br><span>书签：</span><a class="n" href="'.pbcode('article',$xid).'" title="'.$xtitle.'" target="_blank">'.$xtitle.'</a>';
-					$description=substr_both($description,0,50);
-					$description.='...';
-				}else{
-					$sq='';
+					require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
+					$xtitle=sh_chapter_visible_title($dsql,$xid);
+					if($xtitle!==null){
+						$sq='<br><span>书签：</span><a class="n" href="'.pbcode('article',$xid).'" title="'.$xtitle.'" target="_blank">'.$xtitle.'</a>';
+						$description=substr_both($description,0,50);
+						$description.='...';
+					}
 				}
 			}
 			if($ico){
@@ -1970,7 +1970,7 @@ function chalist(){
 	global $dsql,$page;
 	$id=author_object_id($page);
 	$uid=author_object_id(session('pboot_ucode'));
-	$dd=$dsql->query("select a.xid,a.xtitle,a.status,a.content from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2) and a.id=$id and c.uid=$uid order by a.id desc");
+	$dd=$dsql->query("select a.xid,a.xtitle,a.status,a.content from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2,3,4) and a.id=$id and c.uid=$uid order by a.id desc");
 	$rows_aw=$xxx='';
 	$ii=0;
 	$totalWords=0;
@@ -1981,7 +1981,7 @@ function chalist(){
 		$xtitle=$xx['xtitle'];
 		$status=$xx['status'];
 		$chapterWords=null;
-		if(defined('AUTHOR_LAYOUT')){
+		if(defined('AUTHOR_LAYOUT') && $status!=4){
 			$chapterWords=author_stored_chapter_length($xx['content'] ?? '');
 			if($chapterWords===null){
 				$totalCountable=false;
@@ -1989,6 +1989,7 @@ function chalist(){
 				$totalWords+=$chapterWords;
 			}
 		}
+		$status_text=([0=>'未过审',1=>'已审',2=>'待审',3=>'已审待发布',4=>'预约未完成'])[$status];
 		if($status==0){
 			$ds='<span class="red">(未过审)</span>';
 		}else if($status==1){
@@ -1996,11 +1997,10 @@ function chalist(){
 			<span class="green">(已审)</span>
 			<a class="yl" href="'.pbcode('article',$xid).'" target="_blank">预览</a>';
 		}else{
-			$ds='<span class="blue">(待审)</span>';
+			$ds='<span class="blue">('.$status_text.')</span>';
 		}
 		$url=author_book_url('yc_edit',$id,$xid);
 		if(defined('AUTHOR_LAYOUT')){
-			$status_text=$status==0?'未过审':($status==1?'已审':'待审');
 			$status_class=$status==0?'is-bad':($status==1?'is-ok':'is-pending');
 			$xtitle_aw=htmlspecialchars($xtitle,ENT_QUOTES,'UTF-8');
 			$preview=$status==1?'<a href="'.pbcode('article',$xid).'" target="_blank">预览</a>':'';
@@ -2008,7 +2008,7 @@ function chalist(){
 			$rows_aw.='<label class="aw-check"><input id="ck'.$ii.'" type="checkbox" value="'.$xid.'"><span></span></label>';
 			$rows_aw.='<span class="aw-badge '.$status_class.'">'.$status_text.'</span>';
 			$rows_aw.='<a class="aw-chapter-row__title" href="'.$url.'">'.$xtitle_aw.'</a>';
-			$rows_aw.='<span class="aw-chapter-row__words">'.($chapterWords===null?'待统计':aw_num($chapterWords).' 字').'</span>';
+			$rows_aw.='<span class="aw-chapter-row__words">'.($status==4?'—':($chapterWords===null?'待统计':aw_num($chapterWords).' 字')).'</span>';
 			$rows_aw.='<div class="aw-chapter-row__actions">'.$preview.'<a href="'.$url.'">编辑</a></div>';
 			$rows_aw.='</li>';
 		}else{
@@ -2101,8 +2101,8 @@ function buylist(){
 			$x=$dsql->one("select xid from ay_member_buy where idx=$idx limit 1",1);
 			$xid=$x[xid];
 			if($xid){
-				$x=$dsql->one("select xtitle from ay_article where xid=$xid limit 1",1);
-				$xtitle=$x[xtitle];
+				require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
+				$xtitle=sh_chapter_visible_title($dsql,$xid);
 				if($xtitle){
 					$xtitle='（<a href="'.pbcode('article',$xid).'" target="_blank"><i class="green">'.$xtitle.'</i></a>）';
 				}
@@ -2526,7 +2526,18 @@ function yc_add_fun($uid,$book){
             error('已存在相同标题！',-1,3);
         }
         $publishAt=trim(strip_tags(author_post_text('ycupdate')));
-        $status=(!$publishAt && $member['sign']==3)?1:2;
+        if($publishAt!==''){
+            $format=strlen($publishAt)===16?'Y-m-d H:i':'Y-m-d H:i:s';
+            $scheduled=preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?::[0-9]{2})?$/D',$publishAt)
+                ?DateTimeImmutable::createFromFormat('!'.$format,$publishAt):false;
+            if(!$scheduled || $scheduled->format($format)!==$publishAt || (int)$scheduled->format('Y')<1000){
+                $dsql->query('ROLLBACK');
+                error('预约时间格式有误！',-1,3);
+            }
+            $publishAt=$scheduled->format('Y-m-d H:i:s');
+        }
+        // MyISAM 不支持事务回滚。预约入队前，章节不可审核或公开。
+        $status=$publishAt!==''?4:($member['sign']==3?1:2);
         $authorSay=trim(strip_tags(author_post_text('author_say')));
         $authorSay=str_replace(array("'",'"'),'',$authorSay);
         $sqlAuthorSay=author_sql_text(mb_substr($authorSay,0,500,'UTF-8'));
@@ -2538,9 +2549,13 @@ function yc_add_fun($uid,$book){
             error('发布失败！',-1,3);
         }
         $xid=$dsql->insertId();
-        if($publishAt){
+        if($publishAt!==''){
             $sqlPublishAt=author_sql_text($publishAt);
-            $dsql->amd("insert into ay_member_add_update (xid,update_time) values ($xid,$sqlPublishAt)");
+            if(!$dsql->amd("insert into ay_member_add_update (xid,update_time) values ($xid,$sqlPublishAt)") ||
+                !$dsql->amd("update ay_article set status=2 where xid=$xid and status=4 limit 1")){
+                $dsql->query('ROLLBACK');
+                error('预约发布失败，请删除未完成的章节后重试！',-1,3);
+            }
         }
         $len=author_chapter_length($content);
         $monthly=explode(',',(string)($book['num_zs_month'] ?? ''));
@@ -2596,14 +2611,26 @@ function yc_edit_fun($uid,$book,$chapter){
         $previous=$chapter['content'] ?? '';
         $previousLength=author_stored_chapter_length($previous);
         $member=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-        $status=$member['sign']==3?1:2;
+        require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
+        $hasAppointment=sh_chapter_has_appointment_sql('a');
+        $guard=sh_chapter_status_change_guard_sql('a');
+        // 尚未兑现的有效预约改稿后待审，未完成的预约可以编辑但保持原状态。
+        $status="case when a.status=4 then 4 else 2 end";
+        if($member['sign']==3){
+            $status="case when a.status=4 then 4 when a.status<>1 and $hasAppointment then 2 else 1 end";
+        }
         $authorSay=trim(strip_tags(author_post_text('author_say')));
         $authorSay=str_replace(array("'",'"'),'',$authorSay);
         $sqlAuthorSay=author_sql_text(mb_substr($authorSay,0,500,'UTF-8'));
         $sqlContent=author_sql_text($content);
-        $dsql->amd("update ay_article a inner join ay_content c on c.id=a.id
+        $target="a.xid=$xid and a.id=$bookId and c.uid=$uid and (a.status=4 or $guard)";
+        $ok=sh_chapter_write_after_appointment_cleanup($dsql,$xid,"update ay_article a inner join ay_content c on c.id=a.id
             set a.xtitle=$sqlTitle,a.content=$sqlContent,a.author_say=$sqlAuthorSay,a.status=$status,a.pmk=0,a.wmk=0,a.ts=0,a.errid=0,a.cjid=0
-            where a.xid=$xid and a.id=$bookId and c.uid=$uid");
+            where $target");
+        if(!$ok && !$dsql->query("select a.xid from ay_article a inner join ay_content c on c.id=a.id where $target")->fetch_assoc()){
+            $dsql->query('ROLLBACK');
+            error('章节不能修改，请检查预约发布状态！',-1,3);
+        }
         $bookWords=author_locked_book_word_count($uid,$bookId,(int)($book['subscode'] ?? 0));
         $dsql->amd("update ay_content set subscode=$bookWords where id=$bookId and uid=$uid limit 1");
         $url=author_book_url('yc_chapter',$bookId);
@@ -3036,15 +3063,17 @@ function pay_fun(){
 
 
             if(file_exists($x)){
-            	$url=pbcode('book',$id);
-            	if($xid){
-            		$url=pbcode('article',$xid);
-            		$x=$dsql->one("select xtitle from ay_article where xid=$xid limit 1",1);
-            		$xtitle=$x[xtitle];
-            		$title=$xtitle;
-            	}
+                $url=pbcode('book',$id);
+                if($xid){
+                    require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
+                    $xtitle=sh_chapter_visible_title($dsql,$xid);
+                    if($xtitle!==null){
+                        $url=pbcode('article',$xid);
+                        $title=$xtitle;
+                    }
+                }
             }else{
-            	$url=pbcode('content',$id);
+                $url=pbcode('content',$id);
             }
 
 
@@ -3191,6 +3220,13 @@ function pay_fun(){
             $x='数据有误！';
             $url=pbcode('member','ucenter');
             error($x,$url,3);
+        }
+        if($xid){
+            require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
+            $xtitle=sh_chapter_visible_title($dsql,$xid);
+            if($xtitle===null){
+                error('章节暂不可订阅！',pbcode('member','ucenter'),3);
+            }
         }
 
 
@@ -3534,8 +3570,6 @@ function pay_fun(){
 
 
         if($xid){
-        	$x=$dsql->one("select xtitle from ay_article where xid=$xid limit 1",1);
-        	$xtitle=$x[xtitle];
         	$bt='
         	<p><span>订阅一个章节：</span>'.$xtitle.'</p>
             '.$jf.'

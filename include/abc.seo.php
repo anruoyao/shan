@@ -338,7 +338,9 @@ $xxx.='
 	<priority>0.9</priority>
   </url>';
 	}
-	$dd=$dsql->all("select xid from ay_article order by xid desc limit 500",1);
+	require_once __DIR__.'/chapter-publish.fun.php';
+	$publishFilter=sh_chapter_not_awaiting_publication_sql();
+	$dd=$dsql->all("select xid from ay_article where $publishFilter order by xid desc limit 500",1);
 	foreach($dd as $xx)
 	{
 		$xid=$xx[xid];

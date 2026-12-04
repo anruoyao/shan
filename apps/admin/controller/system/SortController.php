@@ -511,6 +511,8 @@ class SortController extends Controller
 	    	}
 	    	$pageurl='?p=/Sort/index/scode/'.$scode.'&page=';
 	    }else if($id){
+			require_once dirname(__DIR__,4).'/include/chapter-publish.fun.php';
+			$publishFilter=sh_chapter_not_awaiting_publication_sql();
 
 			$ucode___=session('ucode');
 			$x=$dsql->one("select ucode from ay_content where id=$id limit 1",1);
@@ -524,7 +526,7 @@ class SortController extends Controller
 			$title=$x[title];
 	    	$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
 	    	$name=$x[name];
-			$x=$dsql->one("select count(*) from ay_article where status in(0,1,2) and id=$id",1);
+			$x=$dsql->one("select count(*) from ay_article where status in(0,1,2,3,4) and id=$id",1);
 			$total=$x["count(*)"];
 			$pagenum=ceil($total/$OnePAGE_NUM);
 			$page?'':$page='1';
@@ -532,15 +534,20 @@ class SortController extends Controller
 			$prepg=$page-1;
 			$nextpg=($page==$pagenum?0:$page+1);
 			$offset=($page-1)*$OnePAGE_NUM;
-			$dd=$dsql->all("select xid from ay_article where status in(0,1,2) and id=$id order by xid desc limit $offset,$OnePAGE_NUM",1);
+			$dd=$dsql->all("select xid from ay_article where status in(0,1,2,3,4) and id=$id order by xid desc limit $offset,$OnePAGE_NUM",1);
 			foreach($dd as $xx){
 				$xid=$xx[xid];
-				$xx=$dsql->one("select * from ay_article where xid=$xid limit 1",1);
+				$xx=$dsql->one("select xtitle,sorting,status,$publishFilter as can_preview from ay_article where xid=$xid limit 1",1);
 				$xtitle=$xx[xtitle];
 				$sorting=$xx[sorting];
 				$status=$xx[status];
+				$canPreview=$xx['can_preview'];
 				if($status==1){
 					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
+				}else if($status==3){
+					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/0" title="点击撤回审核通过">已审待发布</a>';
+				}else if($status==4){
+					$status='预约未完成';
 	    		}else{
 					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/1"><i class="fa fa-toggle-off" title="点击开启"></i></a>';
 	    		}
@@ -557,7 +564,7 @@ class SortController extends Controller
 					</td>
 					<td>'.$status.'</td>
 					<td>
-						<a href="'.$url.'" class="layui-btn layui-btn-xs layui-btn-primary" target="_blank">预览</a>
+						'.($canPreview?'<a href="'.$url.'" class="layui-btn layui-btn-xs layui-btn-primary" target="_blank">预览</a>':'').'
 						<a href="?p=/Sort/del/xid/'.$xid.'" onclick="return confirm(&quot;您确定要删除 “'.$xtitle.'” 吗？&quot;)" class="layui-btn layui-btn-xs layui-btn-danger" title="删除">删除</a>
 						<a href="?p=/Sort/edit/xid/'.$xid.'" class="layui-btn layui-btn-xs">编辑</a>
 					</td>
@@ -568,6 +575,8 @@ class SortController extends Controller
 	    		$xid=669977;
 	    	}
 	    }else if($mode==6){
+			require_once dirname(__DIR__,4).'/include/chapter-publish.fun.php';
+			$publishFilter=sh_chapter_not_awaiting_publication_sql();
 			$x=$dsql->one("select count(*) from ay_article where status=2",1);
 			$total=$x["count(*)"];
 			$pagenum=ceil($total/$OnePAGE_NUM);
@@ -576,7 +585,7 @@ class SortController extends Controller
 			$prepg=$page-1;
 			$nextpg=($page==$pagenum?0:$page+1);
 			$offset=($page-1)*$OnePAGE_NUM;
-			$dd=$dsql->all("select * from ay_article where status=2 order by xid desc limit $offset,$OnePAGE_NUM",1);
+			$dd=$dsql->all("select xid,id,xtitle,sorting,status,$publishFilter as can_preview from ay_article where status=2 order by xid desc limit $offset,$OnePAGE_NUM",1);
 			foreach($dd as $xx){
 				$xid=$xx[xid];
 				$id=$xx[id];
@@ -606,7 +615,7 @@ class SortController extends Controller
 					</td>
 					<td>'.$status.'</td>
 					<td>
-						<a href="'.$url.'" class="layui-btn layui-btn-xs layui-btn-primary" target="_blank">预览</a>
+						'.($xx['can_preview']?'<a href="'.$url.'" class="layui-btn layui-btn-xs layui-btn-primary" target="_blank">预览</a>':'').'
 						<a href="?p=/Sort/del/xid/'.$xid.'" onclick="return del(1)" class="layui-btn layui-btn-xs layui-btn-danger" title="删除">删除</a>
 						<a href="?p=/Sort/edit/xid/'.$xid.'" class="layui-btn layui-btn-xs">编辑</a>
 					</td>
@@ -661,6 +670,7 @@ class SortController extends Controller
     }
 	public function mod(){
 		global $dsql;
+		require_once dirname(__DIR__,4).'/include/chapter-publish.fun.php';
 		if($_POST && post('ztset')){
 			$go2url=post('go2url');
 			$go2url=base64_decode($go2url);
@@ -768,7 +778,7 @@ class SortController extends Controller
                         		continue;
                         	}
                         	if($xid){
-                        		$dsql->amd("update ay_article set status=1 where xid=$v limit 1");
+                                sh_chapter_approve($dsql,$v);
                         	}else{
 								$x=$dsql->one("select zt from ay_content where id=$v limit 1",1);
 								$zt=$x[zt];
@@ -814,7 +824,7 @@ class SortController extends Controller
                         		continue;
                         	}
                         	if($xid){
-                        		$dsql->amd("update ay_article set status=0 where xid=$v limit 1");
+                                sh_chapter_withdraw($dsql,$v,0);
                         	}else{
 	                        	$dsql->amd("update ay_content set status=0 where id=$v limit 1");
 	                        	$dsql->amd("delete from ay_ztlist where id=$v limit 1");
@@ -1146,9 +1156,24 @@ class SortController extends Controller
 				$idcur=$id;
 				$idx='id';
 			}
-			$o=$dsql->amd("update $x set $field=$value where $idx=$idcur limit 1");
+			$updateTopic=$idx=='id';
+			if($xid && in_array(strtolower($field), array('status', 'ay_article.status'), true)){
+				// 普通章沿用原有单条操作。预约章节的审核和撤回不修改作品专题。
+				$hasAppointment=sh_chapter_has_appointment_sql();
+				$updateTopic=$field=='status' && $dsql->query("select xid from ay_article
+					where xid=$xid and status in(0,1,2) and not $hasAppointment limit 1")->fetch_assoc();
+				if((string)$value==='1'){
+					$o=sh_chapter_approve($dsql,$xid);
+				}else if(in_array((string)$value, array('0','2'), true)){
+					$o=sh_chapter_withdraw($dsql,$xid,(int)$value);
+				}else{
+					error('传递的参数值错误！',-1);
+				}
+			}else{
+				$o=$dsql->amd("update $x set $field=$value where $idx=$idcur limit 1");
+			}
 			if($o){
-				if($field=='status'){
+				if($updateTopic && $field=='status'){
 					if($value==0){
 						$dsql->amd("delete from ay_ztlist where id=$idcur limit 1");
 					}else{

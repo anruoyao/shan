@@ -23,7 +23,14 @@ if($x && is_numeric($x)){
 	$xid=$x;
 	$id='';
 }
-$x=$dsql->one("select * from ay_article where xid=$xid limit 1",1);
+require_once dirname(__DIR__,3).'/include/chapter-publish.fun.php';
+$publishFilter=sh_chapter_not_awaiting_publication_sql();
+$x=$dsql->one("select * from ay_article where xid=$xid and $publishFilter limit 1",1);
+if(!$x){
+	http_response_code(404);
+	require_once(dirname(__FILE__).'/../../404.html');
+	exit;
+}
 $status=$x[status];
 $id=$x[id];
 $xtitle=$x[xtitle];

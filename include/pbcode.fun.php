@@ -1858,12 +1858,20 @@ function dycontent($dy=null,$id=null,$xid=null){
     if(!$title || (!$gid && !$vip_all)){
 		return false;
 	}
+	$chargeGuard='';
 	if($xid){
-		$x=$dsql->one("select xid from ay_article where xid=$xid limit 1",1);
-		$x=$x[xid];
-		if(!$x){
+		if(!ctype_digit((string)$xid) || (int)$xid<1){
 			return false;
 		}
+		$xid=(int)$xid;
+		require_once __DIR__.'/chapter-publish.fun.php';
+		$publishFilter=sh_chapter_not_awaiting_publication_sql();
+		$chapterWhere="xid=$xid and id=$id and status<>0 and $publishFilter";
+		if(!$dsql->query("select xid from ay_article where $chapterWhere limit 1")->fetch_assoc()){
+			return false;
+		}
+		// 扣款写入时再确认，避免与章节关闭或撤回交错。
+		$chargeGuard="and exists (select 1 from ay_article where $chapterWhere)";
 	}else{
 		$xid=0;
 	}
@@ -1933,7 +1941,7 @@ function dycontent($dy=null,$id=null,$xid=null){
 			return false;
 		}
 		$x=$jifen_uid-$jifen;
-		$o=$dsql->amd("update ay_member set score=$x where ucode=$uid limit 1");
+		$o=$dsql->amd("update ay_member set score=$x where ucode=$uid $chargeGuard limit 1");
 		if(!$o){
 			return false;
 		}
@@ -1943,7 +1951,7 @@ function dycontent($dy=null,$id=null,$xid=null){
 			return false;
 		}
 		$x=$jinbi_uid-$jinbi;
-		$o=$dsql->amd("update ay_member set jinbi=$x where ucode=$uid limit 1");
+		$o=$dsql->amd("update ay_member set jinbi=$x where ucode=$uid $chargeGuard limit 1");
 		if(!$o){
 			return false;
 		}
@@ -3012,29 +3020,26 @@ function reseturl($my=null,$url=null,$id=null,$page=null,$pw=null,$dt=null){
 }
 function read_xxx($idx=null){
 	global $dsql,$pay_appid,$read_xxx,$jinbi_xxx,$read_mode;
-	if(!$idx){
+	if(!$idx || session('read_xxx_'.$idx)){
 		return false;
 	}
-	$x=session('read_xxx_'.$idx);
-	if($x){
-		return false;
-	}else{
-		session('read_xxx_'.$idx,'1');
+	$id=$idx;
+	if(file_exists(ROOT_PATH.'/include/chapter_pbcode_xyz/index.php')){
+		if(!ctype_digit((string)$idx) || (int)$idx<1){
+			return false;
+		}
+		$xid=(int)$idx;
+		require_once __DIR__.'/chapter-publish.fun.php';
+		$publishFilter=sh_chapter_not_awaiting_publication_sql();
+		$x=$dsql->query("select id from ay_article where xid=$xid and status<>0 and $publishFilter limit 1")->fetch_assoc();
+		if(empty($x['id'])){
+			return false;
+		}
+		$id=$x['id'];
 	}
+	session('read_xxx_'.$idx,'1');
 	$uid=session('pboot_ucode');
 	if($pay_appid && $read_mode && $read_xxx && $jinbi_xxx){
-		$x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';
-		if(file_exists($x)){
-			$xid=$idx;
-			$x=$dsql->one("select id,status from ay_article where xid=$xid limit 1",1);
-			$id=$x[id];
-			$status=$x[status];
-			if(!$id || !$status){
-				return false;
-			}
-		}else{
-			$id=$idx;
-		}
 		$x=$dsql->one("select uid,status,mcode from ay_content where id=$id limit 1",1);
 		$uid_=$x[uid];
 		$status_=$x[status];
@@ -3091,8 +3096,7 @@ function read_xxx($idx=null){
 			}
 		}
 	}
-	$xxx='ok';
-	return $xxx;
+	return 'ok';
 }
 function randnum($num=null){
 	for($i=1;$i<=$num;$i++){
@@ -3705,7 +3709,9 @@ function sbyou_NET_newList($num=null){
 	if(!$num){
 		$num=10;
 	}
-	$dd=$dsql->all("select xid,id,xtitle from ay_article order by xid desc limit $num",1);
+	require_once __DIR__.'/chapter-publish.fun.php';
+	$publishFilter=sh_chapter_not_awaiting_publication_sql();
+	$dd=$dsql->all("select xid,id,xtitle from ay_article where $publishFilter order by xid desc limit $num",1);
 	foreach($dd as $xx)
 	{
 		$xid=$xx[xid];
@@ -5906,7 +5912,12 @@ function url2disk($xid=null){
 		$xxx='数据有误，稍后重试...';
 		return $xxx;
 	}
-	$x=$dsql->one("select id,content from ay_article where xid='$xid' limit 1",1);
+	require_once __DIR__.'/chapter-publish.fun.php';
+	$publishFilter=sh_chapter_not_awaiting_publication_sql();
+	$x=$dsql->one("select id,content from ay_article where xid='$xid' and $publishFilter limit 1",1);
+	if(!$x){
+		return '数据有误，稍后重试...';
+	}
 	$id=$x['id'];
 	$content2=$x['content'];
 	$content2=sbyouNet_Body($xid,$content2);
@@ -6888,7 +6899,12 @@ function ajaxcontent($id=null,$xid=null,$ajax_content=null){
 		return false;
 	}
 	if(!$ajax_content){
-		$x=$dsql->one("select content from ay_article where xid=$xid limit 1",1);
+		require_once __DIR__.'/chapter-publish.fun.php';
+		$publishFilter=sh_chapter_not_awaiting_publication_sql();
+		$x=$dsql->one("select content from ay_article where xid=$xid and $publishFilter limit 1",1);
+		if(!$x){
+			return false;
+		}
 		$content=$x[content];
 		$pre_content=sbyouNet_Body($xid,$content);
 		$pre_content=str_replace(array('<div id="bodybox">','</div>'),'',$pre_content);
@@ -6969,8 +6985,10 @@ function lastread($id=null,$cookie=null,$uid=null,$username=null,$register_time=
 		$xid=$arr[0];
 		if(is_numeric($xid)){
 			$url=pbcode('article',$xid);
-			$x=$dsql->one("select xtitle from ay_article where xid=$xid limit 1",1);
-			$xtitle=$x['xtitle'];
+			require_once __DIR__.'/chapter-publish.fun.php';
+			$publishFilter=sh_chapter_not_awaiting_publication_sql();
+			$x=$dsql->one("select xtitle from ay_article where xid=$xid and $publishFilter limit 1",1);
+			$xtitle=$x['xtitle'] ?? '';
 			if($xtitle){
 				$xxx='<a href="'.$url.'">'.$xtitle.'</a>';
 			}

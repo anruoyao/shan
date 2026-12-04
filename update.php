@@ -5,25 +5,6 @@ if(!isset($dsql)){
 	define('PB_FILE',$_SERVER['SCRIPT_FILENAME']);
 	require_once('core/start.php');
 }
-$xxx='';
-$dd=$dsql->all("select idx from ay_member_add_update",1);
-foreach($dd as $xx){
-	$idx=$xx[idx];
-	$xx=$dsql->one("select xid,update_time from ay_member_add_update where idx=$idx limit 1",1);
-	$xid=$xx[xid];
-	$update_time=$xx[update_time];
-	$time=get_datetime();
-	if($update_time<=$time){
-		$dsql->amd("update ay_article set status=1 where xid=$xid limit 1");
-		$dsql->amd("delete from ay_member_add_update where idx=$idx limit 1");
-		$xxx.=$xid.',';
-	}
-}
-$xxx=trim($xxx,',');
-if(!$xxx){
-	$xxx='暂无内容';
-}else{
-	$xxx='成功发布：'.$xxx;
-}
-echo $xxx;
-?>
+require_once __DIR__.'/include/chapter-publish-job.php';
+$published=sh_chapter_run_publish_job(new ShChapterPublishJobDatabase(),get_datetime());
+echo $published?'成功发布：'.implode(',',$published):'暂无内容';
