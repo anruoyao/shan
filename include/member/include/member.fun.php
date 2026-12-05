@@ -89,6 +89,62 @@ function author_require_chapter($uid,$bookId,$xid,$forUpdate=false){
 	return $chapter;
 }
 
+function author_draft_save($uid,$bookId,$xid,$title,$content,$authorSay='',$draftId=0){
+    global $dsql;
+    $uid=author_object_id($uid);
+    $bookId=author_object_id($bookId);
+    $xid=author_object_id($xid);
+    if(!$uid || !$bookId || trim($title)==='' || trim($content)==='') return false;
+    $now=get_datetime();
+    $sqlTitle=author_sql_text(mb_substr(trim(strip_tags($title)),0,255,'UTF-8'));
+    $sqlContent=author_sql_text($content);
+    $sqlSay=author_sql_text(mb_substr(trim(strip_tags($authorSay)),0,500,'UTF-8'));
+    $xidSql=$xid?$xid:0;
+    $draftId=author_object_id($draftId);
+    if($draftId){
+        $ok=$dsql->amd("update ay_author_draft set title=$sqlTitle,content=$sqlContent,author_say=$sqlSay,updated_at='$now' where id=$draftId and uid=$uid and book_id=$bookId and xid=".$xidSql." limit 1");
+    }else{
+        $ok=$dsql->amd("insert into ay_author_draft (uid,book_id,xid,title,content,author_say,updated_at,created_at) values ($uid,$bookId,$xidSql,$sqlTitle,$sqlContent,$sqlSay,'$now','$now')");
+    }
+    if($ok===false) return false;
+    if(!$draftId){
+        $draftId=(int)$dsql->insertId();
+    }
+    return $draftId;
+}
+
+function author_draft_rows($uid){
+    global $dsql;
+    $uid=author_object_id($uid);
+    return $uid?$dsql->all("select d.*,c.title as book_title from ay_author_draft d left join ay_content c on c.id=d.book_id and c.uid=d.uid where d.uid=$uid order by d.updated_at desc",1):array();
+}
+
+function author_draft_find($uid,$draftId){
+    global $dsql;
+    $uid=author_object_id($uid); $draftId=author_object_id($draftId);
+    return $uid && $draftId?$dsql->one("select * from ay_author_draft where uid=$uid and id=$draftId limit 1",1):null;
+}
+
+function author_draft_delete($uid,$draftId){
+    global $dsql;
+    $uid=author_object_id($uid); $draftId=author_object_id($draftId);
+    return $uid && $draftId?$dsql->amd("delete from ay_author_draft where uid=$uid and id=$draftId limit 1"):false;
+}
+
+function author_draft_delete_for_chapter($uid,$bookId,$xid){
+    global $dsql;
+    $uid=author_object_id($uid); $bookId=author_object_id($bookId); $xid=author_object_id($xid);
+    if(!$uid || !$bookId) return false;
+    return $dsql->amd("delete from ay_author_draft where uid=$uid and book_id=$bookId and xid=".($xid?$xid:0));
+}
+
+function author_draft_delete_submitted($uid,$bookId,$draftId){
+    global $dsql;
+    $uid=author_object_id($uid); $bookId=author_object_id($bookId); $draftId=author_object_id($draftId);
+    if(!$uid || !$bookId || !$draftId) return false;
+    return $dsql->amd("delete from ay_author_draft where uid=$uid and book_id=$bookId and id=$draftId limit 1");
+}
+
 // 用 MySQL 十六进制字面量保留编辑器提交的原始文本。
 function author_sql_text($value){
 	return "CONVERT(X'".bin2hex((string)$value)."' USING utf8mb4)";
@@ -954,6 +1010,7 @@ function lnav(){
 			'yc'=>in_array($my,array('yc','yc_chapter','yc_info','yc_gf','yc_edit')),
 			'gf'=>($my=='gf' || $my=='yc_gf'),
 			'yc_add'=>($my=='yc_add'),
+			'drafts'=>($my=='drafts'),
 			'look'=>($my=='look'),
 			'fav'=>($my=='fav'),
 			'good'=>($my=='good'),
@@ -981,6 +1038,7 @@ function lnav(){
 		$xxx.=$item('yc',$needLogin?$loginUrl:$url[6],'book','我的作品',$needLogin);
 		if($memberadd){
 			$xxx.=$item('yc_add',$needLogin?$loginUrl:pbcode('member','yc_add'),'plus','发布作品',$needLogin);
+			$xxx.=$item('drafts',$needLogin?$loginUrl:pbcode('member','drafts'),'edit','草稿箱',$needLogin);
 		}
 		$xxx.=$item('gf',$needLogin?$loginUrl:pbcode('member','gf'),'wallet','稿费收入',$needLogin);
 		$xxx.='</ul>';
@@ -2565,6 +2623,7 @@ function yc_add_fun($uid,$book){
         $bookWords=author_locked_book_word_count($uid,$bookId,(int)($book['subscode'] ?? 0));
         $dsql->amd("update ay_content set subscode=$bookWords where id=$bookId and uid=$uid limit 1");
         $url=author_book_url('yc_chapter',$bookId);
+        author_draft_delete_submitted($uid,$bookId,author_object_id($_POST['draft_id'] ?? null));
     }else{
         $category=$dsql->one("select scode from ay_content_sort where pcode=$scode order by sorting asc limit 1",1);
         $scode=(int)($category['scode'] ?? $scode);

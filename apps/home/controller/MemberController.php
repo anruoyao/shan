@@ -92,38 +92,38 @@ class MemberController extends Controller
             if ($this->config('login_status') === '0') {
                 error('系统已经关闭登录功能，请到后台开启再试！');
             }
-            
+
             // 验证码验证
             $checkcode=strtolower(post('checkcode', 'var'));
             if ($this->config('login_check_code') !== '0') {
                 if (! $checkcode) {
                     alert_back('验证码不能为空！');
                 }
-                
+
                 if ($checkcode != session('checkcode')) {
                     alert_back('验证码错误！');
                 }
             }
-            
+
             $username=post('username');
             $password=post('password');
-            
+
             if (! $username) {
                 alert_back('用户账号不能为空！');
             }
-            
+
             // 检查用户名
             if (! $this->model->checkUsername("username='$username' or useremail='$username' or usermobile='$username'")) {
                 alert_back('用户账号不存在！');
             }
-            
+
             // 检查密码
             if (! $password) {
                 alert_back('用户密码不能为空！');
             } else {
                 $password=md5(md5($password));
             }
-            
+
             // 登录验证
             if (! ! $login=$this->model->login("(username='$username' or useremail='$username' or usermobile='$username') AND password='$password'")) {
                 if (! $login->status) {
@@ -218,23 +218,23 @@ class MemberController extends Controller
             if ($this->config('register_status') === '0') {
                 error('系统已经关闭注册功能，请到后台开启再试！');
             }
-            
+
             if (time() - session('lastreg') < 10) {
                 alert_back('您注册太频繁了，请稍后再试！');
             }
-            
+
             // 验证码验证
             $checkcode=strtolower(post('checkcode', 'var'));
             if ($this->config('register_check_code') !== '0') {
                 if (! $checkcode) {
                     alert_back('验证码不能为空！');
                 }
-                
+
                 if ($checkcode != session('checkcode')) {
                     alert_back('验证码错误！');
                 }
             }
-            
+
             $ucode=get_auto_code($this->model->getLastUcode(), 1);
             if($ucode<5){
                 $ucode=5;
@@ -243,7 +243,7 @@ class MemberController extends Controller
             $nickname=trim(strip_tags(post('nickname')));
             $password=post('password');
             $rpassword=post('rpassword');
-            
+
             $useremail='';
             $usermobile='';
             // 注册类型判断
@@ -281,7 +281,7 @@ class MemberController extends Controller
                     alert_back('您输入的账号已被注册！');
                 }
             }
-            
+
             if (!$nickname) {
                 alert_back('请输入公开展示的笔名！');
             }
@@ -295,24 +295,24 @@ class MemberController extends Controller
             if ($password != $rpassword) {
                 alert_back('确认密码不正确！');
             }
-            
+
             if (! $password) {
                 alert_back('密码不能为空！');
             } else {
                 $password=md5(md5($password));
             }
-            
+
             // 默认值设置
             $status=$this->config('register_verify') ? 0 : 1; // 默认不需要审核
             $score=$this->config('register_score') ?: 0;
-            
+
             $x=$dsql->one("select gcode from ay_member_group where status=1 order by gcode asc limit 1",1);
             $gcode=$x[gcode];
 
             if(!$headpic){
                 $headpic='/uploads/empty/'.rand(1,100).'.gif';
             }
-            
+
             // 构建数据
             $data=array(
                 'ucode' => $ucode,
@@ -334,7 +334,7 @@ class MemberController extends Controller
                 'last_login_ip' => 0,
                 'last_login_time' => 0
             );
-            
+
             // 读取字段
             if (! ! $field=$this->model->getField()) {
                 foreach ($field as $value) {
@@ -350,7 +350,7 @@ class MemberController extends Controller
                     }
                 }
             }
-            
+
             // 执行注册
             if ($this->model->register($data)) {
                 session('lastreg', time()); // 记录最后提交时间
@@ -437,7 +437,7 @@ class MemberController extends Controller
             $x='未登录！';
             $url=pbcode('member','login','','all');
             error($x,$url,3);
-        }  
+        }
         // 执行资料修改
         if ($_POST && session('pboot_uid')) {
 
@@ -464,7 +464,7 @@ class MemberController extends Controller
             $password=post('password');
             $rpassword=post('rpassword');
             $headpic=$_FILES['headpic'];
-            
+
             if ($useremail) { // 邮箱校验
                 if (! preg_match('/^[\w]+@[\w\.]+\.[a-zA-Z]+$/', $useremail)) {
                     alert_back('邮箱格式不正确，请输入正确的邮箱账号！');
@@ -473,7 +473,7 @@ class MemberController extends Controller
                     alert_back('您输入的邮箱已被注册！');
                 }
             }
-            
+
             if ($usermobile) { // 手机检验
                 if (! preg_match('/^1[0-9]{10}$/', $usermobile)) {
                     alert_back('手机格式不正确，请输入正确的手机号码！');
@@ -482,14 +482,14 @@ class MemberController extends Controller
                     alert_back('您输入的手机号码已被注册！');
                 }
             }
-            
+
             // 构建数据
             $data=array(
                 'nickname' => $nickname,
                 'useremail' => $useremail,
                 'usermobile' => $usermobile
             );
-            
+
             // 密码修改
             if ($password) {
                 if ($password != $rpassword) {
@@ -498,7 +498,7 @@ class MemberController extends Controller
                     $data['password']=md5(md5($password));
                 }
             }
-            
+
             // 读取字段
             if (! ! $field=$this->model->getField()) {
                 foreach ($field as $value) {
@@ -514,7 +514,7 @@ class MemberController extends Controller
                     }
                 }
             }
-            
+
             // 不允许修改的字段
             unset($data['id']);
             unset($data['ucode']);
@@ -531,7 +531,7 @@ class MemberController extends Controller
             unset($data['last_login_time']);
             unset($data['jinbi']);
             unset($data['validdate']);
-            
+
             // 执行修改
             $this->model->modUser($data);
             $sqlNickname=author_sql_text($nickname);
@@ -582,7 +582,7 @@ class MemberController extends Controller
         if(!session('pboot_ucode')){
             json(0, '请先登录！');
         }
-        
+
         $ext=$this->config('home_upload_ext') ?: "jpg,jpeg,png,gif,xls,xlsx,doc,docx,ppt,pptx,rar,zip,pdf,txt";
         $upload=upload('upload', $ext);
         if (is_array($upload)) {
@@ -598,15 +598,15 @@ class MemberController extends Controller
         if ($this->config('register_check_code') != 2) {
             json(0, '发送失败，后台配置非邮箱验证码模式！');
         }
-        
+
         if (time() - session('lastsend') < 10) {
             json(0, '您提交太频繁了，请稍后再试！');
         }
-        
+
         if (! session('sendemail')) {
             json(0, '非法提交发送邮件！');
         }
-        
+
         // 发送邮箱参数
         if (! ! $to=post('to')) {
             if (! preg_match('/^[\w]+@[\w]+\.[a-zA-Z]+$/', $to)) {
@@ -615,12 +615,12 @@ class MemberController extends Controller
         } else {
             json(0, '发送失败，缺少发送对象参数to！');
         }
-        
+
         // 检查邮箱注册
         if ($this->model->checkUsername("useremail='$to' OR username='$to'")) {
             alert_back('您输入的邮箱已被注册！');
         }
-        
+
         $rs=false;
         if ($to) {
             session('lastsend', time()); // 记录最后提交时间
@@ -646,7 +646,7 @@ class MemberController extends Controller
         if (! $username=post('username')) {
             $err='账号不能为空！';
         }
-        
+
         // 注册类型判断
         if ($this->config('register_type')==2) { // 邮箱注册
             if (! preg_match('/^[\w]+@[\w\.]+\.[a-zA-Z]+$/', $username)) {
@@ -677,7 +677,7 @@ class MemberController extends Controller
                 $suc='您输入的账号可以使用！';
             }
         }
-        
+
         if ($err) {
             json(1, $err);
         } else {
@@ -745,7 +745,7 @@ class MemberController extends Controller
 
     public function yc_add()
     {
-        global $dsql,$page,$id,$article,$scode,$title;
+        global $dsql,$page,$id,$article,$scode,$title,$content,$author_say,$draftId;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -772,13 +772,68 @@ class MemberController extends Controller
         }
         $x=$dsql->one("select count(*) from ay_content where uid=$uid and status in (0,2)",1);
         $count=(int)($x['count(*)'] ?? 0);
-        if($count>=5){
+        if(!$book && $count>=5){
             error('您有'.$count.'部作品待审或待处理<br>审核或处理后方可发布新作品<br>',pbcode('member','yc'),5);
         }
         $id=$article=(int)($book['id'] ?? 0);
         $scode=$book['scode'] ?? null;
         $title=$book['title'] ?? '';
+        $routeDraft=author_object_id($GLOBALS['QUERY_STRING_ARR'][2] ?? '');
+        $draftId=0;
+        $content='';
+        $author_say='';
+        if($routeDraft){
+            $draft=author_draft_find($uid,$routeDraft);
+            if(!$article || !$draft || (int)$draft['book_id']!==$id || (int)$draft['xid']!==0){
+                http_response_code(404);
+                error('草稿不存在或无权访问！',pbcode('member','drafts'),3);
+            }
+            $draftId=(int)$draft['id'];
+            $title=$draft['title'];
+            $content=$draft['content'];
+            $author_say=$draft['author_say'];
+        }
         $this->tpl(__FUNCTION__);
+    }
+
+    public function draft_save()
+    {
+        global $dsql;
+        $uid=author_object_id(session('pboot_ucode'));
+        if(!$uid){ http_response_code(401); json(1,'请先登录'); }
+        author_require_csrf();
+        $bookId=author_object_id($_POST['book_id'] ?? null);
+        $xid=author_object_id($_POST['xid'] ?? null);
+        $book=author_require_book($uid,$bookId);
+        if($xid) author_require_chapter($uid,$bookId,$xid);
+        $draftXid=author_object_id($_POST['draft_xid'] ?? null);
+        if($draftXid && (!$xid || $draftXid!==$xid)){ http_response_code(400); json(0,'草稿章节状态不匹配'); }
+        $draftId=author_object_id($_POST['draft_id'] ?? null);
+        $saved=author_draft_save($uid,$bookId,$draftXid,author_post_text('title'),author_post_text('content'),author_post_text('author_say'),$draftId);
+        if(!$saved){ http_response_code(400); json(0,'草稿保存失败，请检查标题和正文'); }
+        json(1,array('message'=>'草稿已保存','saved_at'=>get_datetime(),'id'=>$saved));
+    }
+
+    public function drafts()
+    {
+        global $draftRows;
+        $uid=author_object_id(session('pboot_ucode'));
+        if(!$uid){ error('未登录！',pbcode('member','login','','all'),3); }
+        $draftRows=author_draft_rows($uid);
+        $this->tpl(__FUNCTION__);
+    }
+
+    public function draft_delete()
+    {
+        $uid=author_object_id(session('pboot_ucode'));
+        if(!$uid){ http_response_code(401); error('请先登录！',pbcode('member','login'),3); }
+        author_require_csrf();
+        $draftId=author_object_id($_POST['draft_id'] ?? null);
+        if(!$draftId || !author_draft_delete($uid,$draftId)){
+            http_response_code(404);
+            error('草稿不存在或删除失败！',pbcode('member','drafts'),3);
+        }
+        success('草稿已删除',pbcode('member','drafts'),2);
     }
 
     public function yc_edit()
@@ -1131,7 +1186,7 @@ class MemberController extends Controller
             $x='未登录！';
             $url=pbcode('member','login','','all');
             error($x,$url,3);
-        }  
+        }
 
         if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST' && session('pboot_uid')) {
             author_require_csrf();
@@ -1250,7 +1305,7 @@ class MemberController extends Controller
     {
         $template=$tpl.'.html';
         // 作者中心已改版为响应式工作台，移动端同样使用 PC 模板，避免刷新后回退到旧版 WAP 页面
-        $authorTpls=array('ucenter','yc','yc_add','yc_edit','yc_chapter','yc_gf','yc_info','info','author_level','gf','sign');
+        $authorTpls=array('ucenter','yc','yc_add','yc_edit','yc_chapter','yc_gf','yc_info','info','author_level','gf','sign','drafts');
         $tplName=basename($template,'.html');
         if(is_mobile() && ($forceWap || !in_array($tplName,$authorTpls,true))){
             $pw='wap';
