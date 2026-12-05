@@ -100,16 +100,9 @@ function author_draft_save($uid,$bookId,$xid,$title,$content,$authorSay='',$draf
     $sqlContent=author_sql_text($content);
     $sqlSay=author_sql_text(mb_substr(trim(strip_tags($authorSay)),0,500,'UTF-8'));
     $xidSql=$xid?$xid:0;
-    $draftId=author_object_id($draftId);
-    if($draftId){
-        $ok=$dsql->amd("update ay_author_draft set title=$sqlTitle,content=$sqlContent,author_say=$sqlSay,updated_at='$now' where id=$draftId and uid=$uid and book_id=$bookId and xid=".$xidSql." limit 1");
-    }else{
-        $ok=$dsql->amd("insert into ay_author_draft (uid,book_id,xid,title,content,author_say,updated_at,created_at) values ($uid,$bookId,$xidSql,$sqlTitle,$sqlContent,$sqlSay,'$now','$now')");
-    }
+    $ok=$dsql->amd("insert into ay_author_draft (uid,book_id,xid,title,content,author_say,updated_at,created_at) values ($uid,$bookId,$xidSql,$sqlTitle,$sqlContent,$sqlSay,'$now','$now') on duplicate key update id=LAST_INSERT_ID(id),title=values(title),content=values(content),author_say=values(author_say),updated_at=values(updated_at)");
     if($ok===false) return false;
-    if(!$draftId){
-        $draftId=(int)$dsql->insertId();
-    }
+    $draftId=(int)$dsql->insertId();
     return $draftId;
 }
 
@@ -2028,7 +2021,7 @@ function chalist(){
 	global $dsql,$page;
 	$id=author_object_id($page);
 	$uid=author_object_id(session('pboot_ucode'));
-	$dd=$dsql->query("select a.xid,a.xtitle,a.status,a.content from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2,3,4) and a.id=$id and c.uid=$uid order by a.id desc");
+	$dd=$dsql->query("select a.xid,a.xtitle,a.status,a.content,(select min(u.update_time) from ay_member_add_update u where u.xid=a.xid) as scheduled_at from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2,3,4) and a.id=$id and c.uid=$uid order by a.xid desc");
 	$rows_aw=$xxx='';
 	$ii=0;
 	$totalWords=0;
@@ -2066,6 +2059,10 @@ function chalist(){
 			$rows_aw.='<label class="aw-check"><input id="ck'.$ii.'" type="checkbox" value="'.$xid.'"><span></span></label>';
 			$rows_aw.='<span class="aw-badge '.$status_class.'">'.$status_text.'</span>';
 			$rows_aw.='<a class="aw-chapter-row__title" href="'.$url.'">'.$xtitle_aw.'</a>';
+			if(!empty($xx['scheduled_at'])){
+				$scheduledAt=htmlspecialchars($xx['scheduled_at'],ENT_QUOTES,'UTF-8');
+				$rows_aw.='<span class="aw-chapter-row__schedule" title="预约发布时间">预约：'.$scheduledAt.'</span>';
+			}
 			$rows_aw.='<span class="aw-chapter-row__words">'.($status==4?'—':($chapterWords===null?'待统计':aw_num($chapterWords).' 字')).'</span>';
 			$rows_aw.='<div class="aw-chapter-row__actions">'.$preview.'<a href="'.$url.'">编辑</a></div>';
 			$rows_aw.='</li>';

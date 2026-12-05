@@ -745,7 +745,7 @@ class MemberController extends Controller
 
     public function yc_add()
     {
-        global $dsql,$page,$id,$article,$scode,$title,$content,$author_say,$draftId;
+        global $dsql,$page,$id,$article,$scode,$title,$content,$author_say,$draftId,$chapterDraftTitle;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -780,6 +780,7 @@ class MemberController extends Controller
         $title=$book['title'] ?? '';
         $routeDraft=author_object_id($GLOBALS['QUERY_STRING_ARR'][2] ?? '');
         $draftId=0;
+        $chapterDraftTitle='';
         $content='';
         $author_say='';
         if($routeDraft){
@@ -789,7 +790,7 @@ class MemberController extends Controller
                 error('草稿不存在或无权访问！',pbcode('member','drafts'),3);
             }
             $draftId=(int)$draft['id'];
-            $title=$draft['title'];
+            $chapterDraftTitle=$draft['title'];
             $content=$draft['content'];
             $author_say=$draft['author_say'];
         }

@@ -1882,6 +1882,13 @@
     white-space: nowrap;
 }
 
+.author-v2 .aw-chapter-row__schedule {
+    flex: none;
+    color: #a15c00;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
 .author-v2 .aw-chapter-total {
     margin: 0 0 12px;
     color: var(--aw-ink-2);
@@ -3782,6 +3789,10 @@
 
     .author-v2 .aw-chapter-row__words {
         font-size: 11px;
+    }
+
+    .author-v2 .aw-chapter-row__schedule {
+        white-space: normal;
     }
 
     .author-v2 .aw-gf-summary {

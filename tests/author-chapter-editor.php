@@ -56,6 +56,17 @@ check_chapter_editor(html_entity_decode(substr($field[1], 1), ENT_QUOTES | ENT_H
 check_chapter_editor(strpos($field[0], 'data-editor-html="&lt;b&gt;甲&lt;/b&gt;&lt;br&gt;&amp;nbsp;乙 &amp;lt;/textarea&amp;gt;"') !== false, '富文本初值应保留格式并安全转义');
 check_chapter_editor(strpos($page, 'id="chapterWordCount"') !== false, '章节编辑页面显示实时字数区域');
 check_chapter_editor(strpos(file_get_contents($root . '/include/member/pc/yc_add.html'), 'id="chapterWordCount"') !== false, '新增章节页面显示实时字数区域');
+$addTemplate = file_get_contents($root . '/include/member/pc/yc_add.html');
+check_chapter_editor(strpos($addTemplate, '$article?$chapterDraftTitle:\'\'') !== false, '新增章节标题不得默认回填作品标题');
+check_chapter_editor(strpos($addTemplate, '后续新增章节不会自动沿用或提醒之前的预约') !== false, '定时发布区域应提示作者留意已预约时间');
+check_chapter_editor(strpos($addTemplate, 'author-drafts.js?v=20261205b') !== false, '自动保存脚本应使用更新后的缓存版本');
+$draftScript = file_get_contents($root . '/include/member/js/author-drafts.js');
+check_chapter_editor(strpos($draftScript, 'setTimeout(save, 3000)') !== false, '草稿自动保存应在输入停顿 3 秒后执行');
+$chapterTemplate = file_get_contents($root . '/include/member/pc/yc_chapter.html');
+check_chapter_editor(strpos($chapterTemplate, 'toggleChapterOrder') !== false, '章节管理应提供倒序操作');
+check_chapter_editor(strpos($chapterTemplate, '恢复顺序') !== false, '章节倒序后应可以恢复原顺序');
+$memberFunctions = file_get_contents($root . '/include/member/include/member.fun.php');
+check_chapter_editor(strpos($memberFunctions, 'on duplicate key update id=LAST_INSERT_ID(id)') !== false, '同一作品的自动保存应更新已有草稿而非重复新增');
 $register = file_get_contents($root . '/include/member/pc/register.html');
 check_chapter_editor(strpos($register, 'name="nickname"') !== false && strpos($register, 'nickname = username') === false, '注册独立提交公开笔名，不再复制登录账号');
 check_chapter_editor(strpos($register, '请勿填写手机号') !== false, '注册页提示笔名为公开信息');

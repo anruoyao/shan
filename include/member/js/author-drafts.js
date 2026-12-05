@@ -56,7 +56,7 @@
                 } else {
                     dirty = true;
                     setState('内容有更新', 'dirty');
-                    timer = window.setTimeout(save, 200);
+                    timer = window.setTimeout(save, 3000);
                 }
                 return true;
             });
@@ -72,7 +72,20 @@
         dirty = true;
         setState('内容有更新', 'dirty');
         window.clearTimeout(timer);
-        timer = window.setTimeout(save, 1800);
+        if (saving) {
+            return;
+        }
+        timer = window.setTimeout(save, 3000);
+    }
+
+    function bindEditorInput(editor) {
+        var target = editor.mode === 'source'
+            ? editor.container.$.querySelector('textarea.cke_source')
+            : editor.document && editor.document.$;
+        if (!target || target.getAttribute('data-author-draft-bound') === '1') return;
+        target.setAttribute('data-author-draft-bound', '1');
+        target.addEventListener('input', schedule);
+        target.addEventListener('compositionend', schedule);
     }
 
     window.AuthorDrafts = {
@@ -83,12 +96,9 @@
             var saveButton = document.getElementById('saveDraftButton');
             if (saveButton) saveButton.addEventListener('click', function () { window.clearTimeout(timer); save(); });
             editor.on('change', schedule);
-            editor.on('mode', function () {
-                if (editor.mode === 'source') {
-                    var source = editor.container.$.querySelector('textarea.cke_source');
-                    if (source) source.addEventListener('input', schedule);
-                }
-            });
+            editor.on('contentDom', function () { bindEditorInput(editor); });
+            editor.on('mode', function () { window.setTimeout(function () { bindEditorInput(editor); }, 0); });
+            editor.on('instanceReady', function () { bindEditorInput(editor); });
             ['yctitle', 'author_say'].forEach(function (name) {
                 var field = form.querySelector('[name="' + name + '"]');
                 if (field) field.addEventListener('input', schedule);
@@ -96,6 +106,9 @@
             form.addEventListener('submit', function () {
                 window.clearTimeout(timer);
                 dirty = false;
+            });
+            window.addEventListener('pagehide', function () {
+                if (dirty && !saving) save();
             });
             window.addEventListener('beforeunload', function (event) {
                 if (dirty) { event.preventDefault(); event.returnValue = ''; }
