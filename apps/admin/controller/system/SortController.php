@@ -537,7 +537,7 @@ class SortController extends Controller
 			$dd=$dsql->all("select xid from ay_article where status in(0,1,2,3,4) and id=$id order by xid desc limit $offset,$OnePAGE_NUM",1);
 			foreach($dd as $xx){
 				$xid=$xx[xid];
-				$xx=$dsql->one("select xtitle,sorting,status,$publishFilter as can_preview from ay_article where xid=$xid limit 1",1);
+				$xx=$dsql->one("select xtitle,sorting,status,$publishFilter as can_preview,(select min(u.update_time) from ay_member_add_update u where u.xid=ay_article.xid) as scheduled_at from ay_article where xid=$xid limit 1",1);
 				$xtitle=$xx[xtitle];
 				$sorting=$xx[sorting];
 				$status=$xx[status];
@@ -545,7 +545,7 @@ class SortController extends Controller
 				if($status==1){
 					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
 				}else if($status==3){
-					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/0" title="点击撤回审核通过">已审待发布</a>';
+					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/0" title="点击撤回审核通过">待发布</a>'.(!empty($xx['scheduled_at'])?'（预约：'.htmlspecialchars($xx['scheduled_at'],ENT_QUOTES,'UTF-8').'）':'');
 				}else if($status==4){
 					$status='预约未完成';
 	    		}else{

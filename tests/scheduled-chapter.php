@@ -347,7 +347,7 @@ namespace {
             (17,12,'Historical public','FIXTURE_BODY history',1),(18,1,'Retry publish','FIXTURE_BODY retry',2),
             (19,1,'Concurrent review','FIXTURE_BODY concurrent',2),(20,11,'Ordinary batch','FIXTURE_BODY batch',2),
             (21,1,'Withdraw during publication','FIXTURE_BODY withdraw concurrent',2),(22,12,'Ordinary pending preview','FIXTURE_BODY preview',2),
-            (23,1,'Orphan approved','FIXTURE_BODY orphan',3)");
+            (23,1,'Orphan approved','FIXTURE_BODY orphan',3),(24,1,'Already published','FIXTURE_BODY published',2)");
         $dsql->query("insert into ay_member_add_update (xid,update_time) values
             (11,'$due'),(13,'$due'),(14,'$due'),(15,'$due'),(15,'$later'),(16,'$due'),(17,'$later'),(18,'$due'),(19,'$due'),(21,'$due'),(99,'$due')");
 
@@ -396,12 +396,17 @@ namespace {
         moderate(14, 0);
         check(chapter_status(14) === 0 && original_times(14) === array($due), '撤回不应删除预约');
         $page = '1';
-        check(strpos(chalist(), '已审待发布') !== false, '作者章节列表缺少已审待发布标识');
+        moderate(24);
+        $authorChapterList = chalist();
+        check(strpos($authorChapterList, '待发布') !== false && strpos($authorChapterList, '预约发布：' . $due) !== false, '作者章节列表缺少待发布状态或预约时间');
+        check(strpos($authorChapterList, '已发布') !== false, '作者章节列表未区分已发布章节');
+        check(chapter_status(11) === 3 && original_times(11) === array($due), '查看作者章节列表不应改变审核状态或预约时间');
+        $dsql->query('delete from ay_article where xid=24');
         $_GET = array('id' => 1);
         $editor = new \app\admin\controller\system\SortController();
         $editor->index();
         $editorRows = $editor->assigned['pbarr']['sortlist'];
-        check(strpos($editorRows, '/Sort/mod/xid/11/field/status/value/0" title="点击撤回审核通过">已审待发布') !== false, '编辑章节列表缺少已审标识或撤回入口');
+        check(strpos($editorRows, '/Sort/mod/xid/11/field/status/value/0" title="点击撤回审核通过">待发布') !== false && strpos($editorRows, '预约：' . $due) !== false, '编辑章节列表缺少待发布状态、预约时间或撤回入口');
         check(strpos($editorRows, '/Sort/mod/xid/14/field/status/value/1') !== false, '撤回后缺少复审入口');
         $_GET = array('mode' => '6');
         $editor->index();

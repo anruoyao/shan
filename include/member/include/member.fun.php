@@ -2040,12 +2040,12 @@ function chalist(){
 				$totalWords+=$chapterWords;
 			}
 		}
-		$status_text=([0=>'未过审',1=>'已审',2=>'待审',3=>'已审待发布',4=>'预约未完成'])[$status];
+		$status_text=([0=>'未过审',1=>'已发布',2=>'待审',3=>'待发布',4=>'预约未完成'])[$status];
 		if($status==0){
 			$ds='<span class="red">(未过审)</span>';
 		}else if($status==1){
 			$ds='
-			<span class="green">(已审)</span>
+			<span class="green">(已发布)</span>
 			<a class="yl" href="'.pbcode('article',$xid).'" target="_blank">预览</a>';
 		}else{
 			$ds='<span class="blue">('.$status_text.')</span>';
@@ -2061,7 +2061,7 @@ function chalist(){
 			$rows_aw.='<a class="aw-chapter-row__title" href="'.$url.'">'.$xtitle_aw.'</a>';
 			if(!empty($xx['scheduled_at'])){
 				$scheduledAt=htmlspecialchars($xx['scheduled_at'],ENT_QUOTES,'UTF-8');
-				$rows_aw.='<span class="aw-chapter-row__schedule" title="预约发布时间">预约：'.$scheduledAt.'</span>';
+				$rows_aw.='<span class="aw-chapter-row__schedule" title="预约发布时间">预约发布：'.$scheduledAt.'</span>';
 			}
 			$rows_aw.='<span class="aw-chapter-row__words">'.($status==4?'—':($chapterWords===null?'待统计':aw_num($chapterWords).' 字')).'</span>';
 			$rows_aw.='<div class="aw-chapter-row__actions">'.$preview.'<a href="'.$url.'">编辑</a></div>';
