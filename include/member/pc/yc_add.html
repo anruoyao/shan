@@ -159,7 +159,12 @@
         <div class="aw-field aw-field--full aw-editor">
             <label for="yccontent"><?php echo ycvar('ycc',$article);?></label>
             <textarea class="aw-textarea" name="yccontent" id="yccontent" rows="10" cols="60"><?php echo htmlspecialchars($article?$content:'',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');?></textarea>
-            <?php if($article):?><p class="aw-help aw-word-count" id="chapterWordCount" aria-live="polite">本章字数：0 字</p><?php endif;?>
+            <?php if($article):?>
+            <div class="aw-editor-meta">
+                <p class="aw-help aw-word-count" id="chapterWordCount" aria-live="polite">本章字数：0 字</p>
+                <span class="aw-save-state" id="draftSaveState" role="status">填写标题和正文后自动保存</span>
+            </div>
+            <?php endif;?>
         </div>
 
         <?php if($article):?>
@@ -172,12 +177,12 @@
     </div>
     <div class="aw-form-actions">
         <a class="aw-btn aw-btn--ghost" href="<?php echo pbcode('member','yc');?>">取消</a>
-        <?php if($article):?><span class="aw-save-state" id="draftSaveState" aria-live="polite">草稿未保存</span><button type="button" class="aw-btn" id="saveDraftButton">保存草稿</button><?php endif;?>
+        <?php if($article):?><button type="button" class="aw-btn" id="saveDraftButton">保存草稿</button><?php endif;?>
         <button type="submit" class="aw-btn aw-btn--primary"><?php echo $article?'提交审核':'提交审核';?></button>
     </div>
 </form>
 
-<script type="text/javascript" src="include/member/js/author-drafts.js?v=20261205b"></script>
+<script type="text/javascript" src="include/member/js/author-drafts.js?v=20261206a"></script>
 <script type="text/javascript" src="include/ckeditor/ckeditor.js"></script>
 <script type="text/javascript">
 var authorDraftConfig = <?php echo json_encode(array('enabled'=>(bool)$article,'bookId'=>(int)$id,'xid'=>0,'draftId'=>(int)($draftId ?? 0),'token'=>author_csrf_token(),'url'=>pbcode('member','draft_save')),JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);?>;
