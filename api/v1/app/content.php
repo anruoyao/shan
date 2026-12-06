@@ -26,7 +26,9 @@ function app_api_book_card($row, $categories = null)
         'update_time' => isset($row['update_time']) ? $row['update_time'] : '',
         'tags' => array_slice($tags, 0, 4),
         'visits' => intval(isset($row['visits']) ? $row['visits'] : 0),
-        'subscribe_count' => intval(isset($row['num_dy']) ? $row['num_dy'] : 0)
+        'subscribe_count' => intval(isset($row['num_dy']) ? $row['num_dy'] : 0),
+        'collection_count' => intval(isset($row['num_dy']) ? $row['num_dy'] : 0),
+        'recommendation_count' => intval(isset($row['likes']) ? $row['likes'] : 0)
     );
 }
 
@@ -369,6 +371,18 @@ function app_api_book()
     $card['shelved'] = $shelved;
     $card['bought_full'] = $boughtFull;
     $card['read_chapter_id'] = $readXid;
+
+    $ownerId = intval($book['uid'] ?? 0);
+    $owner = $ownerId ? $dsql->one("select sign from ay_member where ucode=$ownerId limit 1", 1) : null;
+    $card['signed'] = $owner && intval($owner['sign'] ?? 0) === 3;
+    require_once ROOT_PATH . '/wap/include/book-detail.fun.php';
+    $detail = sh_wap_book_detail_data($id, $ownerId, $card['author']);
+    $card['author_title'] = $detail['author_title'];
+    $card['author_bio'] = $detail['author_bio'];
+    $card['author_book_count'] = $detail['author_count'];
+    $card['author_books'] = app_api_book_cards($detail['author_books'], $categories);
+    $card['editor_name'] = $detail['editor']['name'] ?? '';
+    $card['team_name'] = $detail['team']['name'] ?? '';
 
     app_api_ok($card);
 }
