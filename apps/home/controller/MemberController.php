@@ -745,7 +745,8 @@ class MemberController extends Controller
 
     public function yc_add()
     {
-        global $dsql,$page,$id,$article,$scode,$title,$content,$author_say,$draftId,$chapterDraftTitle;
+        global $dsql,$page,$id,$article,$scode,$title,$content,$author_say,$draftId,$chapterDraftTitle,
+            $draftSavedAt,$draftPickerRows,$draftCreateKey;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -778,12 +779,16 @@ class MemberController extends Controller
         $id=$article=(int)($book['id'] ?? 0);
         $scode=$book['scode'] ?? null;
         $title=$book['title'] ?? '';
-        $routeDraft=author_object_id($GLOBALS['QUERY_STRING_ARR'][2] ?? '');
+        $routeSegment=$GLOBALS['QUERY_STRING_ARR'][2] ?? '';
+        $routeDraft=author_object_id($routeSegment);
         $draftId=0;
+        $draftSavedAt='';
+        $draftPickerRows=array();
+        $draftCreateKey='';
         $chapterDraftTitle='';
         $content='';
         $author_say='';
-        if($routeDraft){
+        if($routeSegment!==''){
             $draft=author_draft_find($uid,$routeDraft);
             if(!$article || !$draft || (int)$draft['book_id']!==$id || (int)$draft['xid']!==0){
                 http_response_code(404);
@@ -793,6 +798,10 @@ class MemberController extends Controller
             $chapterDraftTitle=$draft['title'];
             $content=$draft['content'];
             $author_say=$draft['author_say'];
+            $draftSavedAt=$draft['updated_at'];
+        }elseif($article && ($_SERVER['REQUEST_METHOD'] ?? 'GET')==='GET' && author_draft_picker_ready()){
+            $draftCreateKey=bin2hex(random_bytes(16));
+            $draftPickerRows=author_draft_picker_rows($uid,$id);
         }
         $this->tpl(__FUNCTION__);
     }
@@ -809,19 +818,48 @@ class MemberController extends Controller
         if($xid) author_require_chapter($uid,$bookId,$xid);
         $draftXid=author_object_id($_POST['draft_xid'] ?? null);
         if($draftXid && (!$xid || $draftXid!==$xid)){ http_response_code(400); json(0,'草稿章节状态不匹配'); }
-        $draftId=author_object_id($_POST['draft_id'] ?? null);
-        $saved=author_draft_save($uid,$bookId,$draftXid,author_post_text('title'),author_post_text('content'),author_post_text('author_say'),$draftId);
-        if(!$saved){ http_response_code(400); json(0,'草稿保存失败，请检查标题和正文'); }
+        $rawId=$_POST['draft_id'] ?? '';
+        $draftId=author_object_id($rawId);
+        if(!in_array($rawId,array('',0,'0'),true) && !$draftId){ http_response_code(400); json(0,'草稿编号无效'); }
+        $createKey=$_POST['draft_create_key'] ?? '';
+        if($createKey!=='' && !author_draft_create_key_valid($createKey)){ http_response_code(400); json(0,'草稿创建标识无效'); }
+        $saved=author_draft_save($uid,$bookId,$draftXid,author_post_text('title'),author_post_text('content'),author_post_text('author_say'),$draftId,$createKey);
+        if(!$saved){
+            http_response_code(400);
+            json(0,$draftId?'草稿保存失败，请确认草稿仍存在并检查标题和正文':'草稿保存失败，请检查标题和正文');
+        }
         json(1,array('message'=>'草稿已保存','saved_at'=>get_datetime(),'id'=>$saved));
     }
 
     public function drafts()
     {
-        global $draftRows;
+        global $draftRows,$draftPickerReady;
         $uid=author_object_id(session('pboot_ucode'));
         if(!$uid){ error('未登录！',pbcode('member','login','','all'),3); }
+        $draftPickerReady=author_draft_picker_ready();
         $draftRows=author_draft_rows($uid);
         $this->tpl(__FUNCTION__);
+    }
+
+    public function draft_reminder()
+    {
+        $uid=author_object_id(session('pboot_ucode'));
+        if(!$uid){ http_response_code(401); error('请先登录！',pbcode('member','login'),3); }
+        author_require_csrf();
+        $bookId=author_object_id($_POST['book_id'] ?? null);
+        $draftId=author_object_id($_POST['draft_id'] ?? null);
+        $muted=author_post_text('muted');
+        if(!$draftId || !in_array($muted,array('0','1'),true)){
+            http_response_code(400);
+            error('草稿提醒参数有误。',pbcode('member','drafts'),3);
+        }
+        author_require_book($uid,$bookId);
+        if(!author_draft_set_muted($uid,$bookId,$draftId,$muted==='1')){
+            http_response_code(404);
+            error('草稿不存在或无法更新提醒。',pbcode('member','drafts'),3);
+        }
+        if(is_ajax()) json(1,array('muted'=>$muted==='1'));
+        success($muted==='1'?'已关闭草稿提醒':'已恢复草稿提醒',pbcode('member','drafts'),1);
     }
 
     public function draft_delete()

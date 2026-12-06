@@ -8,6 +8,8 @@
     var revision = 0;
     var boundTarget;
     var submitted = false;
+    var pendingSave;
+    var waitingToSubmit = false;
 
     function fieldValue(name) {
         var field = document.querySelector('[name="' + name + '"]');
@@ -15,10 +17,10 @@
     }
 
     function setState(message, state) {
-        var label = document.getElementById('draftSaveState');
-        if (!label || label.textContent === message) return;
-        label.textContent = message;
-        label.setAttribute('data-state', state || '');
+        document.querySelectorAll('[data-draft-save-state]').forEach(function (label) {
+            if (label.textContent !== message) label.textContent = message;
+            label.setAttribute('data-state', state || '');
+        });
     }
 
     function save() {
@@ -37,10 +39,11 @@
         body.set('book_id', config.bookId);
         body.set('draft_xid', config.xid || '');
         body.set('draft_id', config.draftId || '');
+        if (!config.draftId) body.set('draft_create_key', fieldValue('draft_create_key'));
         body.set('title', title);
         body.set('content', content);
         body.set('author_say', fieldValue('author_say'));
-        return fetch(config.url, {
+        pendingSave = fetch(config.url, {
             method: 'POST',
             credentials: 'same-origin',
             headers: {
@@ -60,7 +63,7 @@
                 if (submitted) return;
                 if (revision === savedRevision) {
                     dirty = false;
-                    var time = new Date().toTimeString().slice(0, 5);
+                    var time = result.data.saved_at ? result.data.saved_at.slice(11, 16) : new Date().toTimeString().slice(0, 5);
                     setState('已保存 ' + time, 'saved');
                 } else {
                     timer = window.setTimeout(save, 3000);
@@ -98,6 +101,46 @@
         }
     }
 
+    function openPicker() {
+        var dialog = document.getElementById('chapterDraftPicker');
+        if (!dialog || !dialog.showModal) return;
+        var close = dialog.querySelector('[data-draft-picker-close]');
+        var message = document.getElementById('draftPickerMessage');
+        close.addEventListener('click', function () { dialog.close(); });
+        dialog.addEventListener('close', function () { document.getElementById('yctitle').focus(); });
+        dialog.addEventListener('submit', function (event) {
+            var form = event.target;
+            if (!form.matches('[data-draft-mute]')) return;
+            event.preventDefault();
+            var button = form.querySelector('button');
+            button.disabled = true;
+            message.textContent = '';
+            fetch(form.action, {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: new URLSearchParams(new FormData(form))
+            }).then(function (response) {
+                return response.json().then(function (result) {
+                    if (!response.ok || result.code !== 1) throw new Error();
+                    form.closest('.aw-draft-row').remove();
+                    if (!dialog.open) return;
+                    if (dialog.querySelector('.aw-draft-row')) {
+                        close.focus();
+                        message.textContent = '已关闭这份草稿的提醒。';
+                    } else {
+                        dialog.close();
+                    }
+                });
+            }).catch(function () {
+                message.textContent = '提醒设置保存失败，请重试。';
+                button.disabled = false;
+            });
+        });
+        dialog.showModal();
+    }
+
+    document.addEventListener('DOMContentLoaded', openPicker);
+
     window.AuthorDrafts = {
         init: function (editor, draftConfig) {
             if (!draftConfig.enabled) return;
@@ -125,6 +168,18 @@
             });
             form.addEventListener('submit', function (event) {
                 if (event.defaultPrevented) return;
+                if (waitingToSubmit || (saving && !config.draftId)) {
+                    event.preventDefault();
+                    if (waitingToSubmit) return;
+                    waitingToSubmit = true;
+                    var submitter = event.submitter;
+                    pendingSave.then(function () {
+                        waitingToSubmit = false;
+                        if (form.requestSubmit) form.requestSubmit(submitter || undefined);
+                        else form.querySelector('[type="submit"]').click();
+                    });
+                    return;
+                }
                 submitted = true;
                 window.clearTimeout(timer);
                 dirty = false;

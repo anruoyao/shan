@@ -3127,6 +3127,14 @@
 .author-v2 .aw-draft-empty__mark { display: grid; place-items: center; width: 54px; height: 54px; border: 1px solid #c9e5cf; border-radius: 50%; color: #16883a; font-size: 23px; }
 .author-v2 .aw-draft-empty h3 { margin: 14px 0 3px; font-size: 16px; }
 .author-v2 .aw-draft-empty p { margin: 0 0 17px; color: var(--aw-muted); font-size: 13px; }
+.author-v2 .aw-draft-picker { width: min(720px, calc(100% - 32px)); max-height: min(80vh, 720px); padding: 20px; border: 1px solid var(--aw-line-2); border-radius: 12px; background: #fff; color: var(--aw-ink); }
+.author-v2 .aw-draft-picker[open] { display: flex; flex-direction: column; }
+.author-v2 .aw-draft-picker::backdrop { background: rgba(18, 25, 33, .54); }
+.author-v2 .aw-draft-picker__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.author-v2 .aw-draft-picker__head h2 { margin: 0; font-size: 20px; }
+.author-v2 .aw-draft-picker__list { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.author-v2 .aw-draft-picker__foot { padding-top: 12px; }
+.author-v2 #draftPickerMessage:empty { display: none; }
 .author-v2 .aw-editor-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .author-v2 .aw-save-state { color: var(--aw-muted); font-size: 12px; }
 .author-v2 .aw-save-state[data-state="saved"] { color: #16883a; }
