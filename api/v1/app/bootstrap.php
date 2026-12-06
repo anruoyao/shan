@@ -309,6 +309,7 @@ function app_api_dispatch()
         'me' => 'app_api_me',
         'home' => 'app_api_home',
         'categories' => 'app_api_categories',
+        'category/store' => 'app_api_category_store',
         'books' => 'app_api_books',
         'rank' => 'app_api_rank',
         'search' => 'app_api_search',

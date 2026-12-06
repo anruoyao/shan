@@ -43,6 +43,7 @@ function app_api_home()
 {
     global $dsql;
     require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+    require_once ROOT_PATH . '/wap/include/home.fun.php';
 
     $channel = app_api_str('channel', 'boy');
     if (!in_array($channel, array('boy', 'girl'), true)) {
@@ -52,11 +53,17 @@ function app_api_home()
     $scope = sh_wap_catalog_code_scope(array_keys($categories));
     $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time';
 
-    $banner = $dsql->all("select $fields from ay_content where status=1 $scope and isheadline=1 order by id desc limit 5", 1);
+    $banner = $dsql->all("select $fields from ay_content where status=1 $scope and isheadline=1 order by id desc limit 4", 1);
     if (!$banner) {
-        $banner = $dsql->all("select $fields from ay_content where status=1 $scope order by visits desc,id desc limit 5", 1);
+        $banner = $dsql->all("select $fields from ay_content where status=1 $scope order by visits desc,id desc limit 4", 1);
     }
-    $bestsellers = $dsql->all("select $fields from ay_content where status=1 $scope and isrecommend=1 order by id desc limit 8", 1);
+    $placements = sh_wap_home_placements($fields);
+    $allCategories = sh_wap_catalog_categories();
+    $recommendations = array();
+    foreach (array('bjlj', 'rdjx', 'hrlz', 'qljz') as $flag) {
+        $recommendations[$flag] = app_api_book_cards($placements[$flag], $allCategories);
+    }
+    $newBooks = $dsql->all("select $fields from ay_content where status=1 $scope" . sh_wap_catalog_signed_scope() . ' order by create_time desc,id desc limit 12', 1);
     $latest = $dsql->all("select $fields from ay_content where status=1 $scope order by update_time desc,id desc limit 12", 1);
 
     $categoryList = array();
@@ -66,7 +73,7 @@ function app_api_home()
             'id' => intval($scode),
             'name' => $category['name']
         );
-        $rows = $dsql->all("select $fields from ay_content where status=1" . sh_wap_catalog_scope($scode) . " order by update_time desc,id desc limit 6", 1);
+        $rows = $dsql->all("select $fields from ay_content where status=1 $scope" . sh_wap_catalog_scope($scode) . " order by update_time desc,id desc limit 6", 1);
         $categoryBooks[] = array(
             'category_id' => intval($scode),
             'category' => $category['name'],
@@ -78,7 +85,10 @@ function app_api_home()
         'channel' => $channel,
         'categories' => $categoryList,
         'banners' => app_api_book_cards($banner, $categories),
-        'bestsellers' => app_api_book_cards($bestsellers, $categories),
+        'bestsellers' => app_api_book_cards($placements['isrecommend'], $allCategories),
+        'trend' => app_api_book_cards($placements['isheadline'], $allCategories),
+        'recommendations' => $recommendations,
+        'new_books' => app_api_book_cards($newBooks, $allCategories),
         'latest' => app_api_book_cards($latest, $categories),
         'category_books' => $categoryBooks
     ));
@@ -98,6 +108,23 @@ function app_api_categories()
         );
     }
     app_api_ok(array('list' => $items));
+}
+
+function app_api_category_store()
+{
+    require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+    $categories = sh_wap_catalog_categories();
+    $scode = app_api_int('category_id');
+    if (!isset($categories[$scode])) {
+        app_api_fail(404, '分类不存在');
+    }
+    $settings = sh_wap_catalog_settings($scode);
+    $shelves = array();
+    foreach (array_keys(sh_wap_catalog_sections()) as $section) {
+        $rows = sh_wap_catalog_recommendations($scode, $section, 20, $settings);
+        $shelves[$section] = app_api_book_cards($rows, $categories);
+    }
+    app_api_ok(array('shelves' => $shelves));
 }
 
 function app_api_books()
@@ -176,6 +203,10 @@ function app_api_rank()
         $codes = array_keys($categories);
         $scope .= sh_wap_catalog_code_scope($codes);
         $bookScope .= sh_wap_catalog_code_scope($codes, 'b.');
+    }
+
+    if ($type === 'new' && app_api_int('signed') === 1) {
+        $scope .= sh_wap_catalog_signed_scope();
     }
 
     $rows = array();
