@@ -413,7 +413,7 @@ namespace {
         $pending = $editor->assigned['pbarr'];
         check($pending['xid'] && strpos($pending['sortlist'], 'Late review') !== false && strpos($pending['sortlist'], 'Scheduled first') === false, '待审列表缺少批量操作入口或错误显示已审核的预约章');
         edit_chapter($before, 16);
-        check(chapter_status(16) === 2 && original_times(16) === array($due), '签约作者改稿后应重新审核且不改发布时间');
+        check(chapter_status(16) === 3 && original_times(16) === array($due), '签约作者改稿后应免审并保留预约时间');
 
         $fixtureNow = '2030-01-01 09:59:59';
         check(run_queue() === '暂无内容' && chapter_status(11) === 3 && chapter_status(17) === 1, '到点前或历史公开章行为错误');
@@ -427,10 +427,11 @@ namespace {
                 with_chapter_connection($other, static function () { moderate(21, 0); });
             }
         };
-        check(sh_chapter_run_publish_job($job, $fixtureNow) === array(11, 18), '任务不能重复发布迟审章，也不能发布写入前撤回的章节');
+        check(sh_chapter_run_publish_job($job, $fixtureNow) === array(11, 16, 18), '任务不能重复发布迟审章，也不能发布写入前撤回的章节');
         check(chapter_status(11) === 1 && original_times(11) === array(), '到点未发布首章或重复处理已公开记录');
+        check(chapter_status(16) === 1 && original_times(16) === array(), '签约作者改稿预约未在到点自动发布');
         check(chapter_status(15) === 3 && original_times(15) === array($due, $later), '同章重复预约应保留到最晚的时间');
-        foreach (array(13 => 2, 14 => 0, 16 => 2, 21 => 0) as $xid => $status) {
+        foreach (array(13 => 2, 14 => 0, 21 => 0) as $xid => $status) {
             check(chapter_status($xid) === $status && original_times($xid) === array($due), "到点未审或撤回的章 $xid 被发布或清除");
         }
         check(chapter_status(17) === 1 && original_times(17) === array() && original_times(99) === array(), '历史公开或孤儿记录清理错误');
@@ -444,11 +445,11 @@ namespace {
         check((int) $dsql->one('select read_xxx from ay_member where ucode=5')['read_xxx'] === 1, '公开后应只累计一次阅读');
         session('pboot_ucode', 5);
         check(strpos(url2disk(11), 'FIXTURE_BODY') !== false && strpos(ajaxcontent(1, 11), 'FIXTURE_BODY') !== false, '发布后正文补载恢复失败');
-        check(strpos(sbyou_NET_newList(25), 'Scheduled first') !== false && sh_chapter_count(1) === 3 && strpos(sh_chapter_list(1), 'Scheduled first') !== false, '发布后首章或公开列表未更新');
+        check(strpos(sbyou_NET_newList(25), 'Scheduled first') !== false && sh_chapter_count(1) === 4 && strpos(sh_chapter_list(1), 'Scheduled first') !== false, '发布后首章或公开列表未更新');
         pc_wap_body(13, false);
         moderate(13);
         pc_wap_body(13, true);
-        batch(array(14, 16, 21));
+        batch(array(14, 21));
         check(chapter_status(13) === 1 && chapter_status(14) === 1 && chapter_status(16) === 1 && chapter_status(21) === 1, '迟审或撤回后复审没有立即公开');
         check(run_queue() === '暂无内容' && original_times(13) === array(), '迟审后的任务重跑或清理失败');
         $fixtureNow = $later;
@@ -498,7 +499,16 @@ namespace {
         action(static function () use ($before) { yc_add_fun(5, $before); }, 'success');
         $dsql->beforeWrite = null;
         $new = (int)$dsql->one("select xid from ay_article where xtitle='New appointment'")['xid'];
-        check(chapter_status($new) === 2 && original_times($new) === array('2030-01-01 12:00:00'), '新预约未保持待审或分钟精度时间错误');
+        check(chapter_status($new) === 3 && original_times($new) === array('2030-01-01 12:00:00'), '签约作者新预约未免审或分钟精度时间错误');
+        check(ajaxcontent(1, $new) === false, '签约作者预约章节到时前不可见');
+        $fixtureNow = '2030-01-01 12:00:00';
+        check(sh_chapter_run_publish_job(new ChapterTestPublishJobDatabase(), $fixtureNow) === array($new) && chapter_status($new) === 1, '签约作者预约章节未在到时自动发布');
+        $dsql->amd('update ay_member set sign=2 where ucode=5');
+        $_POST = array('yctitle' => 'Ordinary appointment', 'yccontent' => 'FIXTURE_BODY ordinary appointment', 'ycscode' => '1', 'ycid' => '1', 'ycupdate' => '2030-01-01 13:00');
+        action(static function () use ($before) { yc_add_fun(5, $before); }, 'success');
+        $ordinaryAppointment = (int)$dsql->one("select xid from ay_article where xtitle='Ordinary appointment'")['xid'];
+        check(chapter_status($ordinaryAppointment) === 2 && original_times($ordinaryAppointment) === array('2030-01-01 13:00:00'), '普通作者预约章节不应绕过人工审核');
+        $dsql->amd('update ay_member set sign=3 where ucode=5');
         $_POST = array('yctitle' => 'Queue insert failure', 'yccontent' => 'FIXTURE_BODY failed', 'ycscode' => '1', 'ycid' => '1', 'ycupdate' => '2030-01-01 12:00');
         $dsql->query("create trigger fixture_queue_failure before insert on ay_member_add_update for each row
             signal sqlstate '45000' set message_text='fixture queue unavailable'");
@@ -530,6 +540,7 @@ namespace {
         chapter_fixture(52, 3, $due);
         chapter_fixture(53, 2, $due);
         $dsql->amd('update ay_member set sign=2 where ucode=5');
+        $fixtureNow = '2030-01-01 12:00:00';
         $job = new ChapterTestPublishJobDatabase();
         $job->afterWrite = static function ($sql, $affected) use ($other, $before, $due) {
             if (!$affected || !preg_match('/where xid=(51|52) and status=3/', $sql, $match)) {

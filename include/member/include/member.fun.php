@@ -2684,8 +2684,9 @@ function yc_add_fun($uid,$book){
         $xid=$dsql->insertId();
         if($publishAt!==''){
             $sqlPublishAt=author_sql_text($publishAt);
+            $appointmentStatus=$member['sign']==3?3:2;
             if(!$dsql->amd("insert into ay_member_add_update (xid,update_time) values ($xid,$sqlPublishAt)") ||
-                !$dsql->amd("update ay_article set status=2 where xid=$xid and status=4 limit 1")){
+                !$dsql->amd("update ay_article set status=$appointmentStatus where xid=$xid and status=4 limit 1")){
                 $dsql->query('ROLLBACK');
                 error('预约发布失败，请删除未完成的章节后重试！',-1,3);
             }
@@ -2746,12 +2747,15 @@ function yc_edit_fun($uid,$book,$chapter){
         $previousLength=author_stored_chapter_length($previous);
         $member=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
         require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
-        $hasAppointment=sh_chapter_has_appointment_sql('a');
         $guard=sh_chapter_status_change_guard_sql('a');
-        // 尚未兑现的有效预约改稿后待审，未完成的预约可以编辑但保持原状态。
+        // 未完成的预约保持不可发布；签约作者改稿免审，未来预约继续等待到点发布。
         $status="case when a.status=4 then 4 else 2 end";
         if($member['sign']==3){
-            $status="case when a.status=4 then 4 when a.status<>1 and $hasAppointment then 2 else 1 end";
+            $now=get_datetime();
+            $validTime=sh_chapter_valid_appointment_time_sql();
+            $status="case when a.status=4 then 4 when exists (
+                select 1 from ay_member_add_update q where q.xid=a.xid and q.update_time>'$now' and ($validTime)=1
+            ) then 3 else 1 end";
         }
         $authorSay=trim(strip_tags(author_post_text('author_say')));
         $authorSay=str_replace(array("'",'"'),'',$authorSay);
