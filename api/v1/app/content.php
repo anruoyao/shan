@@ -27,7 +27,6 @@ function app_api_book_card($row, $categories = null)
         'tags' => array_slice($tags, 0, 4),
         'visits' => intval(isset($row['visits']) ? $row['visits'] : 0),
         'subscribe_count' => intval(isset($row['num_dy']) ? $row['num_dy'] : 0),
-        'collection_count' => intval(isset($row['num_dy']) ? $row['num_dy'] : 0),
         'recommendation_count' => intval(isset($row['likes']) ? $row['likes'] : 0)
     );
 }
@@ -318,6 +317,7 @@ function app_api_book()
 
     $categories = sh_wap_catalog_categories();
     $card = app_api_book_card($book, $categories);
+    $card['description'] = app_api_text($book['description'] ?? '');
     $count = $dsql->one("select count(*) as c from ay_article where status=1 and id=$id", 1);
     $chapterCount = $count ? intval($count['c']) : 0;
     $first = $dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid asc limit 1", 1);
@@ -371,6 +371,7 @@ function app_api_book()
     $card['shelved'] = $shelved;
     $card['bought_full'] = $boughtFull;
     $card['read_chapter_id'] = $readXid;
+    $card['collection_count'] = intval($book['score'] ?? 0);
 
     $ownerId = intval($book['uid'] ?? 0);
     $owner = $ownerId ? $dsql->one("select sign from ay_member where ucode=$ownerId limit 1", 1) : null;
