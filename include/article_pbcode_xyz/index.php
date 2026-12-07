@@ -61,12 +61,14 @@ if(strstr($content,'http')){
 content_page();
 
 
+	require_once dirname(__DIR__) . '/paragraph-comment.fun.php';
+	$visible=sh_paragraph_comment_visible_sql();
 	$arr=explode('</p>',$content);
 	$ii=0;
 	$content='';
 	foreach($arr as $xx){
 		$ii++;
-		$x=$dsql->one("select count(*) from ay_member_xidcmt where xid=$xid and idx=$ii",1);
+		$x=$dsql->one("select count(*) from ay_member_xidcmt where xid=$xid and idx=$ii and $visible",1);
 		$count=$x['count(*)'];
 		$xx=str_replace('<p>','<p onclick="xidcmt(event,'.$xid.','.$ii.')">',$xx);
 		$content.=$xx;

@@ -2,6 +2,8 @@
 
 defined('IS_INDEX') || exit('Forbidden');
 
+require_once dirname(__DIR__, 3) . '/include/paragraph-comment.fun.php';
+
 function app_api_paragraph_hash($text)
 {
     $text = preg_replace('/[\p{Z}\x09-\x0d]+/u', '', $text);
@@ -30,12 +32,18 @@ function app_api_paragraph_hashes($html)
     return $hashes;
 }
 
-function app_api_paragraph_comment_payload($row)
+function app_api_paragraph_comment_payload($row, $viewerId)
 {
-    $author = trim((string) ($row['nickname'] ?? ''));
+    $author = app_api_text($row['nickname'] ?? '', 60);
+    $avatar = trim((string) ($row['headpic'] ?? ''));
+    if (strpos($avatar, '//') === 0) {
+        $avatar = 'https:' . $avatar;
+    }
     return array(
         'id' => intval($row['id']),
-        'author' => $author === '' ? '读者' : app_api_text($author, 60),
+        'author' => $author === '' ? '读者' : $author,
+        'avatar' => $avatar === '' ? '' : app_api_cover($avatar),
+        'is_mine' => $viewerId > 0 && $viewerId === intval($row['uid'] ?? 0),
         'text' => html_entity_decode(strip_tags($row['comment']), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
         'created_at' => $row['update_time']
     );
@@ -50,18 +58,24 @@ function app_api_paragraph_comments()
         app_api_fail(405, '请使用 GET 或 POST 请求');
     }
     $xid = filter_var(app_api_input('chapter_id'), FILTER_VALIDATE_INT, array('options' => array('min_range' => 1)));
-    $idx = filter_var(app_api_input('paragraph', 0), FILTER_VALIDATE_INT, array('options' => array('min_range' => 0)));
+    $idx = filter_var(app_api_input('paragraph', 0), FILTER_VALIDATE_INT, array('options' => array(
+        'min_range' => 0, 'max_range' => SH_PARAGRAPH_COMMENT_DELETED_BIT - 1
+    )));
     if ($xid === false || $idx === false || ($method === 'POST' && $idx === 0)) {
         app_api_fail(400, '章节或段落参数有误');
     }
     $user = app_api_current_user($method === 'POST');
+    $viewerId = intval($user['ucode'] ?? 0);
+    if ($method === 'POST' && $viewerId <= 0) {
+        app_api_fail(401, '请先登录');
+    }
     $chapter = app_api_chapter_payload($xid, false);
     if ($chapter['locked']) {
         app_api_fail(403, $chapter['tip'] ?: '请解锁本章后查看段评');
     }
 
     $hashes = app_api_paragraph_hashes($chapter['content']);
-    $visible = "update_time >= '1000-01-01'";
+    $visible = sh_paragraph_comment_visible_sql();
     if ($idx === 0) {
         $counts = array();
         if ($hashes) {
@@ -83,6 +97,23 @@ function app_api_paragraph_comments()
     }
 
     if ($method === 'POST') {
+        $deletedIdx = $idx + SH_PARAGRAPH_COMMENT_DELETED_BIT;
+        if (app_api_str('action') === 'delete') {
+            $inputId = app_api_input('comment_id');
+            $id = is_int($inputId) || is_string($inputId)
+                ? filter_var($inputId, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1)))
+                : false;
+            if ($id === false) {
+                app_api_fail(400, '段评参数有误');
+            }
+            $deleted = $dsql->amd("update ay_member_xidcmt set idx=$deletedIdx
+                where id=$id and xid=$xid and idx=$idx and uid=$viewerId and $visible limit 1");
+            if (!$deleted) {
+                app_api_fail(404, '段评不存在或已删除');
+            }
+            app_api_ok();
+        }
+
         $text = app_api_input('text');
         if (!is_string($text) || !mb_check_encoding($text, 'UTF-8')) {
             app_api_fail(422, '请输入评论内容');
@@ -102,35 +133,43 @@ function app_api_paragraph_comments()
         if (mb_strlen($encoded, 'UTF-8') > 1000) {
             app_api_fail(422, '评论中的表情或特殊符号过多，请缩短后重试');
         }
-        $uid = intval($user['ucode']);
         $hex = bin2hex($encoded);
         $now = get_datetime();
+        // 删除后仍按原段落和发布时间限流。
         $saved = $dsql->amd("insert into ay_member_xidcmt (xid,idx,comment,uid,update_time)
-            select a.xid,$idx,X'$hex',$uid,'$now' from ay_article a
+            select a.xid,$idx,X'$hex',$viewerId,'$now' from ay_article a
             inner join ay_content b on b.id=a.id and b.status=1
             where a.xid=$xid and a.status=1 and (select count(*) from ay_member_xidcmt c
-                where c.uid=$uid and c.update_time >= date_sub('$now', interval 1 minute)
-                and ((c.xid=$xid and c.idx=$idx and binary c.comment=X'$hex')
+                where c.uid=$viewerId and c.update_time >= date_sub('$now', interval 1 minute)
+                and ((c.xid=$xid and c.idx in ($idx,$deletedIdx) and binary c.comment=X'$hex')
                     or c.update_time >= date_sub('$now', interval 10 second)))=0");
         if (!$saved) {
             app_api_fail(429, '请稍后再试，避免重复发表');
         }
         app_api_ok(app_api_paragraph_comment_payload(array(
             'id' => $dsql->insertId(),
-            'nickname' => $user['nickname'],
+            'uid' => $viewerId,
+            'nickname' => $user['nickname'] ?? '',
+            'headpic' => $user['headpic'] ?? '',
             'comment' => $encoded,
             'update_time' => $now
-        )));
+        ), $viewerId));
     }
 
     $cursor = max(0, app_api_int('before'));
     $older = $cursor > 0 ? "and c.id<$cursor" : '';
-    $rows = (array) $dsql->all("select c.id,c.comment,c.update_time,m.nickname
+    $visibleList = sh_paragraph_comment_visible_sql('c');
+    $rows = (array) $dsql->all("select c.id,c.uid,c.comment,c.update_time,m.nickname,m.headpic
         from ay_member_xidcmt c left join ay_member m on m.ucode=c.uid
-        where c.xid=$xid and c.idx=$idx and c.$visible $older
+        where c.xid=$xid and c.idx=$idx and $visibleList $older
         order by c.id desc limit 21", 1);
-    $page = array_map('app_api_paragraph_comment_payload', array_slice($rows, 0, 20));
+    $page = array_map(function ($row) use ($viewerId) {
+        return app_api_paragraph_comment_payload($row, $viewerId);
+    }, array_slice($rows, 0, 20));
+    $total = $dsql->one("select count(*) as total from ay_member_xidcmt
+        where xid=$xid and idx=$idx and $visible", 1);
     app_api_ok(array(
+        'total' => intval($total['total'] ?? 0),
         'list' => $page,
         'next_before' => count($rows) > 20 ? $page[19]['id'] : null
     ));

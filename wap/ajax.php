@@ -120,6 +120,7 @@ if($my=='axd_free'){
 	$xxx=axd_session($id,$xid);
 }
 if($my=='hf'){
+	require_once dirname(__DIR__) . '/include/paragraph-comment.fun.php';
 	$id=gpvar('id');
 	$recom=gpvar('recom');
 	$re=gpvar('re');
@@ -130,6 +131,13 @@ if($my=='hf'){
 		global $dsql,$pcbaseall;
 		if(!$id){
 			return;
+		}
+		if($pp){
+			$id=filter_var($id,FILTER_VALIDATE_INT,array('options'=>array('min_range'=>1)));
+			if($id===false){
+				return 'reload';
+			}
+			$visible=sh_paragraph_comment_visible_sql();
 		}
 		$rei_d='rei'.'d';
 		$uidc=session('pboot_ucode');
@@ -153,10 +161,14 @@ if($my=='hf'){
 			}
 			$time=date('Y-m-d H:i:s');
 			if($pp){
-				$uidc_=session('pboot_ucode');
-				$x1="id,re_id,comment,uid,status,update_time";
-				$x2="'$id','$re','$recom','$uidc_',1,'$time'";
-				$dsql->amd("insert into ay_member_xidcmt_re ($x1) values ($x2)");
+				$uidc_=intval(session('pboot_ucode'));
+				$replyTo=intval($re);
+				$replyHex=bin2hex(stripslashes($recom));
+				$added=$dsql->amd("insert into ay_member_xidcmt_re (id,re_id,comment,uid,status,update_time)
+					select id,$replyTo,X'$replyHex',$uidc_,1,'$time' from ay_member_xidcmt where id=$id and $visible");
+				if(!$added){
+					return 'reload';
+				}
 			}else{
 				$x1="id,re_id,comment,uid,likes,oppose,status,update_time";
 				$x2="'$id','$re','$recom','$uidc',0,0,1,'$time'";
@@ -176,7 +188,10 @@ if($my=='hf'){
 			return $xxx;
 		}
 		if($pp){
-			$x=$dsql->one("select * from ay_member_xidcmt where id=$id limit 1",1);
+			$x=$dsql->one("select * from ay_member_xidcmt where id=$id and $visible limit 1",1);
+			if(!$x){
+				return 'reload';
+			}
 			$comment=$x[comment];
 			$uid=$x[uid];
 			$update_time=$x[update_time];
@@ -502,9 +517,11 @@ if($my=='sutodychapter'){
 	}
 }
 if($my=='xidcmt'){
+	require_once dirname(__DIR__) . '/include/paragraph-comment.fun.php';
+	$visible=sh_paragraph_comment_visible_sql();
 	$xid=gpvar('xid');
 	$idx=gpvar('idx');
-	$dd=$dsql->all("select * from ay_member_xidcmt where xid=$xid and idx=$idx order by id desc",1);
+	$dd=$dsql->all("select * from ay_member_xidcmt where xid=$xid and idx=$idx and $visible order by id desc",1);
 	foreach($dd as $xx){
 		$id_=$xx[id];
 		$comment=$xx[comment];
@@ -583,9 +600,10 @@ if($my=='xidcmt'){
 	}
 }
 if($my=='idxcmt'){
+require_once dirname(__DIR__) . '/include/paragraph-comment.fun.php';
 	$uid=session('pboot_ucode');
 	$xid=gpvar('xid');
-	$idx=gpvar('idx');
+	$idx=filter_var(gpvar('idx'),FILTER_VALIDATE_INT,array('options'=>array('min_range'=>1,'max_range'=>SH_PARAGRAPH_COMMENT_DELETED_BIT-1)));
 	$comment=gpvar('comment');
 	$checkcode=gpvar('checkcode');
 	$url=pbcode('article',$xid).'#xidcmt_'.$xid.'_'.$idx;
