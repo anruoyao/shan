@@ -1,0 +1,66 @@
+{include file='common/head.html'}
+<div class="layui-body">
+    <div class="layui-tab layui-tab-brief" lay-filter="tab">
+        <ul class="layui-tab-title">
+            <li lay-id="t1"><a href="?p=/MemberComment/index">评论列表</a></li>
+            <li lay-id="t2"><a href="?p=/MemberComment/re">评论回复</a></li>
+            <li class="layui-this" lay-id="t3">段评举报</li>
+        </ul>
+        <div class="layui-tab-content">
+            <div class="layui-tab-item layui-show">
+                {if([$paragraphReportReady])}
+                <table class="layui-table">
+                    <thead>
+                        <tr>
+                            <th>举报编号</th>
+                            <th>作品 / 章节 / 段落</th>
+                            <th>被举报段评</th>
+                            <th>举报原因</th>
+                            <th>举报人编号</th>
+                            <th>举报时间</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {if([$paragraphReports])}
+                        {foreach $paragraphReports(key,report)}
+                        <tr>
+                            <td>[report['id']]</td>
+                            <td>
+                                [report['book_title']] #[report['book_id']]<br>
+                                [report['chapter_title']] #[report['chapter_id']]<br>
+                                第 [report['paragraph']] 段
+                            </td>
+                            <td>
+                                #[report['comment_id']] · [report['author_name']]（[report['author_ucode']]）<br>
+                                [report['comment_created_at']]
+                                <div style="white-space:pre-wrap;overflow-wrap:anywhere">[report['comment_text']]</div>
+                            </td>
+                            <td>[report['reason']]</td>
+                            <td>[report['reporter_ucode']]</td>
+                            <td>[report['created_at']]</td>
+                        </tr>
+                        {/foreach}
+                        {else}
+                        <tr><td colspan="6" style="text-align:center">暂无段评举报</td></tr>
+                        {/if}
+                    </tbody>
+                </table>
+                {if([$paragraphReportPaging.total])}
+                <div class="page">
+                    <span class="page-status">共 {$paragraphReportPaging.total} 条，当前 {$paragraphReportPaging.current}/{$paragraphReportPaging.pages} 页</span>
+                    {if([$paragraphReportPaging.prev])}
+                    <a href="?p=/MemberComment/index&amp;paragraph_reports=1&amp;page={$paragraphReportPaging.prev}">前一页</a>
+                    {/if}
+                    {if([$paragraphReportPaging.next])}
+                    <a href="?p=/MemberComment/index&amp;paragraph_reports=1&amp;page={$paragraphReportPaging.next}">后一页</a>
+                    {/if}
+                </div>
+                {/if}
+                {else}
+                <p>段评举报尚未启用，请先执行数据库升级。</p>
+                {/if}
+            </div>
+        </div>
+    </div>
+</div>
+{include file='common/foot.html'}

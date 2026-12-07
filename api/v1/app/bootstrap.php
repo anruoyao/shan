@@ -319,6 +319,7 @@ function app_api_dispatch()
         'chapter/paragraph-comments' => 'app_api_paragraph_comments',
         'shelf/list' => 'app_api_shelf_list',
         'shelf/toggle' => 'app_api_shelf_toggle',
+        'shelf/sync' => 'app_api_shelf_sync',
         'progress' => 'app_api_progress_get',
         'progress/report' => 'app_api_progress_report',
         'pay/options' => 'app_api_pay_options',

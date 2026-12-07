@@ -24,6 +24,10 @@ class MemberCommentController extends Controller
     // 文章评论列表
     public function index()
     {
+        if (get('paragraph_reports') === '1') {
+            $this->displayParagraphReports();
+            return;
+        }
         if ((! ! $id = get('id', 'int')) && $result = $this->model->getComment($id)) {
             $this->assign('more', true);
             $this->assign('comment', $result);
@@ -37,6 +41,56 @@ class MemberCommentController extends Controller
             $this->assign('comments', $result);
         }
         $this->display('member/comment.html');
+    }
+
+    private function displayParagraphReports()
+    {
+        global $dsql;
+        require_once dirname(__DIR__, 4) . '/include/paragraph-comment-report.fun.php';
+
+        $ready = sh_paragraph_report_ready($dsql);
+        $reports = array();
+        $paging = array('total' => 0, 'current' => 1, 'pages' => 1, 'prev' => 0, 'next' => 0);
+        if ($ready) {
+            $count = $dsql->one('select count(*) as total from ay_member_xidcmt_report', 1);
+            $total = intval($count['total']);
+            if ($total > 0) {
+                $pageSize = 30;
+                $pages = (int) ceil($total / $pageSize);
+                $requestedPage = filter_var($_GET['page'] ?? 1, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1)));
+                $page = min($requestedPage ?: 1, $pages);
+                $offset = ($page - 1) * $pageSize;
+                $paging = array(
+                    'total' => $total,
+                    'current' => $page,
+                    'pages' => $pages,
+                    'prev' => $page > 1 ? $page - 1 : 0,
+                    'next' => $page < $pages ? $page + 1 : 0
+                );
+                // 快照按二进制读取，避免旧连接字符集丢失四字节字符。
+                $rows = $dsql->all("select r.id,r.comment_id,r.reporter_ucode,r.author_ucode,r.book_id,r.chapter_id,
+                    r.paragraph,r.reason,r.comment_created_at,r.created_at,
+                    cast(r.author_name as binary) as author_name,cast(r.comment_text as binary) as comment_text,
+                    b.title as book_title,a.xtitle as chapter_title
+                    from ay_member_xidcmt_report r
+                    left join ay_article a on a.xid=r.chapter_id and a.id=r.book_id
+                    left join ay_content b on b.id=r.book_id
+                    order by r.id desc limit $offset,$pageSize", 1);
+                $reasons = sh_paragraph_report_reasons();
+                foreach ($rows as $row) {
+                    $row['reason'] = $reasons[$row['reason']] ?? $row['reason'];
+                    $row['book_title'] = $row['book_title'] ?? '作品';
+                    $row['chapter_title'] = $row['chapter_title'] ?? '章节';
+                    $reports[] = array_map(static function ($value) {
+                        return htmlspecialchars((string) $value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                    }, $row);
+                }
+            }
+        }
+        $this->assign('paragraphReportReady', $ready);
+        $this->assign('paragraphReports', $reports);
+        $this->assign('paragraphReportPaging', $paging);
+        $this->display('member/paragraph_reports.html');
     }
 
     public function re()
