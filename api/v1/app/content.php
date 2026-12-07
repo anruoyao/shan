@@ -461,15 +461,17 @@ function app_api_catalog()
 
 function app_api_chapter()
 {
-    global $dsql, $jsonline, $chapter_jb, $free_chapter, $vip_all;
-
-    $xid = app_api_int('id');
-    if (!$xid) {
-        $xid = app_api_int('chapter_id');
-    }
+    $xid = app_api_int('id') ?: app_api_int('chapter_id');
     if (!$xid) {
         app_api_fail(400, '缺少章节ID');
     }
+    app_api_ok(app_api_chapter_payload($xid));
+}
+
+function app_api_chapter_payload($xid, $includeNavigation = true)
+{
+    global $dsql, $jsonline, $chapter_jb, $free_chapter, $vip_all;
+
     $article = $dsql->one("select xid,id,xtitle,content,status from ay_article where xid=$xid limit 1", 1);
     if (!$article || intval($article['status']) !== 1) {
         app_api_fail(404, '章节不存在');
@@ -537,11 +539,15 @@ function app_api_chapter()
     // 不复用 reptags()，避免每次章节请求遍历全站标签并逐条查询数据库。
     $final = preg_replace('/\{\d{1,6}\}/', '', $final);
 
+    if (!$includeNavigation) {
+        return array('content' => $final, 'locked' => $locked, 'tip' => $tip);
+    }
+
     $prev = $dsql->one("select xid from ay_article where status=1 and id=$bookId and xid<$xid order by xid desc limit 1", 1);
     $next = $dsql->one("select xid from ay_article where status=1 and id=$bookId and xid>$xid order by xid asc limit 1", 1);
     $balance = $user ? intval($user['jinbi']) : 0;
 
-    app_api_ok(array(
+    return array(
         'book_id' => $bookId,
         'book_title' => app_api_text($book['title']),
         'chapter_id' => $xid,
@@ -556,5 +562,5 @@ function app_api_chapter()
         'prev_chapter_id' => $prev ? intval($prev['xid']) : 0,
         'next_chapter_id' => $next ? intval($next['xid']) : 0,
         'update_time' => $book['update_time']
-    ));
+    );
 }

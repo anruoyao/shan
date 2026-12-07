@@ -316,6 +316,7 @@ function app_api_dispatch()
         'book' => 'app_api_book',
         'catalog' => 'app_api_catalog',
         'chapter' => 'app_api_chapter',
+        'chapter/paragraph-comments' => 'app_api_paragraph_comments',
         'shelf/list' => 'app_api_shelf_list',
         'shelf/toggle' => 'app_api_shelf_toggle',
         'progress' => 'app_api_progress_get',
