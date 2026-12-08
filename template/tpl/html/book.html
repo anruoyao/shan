@@ -71,11 +71,14 @@ if (!empty($GLOBALS['pay_ready'])) {
 						<div><span>章节</span><b><?php echo $sh_chapter_total;?></b></div>
 					</div>
 					<div class="sh-bookhero__actions">
-						<?php if ($sh_firstid) { ?>
-						<a class="sh-btn sh-btn--primary" href="<?php echo sh_e($sh_first_url);?>"
+						<?php if ($sh_firstid) {
+							require_once ROOT_PATH . '/include/reading-progress.fun.php';
+							$sh_reading_owner = intval(session('pboot_ucode'));
+						?>
+						<a class="sh-btn sh-btn--primary" href="<?php echo sh_e($sh_first_url . ($sh_reading_owner ? '#read-resume-pending' : ''));?>"
 							data-reading-cta data-book-id="<?php echo $sh_book_id;?>"
-							data-owner="<?php echo intval(session('pboot_ucode'));?>"
-							data-chapter-url="<?php echo sh_e(str_replace('987654321', '{chapter}', sh_article_url(987654321)));?>">开始阅读</a>
+							data-owner="<?php echo $sh_reading_owner;?>"
+							data-chapter-url="<?php echo sh_e(sh_reading_progress_chapter_url_template($sh_firstid, $sh_first_url));?>">开始阅读</a>
 						<?php } ?>
 						<a class="sh-btn mb{pboot:loginstatus}{pboot:registerstatus}" href="javascript:vlof('f','<?php echo $sh_book_id;?>','');">收藏</a>
 						<?php if ($sh_subscribe_url) { ?>
@@ -192,4 +195,4 @@ if (!empty($GLOBALS['pay_ready'])) {
 <script type="text/javascript">
 vlof('v', '<?php echo $sh_book_id;?>', 'no');
 </script>
-<script src="/static/reading-progress.js?v=20261208a" defer></script>
+<script src="/static/reading-progress.js?v=20261208b" defer></script>

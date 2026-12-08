@@ -57,3 +57,17 @@
 - 在隔离 MySQL 5.5 上连续执行两次正向迁移，运行了保留数据的回滚核对脚本。`tests/reading-progress.php` 在 PHP 7.4 环境验证了旧记录读取、同书账号隔离、已下架或不属于该作品的章节校验、重复和过期写入、向前重读、单本删除和清空后的离线重放。
 - PHP 8.3 `php -l` 和 Node `--check` 检查通过。`tests/reading-progress-web.cjs` 使用 Firefox 和本地夹具，覆盖 PC 和 WAP 横向、纵向翻页的续读、本地与账号隔离、离线重试、删除及失效章节回退。运行方式为启动 geckodriver 后执行 `WEBDRIVER_URL=http://127.0.0.1:4461 node tests/reading-progress-web.cjs`。
 - 本地站点的 PC `/book001/`、`/?pbcode/article/8154/` 与 WAP `/wap/?pbcode/contents/11/9659.html`、`/wap/?pbcode/article/28343/` 均返回 200 并渲染新版标记。两套 API 均拒绝未登录读取，网页写入缺少专用请求头时返回 `code=403`。部署后仍需使用测试账号在目标服务器上复验跨端流程。
+
+### 续读修复更新
+
+已执行 `20261208_reading_progress.sql` 的站点直接更新代码并清理模板编译缓存。
+
+```sh
+git fetch origin feat/continue-reading
+git merge --ff-only FETCH_HEAD
+find runtime/complile -type f -name '*.php' -delete
+```
+
+如果这是首次部署续读功能，先完成上面的建表步骤。发布新版 App 时，使用大于服务器当前发布版本的 Android `versionCode`，以便已安装用户收到更新。用同一测试账号在新版 App 阅读到第三章，退出阅读器后从 PC 和 WAP 的作品详情进入，核对章节与章内位置。
+
+本地 Firefox 回归覆盖慢请求、陈旧浏览器缓存、App 迟到上传、首次阅读和主动选择目录章节。网页临时打开的首章不会自动覆盖已存在的账号进度。

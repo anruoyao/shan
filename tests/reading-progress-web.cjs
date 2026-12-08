@@ -14,6 +14,7 @@ const requests = [];
 const records = new Map();
 let offline = false;
 let getDelay = 0;
+let failedGets = 0;
 let rejectChapter;
 let deletedAt = 0;
 
@@ -45,7 +46,12 @@ const server = http.createServer(async (req, res) => {
         const entry = {method: req.method, owner, headers: req.headers, body: chunks.length ? JSON.parse(Buffer.concat(chunks)) : null};
         requests.push(entry);
         if (req.method === 'GET' && getDelay) await new Promise((resolve) => setTimeout(resolve, getDelay));
-        if (offline) { res.writeHead(503); res.end(); return; }
+        if (offline || (req.method === 'GET' && failedGets > 0)) {
+            if (failedGets > 0 && req.method === 'GET') failedGets--;
+            res.writeHead(503);
+            res.end();
+            return;
+        }
         let previous = records.get(owner);
         let code = owner === 99 ? 401 : 0;
         if (entry.body) {
@@ -65,10 +71,10 @@ const server = http.createServer(async (req, res) => {
     const chapter = Number(url.searchParams.get('chapter') || 11);
     if (chapter === 999) { res.writeHead(404); res.end('Not found'); return; }
     const reader = `/chapter?owner=${owner}${wap ? '&wap=1' : ''}&chapter=`;
-    const meta = `data-book-id="7" data-owner="${owner}"`;
+    const meta = `data-book-id="7" data-owner="${owner}" data-chapter-url="${reader}{chapter}"`;
     const title = `<a id="detail" href="/detail?owner=${owner}${wap ? '&wap=1' : ''}">回书页</a>`;
     if (url.pathname === '/detail') {
-        res.end(`<a id="read" data-reading-cta ${meta} data-chapter-url="${reader}{chapter}" href="${reader}11">开始阅读</a>${footer}<script src="/wap-common.js"></script>`);
+        res.end(`<a id="read" data-reading-cta ${meta} href="${reader}11${owner ? '#read-resume-pending' : ''}">开始阅读</a>${footer}<script src="/wap-common.js"></script>`);
     } else if (wap) {
         res.end(`<!doctype html><link rel="stylesheet" href="/wap.css"><script src="/wap-common.js"></script>
             <body id="Body"><div id="content-box" class="content-box ${url.searchParams.get('mode') || 'lr'}" data-reading-reader ${meta} data-chapter-id="${chapter}">
@@ -151,14 +157,58 @@ async function command(method, route, body) {
         await go('/detail?owner=41');
         await eventually(async () => (await local(memberKey))?.progress?.chapter_id === 0);
         assert.equal(await label(), '开始阅读');
-        await exec('localStorage.removeItem(arguments[0])', [memberKey]);
-        records.set(41, progress(12, 400, 20));
-        getDelay = 500;
-        await go('/detail?owner=41');
-        await click();
-        await eventually(async () => (await command('GET', `${session}/url`)).endsWith('chapter=12#read-resume'));
-        getDelay = 0;
-        await eventually(async () => (await exec('return window.scrollY')) > 100);
+        for (const wap of ['', '&wap=1']) {
+            if (wap) await put(memberKey, {progress: progress(11, 10)});
+            else await exec('localStorage.removeItem(arguments[0])', [memberKey]);
+            records.set(41, progress(12, 400, 20));
+            getDelay = 1600;
+            const firstRequest = requests.length;
+            await go(`/detail?owner=41${wap}`);
+            await click();
+            await eventually(async () => (await command('GET', `${session}/url`)).endsWith('chapter=12#read-resume'));
+            await eventually(async () => Number(await exec('return window.scrollY || document.getElementById("pg01")?.textContent')) > (wap ? 1 : 100));
+            assert.equal((await local(memberKey)).progress.chapter_id, 12);
+            assert.deepEqual(requests.slice(firstRequest).filter(({method}) => method === 'POST'), []);
+            getDelay = 0;
+        }
+
+        for (const initial of ['unavailable', 'empty', 'older-chapter']) {
+            await exec('localStorage.removeItem(arguments[0])', [memberKey]);
+            records.delete(41);
+            if (initial === 'unavailable') failedGets = 1;
+            if (initial === 'older-chapter') records.set(41, progress(11, 50, 10));
+            const upload = progress(12, 400, 20);
+            const firstRequest = requests.length;
+            await go('/detail?owner=41');
+            if (initial === 'older-chapter') {
+                await eventually(async () => (await href()).endsWith('chapter=11#read-resume'));
+                // Open the already rendered link as a new tab would, without the click handler's fresh GET.
+                const renderedHref = await href();
+                records.set(41, upload);
+                await go(renderedHref.slice(origin.length));
+            } else {
+                await click();
+                await eventually(async () => (await command('GET', `${session}/url`)).endsWith('chapter=11#read-resume-pending'));
+                await eventually(async () => requests.length >= firstRequest + 2);
+                await exec('window.scrollTo(0, 900)');
+                records.set(41, upload);
+            }
+            await eventually(async () => (await command('GET', `${session}/url`)).endsWith('chapter=12#read-resume-resolved'));
+            await eventually(async () => (await exec('return window.scrollY')) > 100);
+            assert.deepEqual(records.get(41), upload);
+            assert.deepEqual(requests.slice(firstRequest).filter(({method}) => method === 'POST'), []);
+        }
+
+        const newReader = '/chapter?owner=43&chapter=11#read-resume-pending';
+        const firstRequest = requests.length;
+        await go(newReader);
+        await eventually(async () => requests.length > firstRequest);
+        await command('POST', `${session}/actions`, {actions: [{type: 'key', id: 'reader', actions: [
+            {type: 'keyDown', value: ''}, {type: 'keyUp', value: ''}, // PageDown
+        ]}]});
+        await eventually(async () => records.get(43)?.offset > 0);
+        assert.equal(records.get(43).chapter_id, 11);
+        assert.match(await command('GET', `${session}/url`), /chapter=11#read-resume-pending$/);
 
         await go('/detail?owner=41');
         offline = true;
@@ -174,6 +224,12 @@ async function command(method, route, body) {
         await eventually(async () => (await local(memberKey))?.pending === null);
         assert.equal(records.get(41).offset, pending.offset);
         assert.ok(requests.some(({owner, method, headers, body}) => owner === 41 && method === 'POST' && headers['x-shbook-progress'] === '1' && headers['content-type'] === 'application/json' && body.offset === pending.offset));
+
+        // A catalog click and paragraph deep link retain their own chapter and location.
+        await go('/chapter?owner=41&chapter=11#xidcmt_11_2');
+        await eventually(async () => (await local(memberKey))?.progress?.chapter_id === 11);
+        assert.match(await command('GET', `${session}/url`), /chapter=11#xidcmt_11_2$/);
+        await eventually(async () => records.get(41).chapter_id === 11);
 
         records.set(41, progress(11, 100, pending.updated_at));
         await go('/detail?owner=41');

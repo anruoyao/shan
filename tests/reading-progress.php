@@ -51,6 +51,8 @@ $db->amd("insert into ay_member_data values (1,'1-11,2-21,4-41,5-,6-0'),(2,'1-12
 check_progress(false, sh_reading_progress_int(array(1), 1), '拒绝数组参数');
 check_progress(false, sh_reading_progress_int(true, 1), '拒绝布尔参数');
 check_progress(1, sh_reading_progress_int('1', 1), '接收查询字符串中的整型参数');
+check_progress('/wap/?pbcode/article/{chapter}/', sh_reading_progress_chapter_url_template(11, '/wap/?pbcode/article/11/'), '保留 WAP 动态章节路径');
+check_progress('/books/11/{chapter}.html', sh_reading_progress_chapter_url_template(11, '/books/11/11.html'), '仅替换静态路径中的章节编号');
 check_progress(false, sh_reading_progress_chapter_exists($db, 1, 21), '拒绝其他作品的章节');
 check_progress(false, sh_reading_progress_chapter_exists($db, 4, 41), '拒绝下架章节');
 check_progress(array('book_id' => 1, 'chapter_id' => 11, 'offset' => 0, 'updated_at' => 0),

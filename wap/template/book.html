@@ -150,11 +150,15 @@ require_once(dirname(__FILE__).'/header_inner.html');
         <img src="style/image/ts.png">
         听书
     </a>
-    <?php if (!empty($firstid)) { ?>
-    <a href="<?php echo sh_wap_book_detail_e(pbcode('article',$firstid));?>"
+    <?php if (!empty($firstid)) {
+        require_once ROOT_PATH . '/include/reading-progress.fun.php';
+        $sh_reading_owner = intval(session('pboot_ucode'));
+        $sh_first_url = pbcode('article', $firstid);
+    ?>
+    <a href="<?php echo sh_wap_book_detail_e($sh_first_url . ($sh_reading_owner ? '#read-resume-pending' : ''));?>"
         data-reading-cta data-book-id="<?php echo intval($id);?>"
-        data-owner="<?php echo intval(session('pboot_ucode'));?>"
-        data-chapter-url="<?php echo sh_wap_book_detail_e(str_replace('987654321', '{chapter}', pbcode('article',987654321)));?>">开始阅读</a>
+        data-owner="<?php echo $sh_reading_owner;?>"
+        data-chapter-url="<?php echo sh_wap_book_detail_e(sh_reading_progress_chapter_url_template($firstid, $sh_first_url));?>">开始阅读</a>
     <?php } ?>
 </div>
 <?php require_once(dirname(__FILE__).'/footer.html');?>
@@ -163,4 +167,4 @@ vlof('v', '<?php echo $id;?>', 'no');
 xxxaxd('<?php echo $id;?>');
 </script>
 <script src="style/js/book-detail.js?v=20261129a"></script>
-<script src="/static/reading-progress.js?v=20261208a" defer></script>
+<script src="/static/reading-progress.js?v=20261208b" defer></script>

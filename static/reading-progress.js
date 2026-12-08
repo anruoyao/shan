@@ -4,6 +4,9 @@
     const prefix = 'shbook:reading-progress:';
     const endpoint = '/api/v1/reading-progress.php';
     const retryDelays = [2000, 5000, 15000, 30000];
+    const resumeHash = '#read-resume';
+    const pendingResumeHash = '#read-resume-pending';
+    const resolvedResumeHash = '#read-resume-resolved';
     const memory = new Map();
     const stores = new Map();
     const integer = (value) => {
@@ -11,6 +14,12 @@
         return Number.isSafeInteger(value) && value >= 0 ? value : null;
     };
     const samePosition = (a, b) => a && b && a.chapter_id === b.chapter_id && a.offset === b.offset;
+    const sameRecord = (a, b) => a === b || (samePosition(a, b) && a.updated_at === b.updated_at);
+
+    function chapterAddress(element, chapter) {
+        const template = element.dataset.chapterUrl;
+        return template?.includes('{chapter}') ? new URL(template.replace('{chapter}', chapter), document.baseURI) : null;
+    }
 
     function readStorage(key) {
         try { return JSON.parse(localStorage.getItem(key)); }
@@ -112,11 +121,11 @@
             return chapter ? {book_id: book, chapter_id: chapter, offset: 0, updated_at: 0} : null;
         }
 
-        function notify() {
-            listeners.forEach((listener) => listener());
+        function notify(synced = false) {
+            listeners.forEach((listener) => listener(synced));
         }
 
-        function reconcile(result) {
+        function reconcile(result, refreshStart) {
             if (result.authChanged) {
                 authChanged = true;
                 clearTimeout(retry);
@@ -129,12 +138,17 @@
                 if (saved.progress && saved.progress.updated_at <= saved.deletedAt) saved.progress = null;
                 if (saved.pending && saved.pending.updated_at <= saved.deletedAt) saved.pending = null;
             }
-            if (result.progress && (!saved.deletedAt || result.progress.updated_at > saved.deletedAt)) {
-                if (!saved.progress || saved.progress.updated_at <= result.progress.updated_at) saved.progress = result.progress;
-                if (saved.pending && saved.pending.updated_at <= result.progress.updated_at) saved.pending = null;
+            const remote = result.progress;
+            const currentRemote = remote && (!saved.deletedAt || remote.updated_at > saved.deletedAt) ? remote : null;
+            // 已同步的缓存只用于离线阅读。保留离线写入及请求期间的新位置。
+            if (refreshStart && !saved.pending && sameRecord(saved.progress, refreshStart.progress)) {
+                saved.progress = currentRemote;
+            } else if (currentRemote && (!saved.progress || saved.progress.updated_at <= currentRemote.updated_at)) {
+                saved.progress = currentRemote;
             }
+            if (currentRemote && saved.pending?.updated_at <= currentRemote.updated_at) saved.pending = null;
             writeStorage(key, saved);
-            notify();
+            notify(!!refreshStart);
         }
 
         function scheduleRetry() {
@@ -176,13 +190,17 @@
         }
 
         function refresh() {
-            if (!owner || authChanged || navigator.onLine === false) return Promise.resolve();
+            if (!owner || authChanged || navigator.onLine === false) return Promise.resolve(false);
             if (refreshing) return refreshing;
+            const start = state();
             refreshing = request(book, owner).then((result) => {
-                reconcile(result);
+                reconcile(result, start);
                 flush();
                 return !result.authChanged;
-            }).catch(scheduleRetry).finally(() => { refreshing = null; });
+            }).catch(() => {
+                scheduleRetry();
+                return false;
+            }).finally(() => { refreshing = null; });
             return refreshing;
         }
 
@@ -225,27 +243,30 @@
         if (!book) return;
         const owner = integer(link.dataset.owner);
         const store = progressStore(book, owner);
-        const first = link.getAttribute('href');
+        const first = new URL(link.href);
+        first.hash = owner ? pendingResumeHash : '';
         let refreshing;
         let checked = false;
         let navigating = false;
         function render() {
-            const progress = store.position();
-            let href = first;
-            if (progress && progress.chapter_id) {
-                const chapter = link.dataset.chapterUrl.replace('{chapter}', progress.chapter_id);
-                // 正文位置由阅读器从当前账号的缓存读取，URL 仅标记继续阅读入口。
-                href = `${chapter}#read-resume`;
-            }
-            link.href = href;
-            link.textContent = progress && progress.chapter_id ? '继续阅读' : '开始阅读';
+            const chapter = store.position()?.chapter_id;
+            const target = chapter && (!owner || checked || navigator.onLine === false) && chapterAddress(link, chapter);
+            if (target) target.hash = owner && !checked ? pendingResumeHash : resumeHash;
+            // 未确认账号记录时，首章入口也需要等阅读器重新核实进度。
+            link.href = (target || first).href;
+            link.textContent = chapter ? '继续阅读' : '开始阅读';
         }
         function refresh() {
-            render();
-            if (refreshing) return;
+            if (refreshing) return refreshing;
+            checked = false;
             refreshing = store.refresh().then((result) => {
-                if (result) checked = true;
-            }).finally(() => { refreshing = null; });
+                checked = result;
+            }).finally(() => {
+                refreshing = null;
+                render();
+            });
+            render();
+            return refreshing;
         }
         async function checkChapter(href) {
             const target = new URL(href);
@@ -263,13 +284,12 @@
         }
         link.addEventListener('click', async (event) => {
             if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            const wait = owner && !checked && !store.position()?.chapter_id && refreshing && navigator.onLine !== false;
             const guestResume = !owner && store.position()?.chapter_id;
-            if (!wait && !guestResume) return;
+            if (!owner && !guestResume) return;
             event.preventDefault();
             if (navigating) return;
             navigating = true;
-            if (wait) await Promise.race([refreshing, new Promise((resolve) => setTimeout(resolve, 1000))]);
+            if (owner) await refresh();
             if (guestResume) {
                 const expected = store.position();
                 if (expected && await checkChapter(link.href)) store.discardGuest(expected);
@@ -339,14 +359,20 @@
         const book = integer(meta.dataset.bookId);
         const chapter = integer(meta.dataset.chapterId);
         if (!book || !chapter) return;
-        const store = progressStore(book, integer(meta.dataset.owner));
+        const owner = integer(meta.dataset.owner);
+        const store = progressStore(book, owner);
         const frame = document.getElementById('content-box');
         const pcBar = document.querySelector('.sh-readbar');
         const range = document.createRange();
         const navigation = window.performance?.getEntriesByType('navigation')[0]?.type;
         const historyEntry = navigation === 'back_forward' || navigation === 'reload';
-        const resuming = location.hash === '#read-resume';
-        const owner = integer(meta.dataset.owner);
+        const canRedirectResume = location.hash === resumeHash || location.hash === pendingResumeHash;
+        const resuming = canRedirectResume || location.hash === resolvedResumeHash;
+        let checkingResume = !!owner && canRedirectResume && !historyEntry;
+        let resumeInput = false;
+        let resumeRetryScheduled = false;
+        let redirecting = false;
+        const initialAddress = location.pathname + location.search;
         let body;
         let sections = [];
         let rebuilding = true;
@@ -453,17 +479,49 @@
         }
 
         function applyResume(saved) {
-            if ((location.hash && !resuming) || interacted || saved?.chapter_id !== chapter || !saved.offset) return;
+            if ((location.hash && ![resumeHash, pendingResumeHash, resolvedResumeHash].includes(location.hash)) ||
+                interacted || saved?.chapter_id !== chapter || !saved.offset) return;
             restore(saved.offset, sections[0]);
         }
 
+        function resolveResume() {
+            if (!checkingResume || redirecting) return;
+            if ((location.hash && location.hash !== resumeHash && location.hash !== pendingResumeHash) ||
+                (resumeInput && address !== initialAddress)) {
+                checkingResume = false;
+                return;
+            }
+            const saved = store.position();
+            if (saved?.chapter_id && saved.chapter_id !== chapter) {
+                const target = chapterAddress(meta, saved.chapter_id);
+                if (target && target.origin === location.origin) {
+                    target.hash = resolvedResumeHash;
+                    redirecting = true;
+                    location.replace(target.href);
+                    return;
+                }
+            }
+            if (saved?.chapter_id) {
+                checkingResume = false;
+            } else if (!resumeRetryScheduled) {
+                // 详页查询后另一个设备可能刚上传进度。主动阅读前仍可跟进新位置。
+                resumeRetryScheduled = true;
+                setTimeout(() => { if (checkingResume) store.refresh(); }, retryDelays[0]);
+            }
+            if (opened) {
+                if (rebuilding) rebuild();
+                applyResume(saved);
+                last = current();
+            }
+        }
+
         function open() {
-            if (!ready || opened) return;
+            if (!ready || opened || redirecting) return;
             if (rebuilding) rebuild();
             if (!sections[0]?.visible.length) return;
             opened = true;
             const saved = store.position();
-            applyResume(saved);
+            if (!checkingResume || navigator.onLine === false) applyResume(saved);
             last = current();
             // 继续阅读和历史导航保留已有锚点，主动选择章节则从该章开始记录。
             if (historyEntry || resuming || saved?.chapter_id === chapter) return;
@@ -482,13 +540,20 @@
         function capture() {
             clearTimeout(saveTimer);
             saveTimer = null;
-            if (!opened || restoring) return;
+            if (!opened || restoring || checkingResume) return;
             const position = current();
             if (position && !samePosition(position, last)) commit(position);
         }
 
         function moved() {
             if (restoring || document.hidden) return;
+            if (checkingResume) {
+                if (!resumeInput || (!resumeRetryScheduled && navigator.onLine !== false)) return;
+                checkingResume = false;
+            } else if (owner && resuming && !interacted && !resumeInput) {
+                // 延迟布局和自动滚动不应替换已恢复的位置。
+                return;
+            }
             interacted = true;
             if (!ready) return;
             clearTimeout(saveTimer);
@@ -509,6 +574,12 @@
             store.flush(true);
         }
 
+        if (owner && resuming) {
+            const input = (event) => { if (event.isTrusted) resumeInput = true; };
+            for (const name of ['wheel', 'touchmove', 'pointerdown', 'keydown', 'click']) {
+                window.addEventListener(name, input, {capture: true, passive: true});
+            }
+        }
         // WAP 翻页动画会调整正文位置，并同步更新页码。
         const pageNumber = document.getElementById('pg01');
         if (pageNumber) new MutationObserver(moved).observe(pageNumber, {childList: true, subtree: true, characterData: true});
@@ -521,13 +592,23 @@
             changed();
         });
         document.addEventListener('shbook-reader-layout', repaginated);
-        let address = location.pathname + location.search;
+        let address = initialAddress;
         document.addEventListener('shbook-reader-chapter', () => { address = location.pathname + location.search; });
         window.addEventListener('popstate', () => {
             if (address !== location.pathname + location.search) location.reload();
         });
-        const initialRequest = store.refresh();
         const resume = () => { if (!ready) { ready = true; open(); } };
+        if (checkingResume) {
+            store.listen((synced) => {
+                if (!synced) return;
+                resolveResume();
+                resume();
+            });
+            store.refresh();
+            setTimeout(resume, 800);
+            return;
+        }
+        const initialRequest = store.refresh();
         if (store.position() || !owner) {
             // 优先使用已缓存的锚点。网络结果更新本地缓存，无需打断继续阅读。
             requestAnimationFrame(resume);

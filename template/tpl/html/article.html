@@ -1,6 +1,7 @@
 {include file=header_article.html}
 <?php
 global $dsql;
+require_once ROOT_PATH . '/include/reading-progress.fun.php';
 $sh_pb = $this->getVar('pbarr');
 $sh_xid = intval($sh_pb['xid']);
 $sh_book_id = intval($sh_pb['id']);
@@ -24,6 +25,7 @@ var xid = "<?php echo $sh_xid;?>";
 </script>
 <main class="sh-read" id="shRead" data-reading-reader
 	data-book-id="<?php echo $sh_book_id;?>" data-chapter-id="<?php echo $sh_xid;?>"
+	data-chapter-url="<?php echo sh_e(sh_reading_progress_chapter_url_template($sh_xid));?>"
 	data-owner="<?php echo intval(session('pboot_ucode'));?>" data-locked="<?php echo $sh_tip ? 1 : 0;?>">
 	<div class="sh-progressbar"><span id="shReadProgress"></span></div>
 
@@ -181,4 +183,4 @@ var xid = "<?php echo $sh_xid;?>";
 vlof('v', '<?php echo $sh_book_id;?>', '<?php echo $sh_xid;?>');
 url2disknext('<?php echo $sh_book_id;?>', '<?php echo $sh_xid;?>');
 </script>
-<script src="/static/reading-progress.js?v=20261208a" defer></script>
+<script src="/static/reading-progress.js?v=20261208b" defer></script>

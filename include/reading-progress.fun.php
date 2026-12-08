@@ -43,6 +43,14 @@ function sh_reading_progress_legacy($dsql, $uid)
     return $history;
 }
 
+function sh_reading_progress_chapter_url_template($xid, $url = null)
+{
+    $xid = (int) $xid;
+    $url = $url ?? pbcode('article', $xid);
+    // 只替换末尾的章节编号，保留作品路径及 PC/WAP 前缀。
+    return preg_replace('~(?<=/)' . $xid . '(?=(?:\.html)?/?$)~', '{chapter}', $url);
+}
+
 function sh_reading_progress_chapter_exists($dsql, $bookId, $xid)
 {
     return $xid === 0 || (bool) sh_reading_progress_row($dsql,
