@@ -61,27 +61,6 @@ if(strstr($content,'http')){
 content_page();
 
 
-	require_once dirname(__DIR__) . '/paragraph-comment.fun.php';
-	$visible=sh_paragraph_comment_visible_sql();
-	$arr=explode('</p>',$content);
-	$ii=0;
-	$content='';
-	foreach($arr as $xx){
-		$ii++;
-		$x=$dsql->one("select count(*) from ay_member_xidcmt where xid=$xid and idx=$ii and $visible",1);
-		$count=$x['count(*)'];
-		$xx=str_replace('<p>','<p onclick="xidcmt(event,'.$xid.','.$ii.')">',$xx);
-		$content.=$xx;
-		if(!strstr($xx,'</div>')){
-			if($count){
-				$content.='<span class="review">'.$count.'</span></p>';
-			}else{
-				$content.='</p>';
-			}
-		}
-	}
-
-
 $x=$dsql->one("select * from ay_content where id=$id limit 1",1);
 $scode=$x[scode];
 $title=$x[title];
@@ -107,6 +86,10 @@ if($tip__){
 		$content=$content__;
 		$tip_=$tip__;
 	}
+}
+if (!$tip_ && !strstr($content, 'id="url2disk"')) {
+	require_once dirname(__DIR__) . '/paragraph-comment.fun.php';
+	$content = sh_pc_paragraph_comment_markers($content, $xid, $dsql);
 }
 $content=reptags($content);
 $x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);

@@ -209,7 +209,9 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                     id = arr[0];
                     xid = arr[1];
                     const content = $id('bodybox');
-                    if (ajax_content == 1) {
+                    if ($id('shReadContent')) {
+                        content.insertAdjacentHTML('beforeend', cDATA);
+                    } else if (ajax_content == 1) {
                         content.innerHTML += cDATA;
                     } else {
                         content.innerHTML = cDATA;
@@ -515,6 +517,7 @@ function commentNow(id1, id2, id3) {
 
 function url2disk(xid) {
     var url = 'ajax.php?my=url2disk&xid=' + xid;
+    if ($id('shReadContent')) url += '&pc_paragraph_comments=1';
     x_get(url, '', 'url2disk', xid);
 }
 
@@ -697,6 +700,7 @@ function ajaxcontent(id, xid) {
         return false;
     }
     url = 'ajax.php?my=ajaxcontent&id=' + id + '&xid=' + xid + '&ajax_content=' + ajax_content;
+    if ($id('shReadContent')) url += '&pc_paragraph_comments=1';
     x_get(url, '', 'ajaxcontent', xid);
 }
 
@@ -728,6 +732,7 @@ function sutodychapter(xid) {
         $id('sutodychapter').innerHTML='<img src="template/tpl/image/loading.gif">';
     }
     var url = 'ajax.php?my=sutodychapter&xid='+xid;
+    if ($id('shReadContent')) url += '&pc_paragraph_comments=1';
     x_get(url,'','sutodychapter');
 }
 

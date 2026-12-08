@@ -6893,7 +6893,7 @@ function content_page(){
 		}
 	}
 }
-function ajaxcontent($id=null,$xid=null,$ajax_content=null){
+function ajaxcontent($id=null,$xid=null,$ajax_content=null,$pc_paragraph_comments=false){
 	global $dsql,$free_chapter;
 	if(!$id || !$xid || !is_numeric($id) || !is_numeric($xid)){
 		return false;
@@ -6905,9 +6905,11 @@ function ajaxcontent($id=null,$xid=null,$ajax_content=null){
 		if(!$x){
 			return false;
 		}
-		$content=$x[content];
-		$pre_content=sbyouNet_Body($xid,$content);
-		$pre_content=str_replace(array('<div id="bodybox">','</div>'),'',$pre_content);
+		if (!$pc_paragraph_comments) {
+			$content=$x[content];
+			$pre_content=sbyouNet_Body($xid,$content);
+			$pre_content=str_replace(array('<div id="bodybox">','</div>'),'',$pre_content);
+		}
 	}
 	$x=$dsql->one("select xid,xtitle,content from ay_article where status=1 and id=$id and xid>$xid order by xid asc limit 1",1);
 	$xid_cur=$x[xid];
@@ -6916,10 +6918,15 @@ function ajaxcontent($id=null,$xid=null,$ajax_content=null){
 	if($xid_cur){
 		$xxx=sbyouNet_Body($xid_cur,$content);
 		$xxx=str_replace(array('<div id="bodybox">','</div>'),'',$xxx);
-		$xxx='<p style="font-weight:bold;color:red">'.$xtitle.'</p>'.$xxx;
-		$x=checkuid(18,$id,$xid_cur,$xxx);
+		$heading='<p style="font-weight:bold;color:red">'.$xtitle.'</p>';
+		$x=checkuid(18,$id,$xid_cur,$heading.$xxx);
 		$arr=explode('{697}',$x);
 		$tip_=$arr[1];
+		if ($pc_paragraph_comments && !strstr($xxx, 'id="url2disk"')) {
+			require_once __DIR__ . '/paragraph-comment.fun.php';
+			$xxx = sh_pc_paragraph_comment_markers($xxx, $xid_cur, $dsql);
+		}
+		$xxx = $heading . $xxx;
 		if($tip_){
 			if(!$free_chapter){
 				$free_chapter=0;

@@ -600,8 +600,15 @@ class SortController extends Controller
 	    		$x=$dsql->one("select title,scode from ay_content where id=$id limit 1",1);
 	    		$title=$x[title];
 	    		$scode=$x[scode];
-	    		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-	    		$name=$x[name];
+	    		if(!$title){
+	    			$title='（作品已删除）';
+	    		}
+	    		if($scode){
+	    			$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
+	    			$name=$x[name];
+	    		}else{
+	    			$name='--';
+	    		}
 	    		$url=pbcode('article',$xid);
 				$sortlist.='
 				<tr>

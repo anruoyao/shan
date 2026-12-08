@@ -9,3 +9,23 @@ function sh_paragraph_comment_visible_sql($alias = '')
     return $prefix . 'idx < ' . SH_PARAGRAPH_COMMENT_DELETED_BIT
         . " and {$prefix}update_time >= '1000-01-01'";
 }
+
+// PC 阅读器使用正文标记定位段落，无缝换章时也保留每段所属章节。
+function sh_pc_paragraph_comment_markers($content, $xid, $dsql)
+{
+    if (strpos($content, '<p>') === false) {
+        return $content;
+    }
+    $xid = (int) $xid;
+    $visible = sh_paragraph_comment_visible_sql();
+    $counts = array();
+    foreach ((array) $dsql->all("select idx, count(*) as total from ay_member_xidcmt where xid=$xid and $visible group by idx", 1) as $row) {
+        $counts[$row['idx']] = (int) $row['total'];
+    }
+    $index = 0;
+    return preg_replace_callback('/<p>/', function () use ($xid, $counts, &$index) {
+        $index++;
+        $count = $counts[$index] ?? 0;
+        return '<p data-comment-chapter="' . $xid . '" data-comment-paragraph="' . $index . '" data-comment-count="' . $count . '">';
+    }, $content);
+}

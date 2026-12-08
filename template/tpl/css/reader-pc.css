@@ -578,6 +578,296 @@ body.sh-body a:hover {
     box-shadow: none;
 }
 
+/* 阅读页段落评论 */
+.sh-readbody.has-paragraph-comments {
+    max-width: 1260px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(290px, 28vw, 360px);
+    gap: 20px;
+    align-items: start;
+}
+
+.sh-readbody.has-paragraph-comments > #a_main {
+    min-width: 0;
+}
+
+.sh-read__comments[hidden] {
+    display: none;
+}
+
+.sh-read__comments {
+    --sh-comment-muted: #686a6d;
+    position: sticky;
+    top: 70px;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: calc(100vh - var(--sh-comment-top, 70px) - 20px);
+    height: calc(100dvh - var(--sh-comment-top, 70px) - 20px);
+    margin: 0;
+    border: 1px solid var(--sh-read-border);
+    background: var(--sh-read-sheet);
+    color: var(--sh-read-ink);
+    font-family: var(--sh-font);
+}
+
+.sh-read.is-sepia .sh-read__comments { --sh-comment-muted: #776650; }
+.sh-read.is-night .sh-read__comments { --sh-comment-muted: #aeaaa3; }
+
+.sh-paracomment-head {
+    display: flex;
+    flex: none;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 18px 13px;
+    border-bottom: 1px solid var(--sh-read-border);
+}
+
+.sh-paracomment-head h2 {
+    display: inline;
+    margin-right: 8px;
+    font-size: 19px;
+    color: inherit;
+}
+
+.sh-paracomment-head p {
+    margin-top: 3px;
+}
+
+.sh-paracomment-head p,
+.sh-paracomment-total {
+    color: var(--sh-comment-muted);
+    font-size: 13px;
+}
+
+.sh-read__comments .sh-paracomment-close {
+    min-width: 32px;
+    height: 32px;
+    padding: 0;
+    color: inherit;
+    font-size: 20px;
+    border-color: var(--sh-read-border);
+}
+
+.sh-paracomments {
+    flex: 1 1 auto;
+    min-height: 0;
+    padding: 0 18px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+}
+
+.sh-paracomment-message {
+    margin: 22px 0 12px;
+    color: var(--sh-comment-muted);
+    font-size: 14px;
+}
+
+.sh-paracomments .ulc {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sh-paracomments .ulc > li {
+    display: grid;
+    grid-template-columns: 30px minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 16px 0;
+    overflow-wrap: anywhere;
+}
+
+.sh-paracomments .ulc > li + li {
+    border-top: 1px solid var(--sh-read-border);
+}
+
+.sh-paracomments .pic {
+    grid-row: 1 / span 2;
+    width: 30px;
+    height: 30px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--sh-read-bg);
+}
+
+.sh-paracomments .pic img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.sh-paracomments .info,
+.sh-paracomments .words,
+.sh-paracomments .cbtn {
+    grid-column: 2;
+}
+
+.sh-paracomments .info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+    color: var(--sh-comment-muted);
+    font-size: 13px;
+}
+
+.sh-paracomments .info time {
+    font-size: 11px;
+}
+
+.sh-paracomments .words p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.65;
+}
+
+.sh-paracomments .words2 span {
+    display: block;
+    padding: 6px 9px;
+    background: var(--sh-read-bg);
+    color: var(--sh-comment-muted);
+}
+
+.sh-paracomments .words2 p {
+    font-size: 12px;
+}
+
+.sh-paracomments button.hf,
+.sh-paracomments button.f2 {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--sh-comment-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.sh-paracomments button.f2 { display: block; }
+.sh-paracomments button:hover { text-decoration: underline; }
+
+.sh-paracomment-form,
+.sh-paracomment-login {
+    flex: none;
+    margin: 0;
+    padding: 12px 18px;
+    border-top: 1px solid var(--sh-read-border);
+    color: var(--sh-comment-muted);
+    font-size: 13px;
+}
+
+.sh-paracomment-login a {
+    margin: 0 4px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.sh-paracomment-form textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    max-height: 25dvh;
+    padding: 8px 10px;
+    resize: vertical;
+    border: 1px solid var(--sh-read-border);
+    border-radius: 3px;
+    background: var(--sh-read-bg);
+    color: var(--sh-read-ink);
+    font: inherit;
+}
+
+.sh-paracomment-form textarea::placeholder { color: var(--sh-comment-muted); }
+
+.sh-paracomment-form__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 12px;
+}
+
+.sh-paracomment-form__foot button {
+    min-height: 32px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 3px;
+    background: var(--sh-teal);
+    color: white;
+    font: inherit;
+    cursor: pointer;
+}
+
+.sh-paracomment-form__foot button:disabled { opacity: .55; cursor: wait; }
+
+.sh-paracomment-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.sh-read__content p[data-comment-paragraph] { cursor: pointer; }
+
+.sh-read .sh-read__content #bodybox p.is-comment-active {
+    background: color-mix(in srgb, var(--sh-teal) 11%, transparent);
+    outline: 1px solid var(--sh-read-border);
+    border-radius: 3px;
+}
+
+.sh-paracomment-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: .5em;
+    min-width: 21px;
+    min-height: 19px;
+    padding: 1px 4px;
+    vertical-align: .16em;
+    border: 1px solid var(--sh-read-border);
+    border-radius: 5px;
+    background: var(--sh-read-sheet);
+    color: var(--sh-read-ink);
+    font: 11px/1 var(--sh-font);
+    text-indent: 0;
+    cursor: pointer;
+    opacity: 0;
+}
+
+.sh-paracomment-btn::before {
+    content: '';
+    box-sizing: border-box;
+    width: 10px;
+    height: 8px;
+    border: 1px solid currentColor;
+    border-radius: 3px 3px 3px 1px;
+}
+
+.sh-paracomment-btn.has-comments::after { content: attr(data-count); }
+
+.sh-paracomment-btn.has-comments,
+.sh-paracomment-btn:focus,
+.sh-read__content p:hover > .sh-paracomment-btn,
+.sh-read__content p.is-comment-active > .sh-paracomment-btn { opacity: 1; }
+
+@media (max-width: 960px) {
+    .sh-readbody.has-paragraph-comments { display: block; }
+    .sh-read__comments {
+        position: fixed;
+        inset: auto 12px 12px auto;
+        z-index: 100;
+        width: min(360px, calc(100% - 24px));
+        height: min(65vh, 580px);
+        height: min(65dvh, 580px);
+        box-shadow: 0 8px 28px rgba(0, 0, 0, .19);
+    }
+}
+
 .sh-read__note {
     border: 1px solid var(--sh-read-border);
     background: var(--sh-read-sheet);
@@ -1320,16 +1610,13 @@ body.sh-body a:hover {
     max-width: 820px;
 }
 
-.sh-read__comments .CommentBox,
 .sh-read .tingplaybox,
 .sh-read__jindu {
     border-radius: 2px;
 }
 
 .sh-read.is-night .sh-read__pager a,
-.sh-read.is-night .sh-read__pager span,
-.sh-read.is-night .sh-read__comments .CommentBox,
-.sh-read.is-night .sh-read__comments textarea#comment {
+.sh-read.is-night .sh-read__pager span {
     border: 1px solid var(--sh-read-border);
     background: var(--sh-read-sheet);
     color: var(--sh-read-ink);

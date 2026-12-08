@@ -65,6 +65,10 @@ if($my=='commentRand'){
 if($my=='url2disk'){
 	$xid=gpvar('xid');
 	$xxx=url2disk($xid);
+	if (gpvar('pc_paragraph_comments') && !strstr($xxx, 'class="tip_"')) {
+		require_once __DIR__ . '/include/paragraph-comment.fun.php';
+		$xxx = sh_pc_paragraph_comment_markers($xxx, $xid, $dsql);
+	}
 }
 if($my=='url2disknext'){
 	$id=gpvar('id');
@@ -436,7 +440,7 @@ if($my=='ajaxcontent'){
 	$id=gpvar('id');
 	$xid=gpvar('xid');
 	$ajax_content=gpvar('ajax_content');
-	$xxx=ajaxcontent($id,$xid,$ajax_content);
+	$xxx=ajaxcontent($id,$xid,$ajax_content,gpvar('pc_paragraph_comments') == '1');
 }
 if($my=='lastread'){
 	$id=gpvar('id');
@@ -470,6 +474,10 @@ if($my=='sutodychapter'){
 			if(strstr($x,'{697}')){
 				$xxx=sbyouNet_Body($xid,$content);
 				$xxx=str_replace(array('<div id="bodybox">','</div>'),'',$xxx);
+				if (gpvar('pc_paragraph_comments')) {
+					require_once __DIR__ . '/include/paragraph-comment.fun.php';
+					$xxx = sh_pc_paragraph_comment_markers($xxx, $xid, $dsql);
+				}
 			}else if($x=='login'){
 				$xxx=$x;
 			}else if($x=='pay'){
@@ -485,8 +493,13 @@ if($my=='sutodychapter'){
 if($my=='xidcmt'){
 	require_once __DIR__ . '/include/paragraph-comment.fun.php';
 	$visible=sh_paragraph_comment_visible_sql();
-	$xid=gpvar('xid');
-	$idx=gpvar('idx');
+	$xid = (int) gpvar('xid');
+	$idx = (int) gpvar('idx');
+	if ($xid < 1 || $idx < 1 || $idx >= SH_PARAGRAPH_COMMENT_DELETED_BIT) {
+		http_response_code(400);
+		exit;
+	}
+	require_once __DIR__ . '/include/reader.fun.php';
 	$dd=$dsql->all("select * from ay_member_xidcmt where xid=$xid and idx=$idx and $visible order by id desc",1);
 	foreach($dd as $xx){
 		$id_=$xx[id];
@@ -515,6 +528,7 @@ if($my=='xidcmt'){
 
 
 		$recom_='';
+		$nickname_='';
 		$x=$dsql->one("select count(*) from ay_member_xidcmt_re where status=1 and id=$id_",1);
 		$count=$x['count(*)'];
 		if(!$count){
@@ -526,7 +540,7 @@ if($my=='xidcmt'){
 			if($uid_){
 				$x=$dsql->one("select username,nickname from ay_member where ucode=$uid_ limit 1",1);
 				$nickname_=$x[nickname];
-				if($nickname_){
+				if(!$nickname_){
 					$nickname_=$x[username];
 				}
 			}
@@ -534,11 +548,13 @@ if($my=='xidcmt'){
 				$nickname_='游客';
 			}
 			if($count>1){
-				$ck='<font class="f2" onclick="hf('.$id_.')">查看全部'.$count.'条回复</font>';
+				$ck='<button type="button" class="f2" onclick="hf('.(int) $id_.')">查看全部'.$count.'条回复</button>';
 			}else{
 				$ck='';
 			}
-			$recom_='<span><font>'.$nickname_.'</font>：'.$comment_.$ck.'</span>';
+			if ($comment_ !== null && $comment_ !== '') {
+				$recom_='<div class="words words2"><p><span><font>'.sh_e($nickname_).'</font>：'.sh_e($comment_).$ck.'</span></p></div>';
+			}
 		}
 
 
@@ -546,28 +562,21 @@ if($my=='xidcmt'){
 
 		$xxx.='
         <li>
-            <div class="pic"><img src="'.$headpic.'"></div>
+            <div class="pic"><img src="'.sh_e($headpic).'" alt="" loading="lazy"></div>
             <div class="info">
-	            '.$nickname.'
-                &nbsp;
-                '.$update_time.'
+	            '.sh_e($nickname).'
+                <time datetime="'.sh_e($update_time).'">'.sh_e($update_time).'</time>
             </div>
             <div class="words">
-                <p>'.$comment.'</p>
+                <p>'.sh_e($comment).'</p>
             </div>
 			<div class="cbtn">
-			  <div class="hf" onclick="hf('.$id_.')">'.$count.'回复 &gt;</div>
-			  '.$del.'
+			  <button type="button" class="hf" onclick="hf('.(int) $id_.')">'.$count.'回复</button>
 			</div>
-			<div class="words words2">
-				<p>'.$recom_.'</p>
-			</div>
+			'.$recom_.'
         </li>';
 	}
-	if(!$xxx){
-		$xxx='<center style="padding:50px 0px">暂无评论</center>';
-	}
-	$xxx='<ul class="ulc">'.$xxx.'</ul>';
+	$xxx = $xxx ? '<ul class="ulc">'.$xxx.'</ul>' : '<p class="sh-paracomment-message">这一段还没有评论</p>';
 }
 if($my=='idxcmt'){
 require_once __DIR__ . '/include/paragraph-comment.fun.php';

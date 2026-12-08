@@ -96,22 +96,6 @@ var xid = "<?php echo $sh_xid;?>";
 			echo '<div class="sutodychapter sh-read__auto">自动连续订阅章节：<label id="sutodychapter" for="ck1" onclick="sutodychapter()"><input id="ck1" type="checkbox" style="position:relative;top:2px"' . $c . '> ' . $k . '</label></div>';
 			?>
 
-			<?php if (!trim($sh_tip)) { ?>
-			<section class="sh-read__comments" aria-labelledby="shParagraphCommentsTitle">
-				<h2 id="shParagraphCommentsTitle">段落评论</h2>
-				<p class="sh-read__comment-hint" id="shParagraphCommentHint">点击正文段落查看评论并参与讨论</p>
-				<div class="CommentBox sh-paracomments" id="ccbox" aria-live="polite"></div>
-				<form class="sh-paracomment-form" id="shParagraphCommentForm" method="post" action="ajax.php?my=idxcmt&amp;xid=<?php echo $sh_xid;?>" data-login-url="<?php echo sh_e(pbcode('member','login'));?>">
-					<input type="hidden" name="idx" id="idx" value="">
-					<label for="comment">发表段落评论</label>
-					<textarea name="comment" id="comment" maxlength="360" required rows="4" placeholder="先点击正文中的段落，再发表看法"></textarea>
-					<div class="sh-paracomment-form__foot"><span>剩余 <b id="cgNum">360</b>/360 字</span><button type="submit">发表评论</button></div>
-				</form>
-				<div class="recomment" id="recomment"></div>
-				<div class="recomment_bg" id="recomment_bg" onclick="hf()"></div>
-			</section>
-			<?php } ?>
-
 			<?php if (trim($sh_say)) { ?>
 			<aside class="sh-read__note">
 				<h4>作者有话说</h4>
@@ -148,7 +132,31 @@ var xid = "<?php echo $sh_xid;?>";
 
 
 	</div>
+	<aside class="sh-read__comments" id="shParagraphComments" aria-labelledby="shParagraphCommentsTitle" hidden>
+		<header class="sh-paracomment-head">
+			<div>
+				<h2 id="shParagraphCommentsTitle">段落评论</h2>
+				<span class="sh-paracomment-total" id="shParagraphCommentTotal"></span>
+				<p id="shParagraphCommentHint"></p>
+			</div>
+			<button class="sh-iconbtn sh-paracomment-close" id="shParagraphCommentClose" type="button" aria-label="关闭段落评论">×</button>
+		</header>
+		<div class="sh-paracomments" id="ccbox" aria-live="polite" tabindex="0" aria-label="评论列表"></div>
+		<?php if ($uid) { ?>
+		<form class="sh-paracomment-form" id="shParagraphCommentForm" method="post" action="ajax.php?my=idxcmt">
+			<input type="hidden" name="idx" id="idx" value="">
+			<label class="sh-paracomment-label" for="comment">发表段落评论</label>
+			<textarea name="comment" id="comment" maxlength="360" required rows="2" placeholder="说说你对这一段的看法"></textarea>
+			<div class="sh-paracomment-form__foot"><span>剩余 <b id="cgNum">360</b> 字</span><button type="submit">发表评论</button></div>
+			<p id="shParagraphCommentStatus" role="status" hidden></p>
+		</form>
+		<?php } else { ?>
+		<p class="sh-paracomment-login">请先<a id="shParagraphCommentLogin" href="<?php echo sh_e(pbcode('member','login'));?>">登录</a>后发表评论</p>
+		<?php } ?>
+	</aside>
 	</div>
+	<div class="recomment" id="recomment"></div>
+	<div class="recomment_bg" id="recomment_bg" onclick="hf()"></div>
 </main>
 <div class="ting-flow" id="ting-flow" style="left:calc((100% - 1080px)/2);">
 	<div class="tf-btn i" onclick="tingflow('i')"><img id="ting-flow-img" src="template/tpl/image/loading.gif" /></div>

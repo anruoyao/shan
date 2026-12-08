@@ -257,86 +257,232 @@
         updateProgress();
     }
 
-    /* 段落评论：复用现有 xidcmt / idxcmt 接口，请求结果直接渲染到 ccbox。 */
-    var paragraphContent = document.getElementById("shReadContent");
-    if (paragraphContent) {
-        var paragraphList = Array.prototype.slice.call(paragraphContent.querySelectorAll("p"));
-        /* 正文由后端注入 onclick="xidcmt(...)"，PC 端统一走这里的委托事件，避免一次点击触发两次请求。 */
-        for (var pc = 0; pc < paragraphList.length; pc++) {
-            paragraphList[pc].removeAttribute("onclick");
+    /* ---------- 阅读页段落评论 ---------- */
+
+    var paragraphContent = $('shReadContent');
+    var paragraphPanel = $('shParagraphComments');
+    if (paragraphContent && paragraphPanel) {
+        var paragraphSelector = 'p[data-comment-chapter][data-comment-paragraph]';
+        var paragraphLayout = paragraphPanel.parentElement;
+        var paragraphBox = $('ccbox');
+        var paragraphClose = $('shParagraphCommentClose');
+        var paragraphTotal = $('shParagraphCommentTotal');
+        var paragraphHint = $('shParagraphCommentHint');
+        var paragraphForm = $('shParagraphCommentForm');
+        var paragraphText = $('comment');
+        var paragraphStatus = $('shParagraphCommentStatus');
+        var paragraphLogin = $('shParagraphCommentLogin');
+        var activeParagraph = null;
+        var commentRequest = null;
+        var commentDrafts = new WeakMap();
+
+        function updateParagraphButton(paragraph, button, count) {
+            paragraph.dataset.commentCount = count;
+            button.dataset.count = count || '';
+            button.classList.toggle('has-comments', count > 0);
+            button.setAttribute('aria-label', '第 ' + paragraph.dataset.commentParagraph + ' 段评论' + (count ? '，' + count + ' 条' : ''));
         }
-        var paragraphForm = document.getElementById("shParagraphCommentForm");
-        if (paragraphForm) {
-            var paragraphId = document.getElementById("idx");
-            var paragraphBox = document.getElementById("ccbox");
-            var paragraphSection = paragraphBox ? paragraphBox.closest(".sh-read__comments") : null;
-            var paragraphHint = document.getElementById("shParagraphCommentHint");
-            var paragraphText = document.getElementById("comment");
-            var paragraphCount = document.getElementById("cgNum");
-            var paragraphLogin = paragraphForm.getAttribute("data-login-url") || "";
-            var chapterId = typeof xid !== "undefined" ? xid : "";
 
-            for (var pb = 0; pb < paragraphList.length; pb++) {
-                var commentBtn = document.createElement("button");
-                commentBtn.type = "button";
-                commentBtn.className = "sh-paracomment-btn";
-                commentBtn.setAttribute("aria-label", "评论第 " + (pb + 1) + " 段");
-                commentBtn.textContent = "评论";
-                paragraphList[pb].appendChild(commentBtn);
+        function prepareParagraphs() {
+            paragraphContent.querySelectorAll(paragraphSelector).forEach(function (paragraph) {
+                if (paragraph.querySelector('.sh-paracomment-btn')) return;
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'sh-paracomment-btn';
+                button.setAttribute('aria-controls', paragraphPanel.id);
+                button.setAttribute('aria-expanded', 'false');
+                updateParagraphButton(paragraph, button, Number(paragraph.dataset.commentCount));
+                paragraph.appendChild(button);
+            });
+        }
+
+        function showCommentMessage(message, retry) {
+            var label = document.createElement('p');
+            label.className = 'sh-paracomment-message';
+            label.textContent = message;
+            paragraphBox.replaceChildren(label);
+            if (retry) {
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'sh-iconbtn';
+                button.textContent = '重试';
+                button.addEventListener('click', function () { loadParagraphComments(activeParagraph); });
+                paragraphBox.appendChild(button);
             }
+        }
 
-            var showParagraphComments = function (index, scroll) {
-                var paragraph = paragraphList[index - 1];
-                if (!paragraph) return;
-                for (var i = 0; i < paragraphList.length; i++) {
-                    paragraphList[i].classList.toggle("cur", paragraphList[i] === paragraph);
+        function loadParagraphComments(paragraph) {
+            if (commentRequest) commentRequest.abort();
+            var request = new AbortController();
+            commentRequest = request;
+            paragraphBox.scrollTop = 0;
+            paragraphBox.setAttribute('aria-busy', 'true');
+            showCommentMessage('正在加载评论…');
+            var url = 'ajax.php?my=xidcmt&xid=' + paragraph.dataset.commentChapter + '&idx=' + paragraph.dataset.commentParagraph;
+            if (typeof jslang !== 'undefined') url += '&lang=' + encodeURIComponent(jslang);
+            fetch(url, { signal: request.signal, cache: 'no-store' }).then(function (response) {
+                if (!response.ok) throw new Error('Comment list unavailable');
+                return response.text();
+            }).then(function (html) {
+                if (commentRequest !== request) return;
+                paragraphBox.innerHTML = html;
+                var count = paragraphBox.querySelectorAll('.ulc > li').length;
+                paragraphTotal.textContent = count + ' 条';
+                updateParagraphButton(paragraph, paragraph.querySelector('.sh-paracomment-btn'), count);
+            }).catch(function () {
+                if (commentRequest === request) showCommentMessage('评论加载失败，请重试。', true);
+            }).finally(function () {
+                if (commentRequest === request) {
+                    commentRequest = null;
+                    paragraphBox.removeAttribute('aria-busy');
                 }
-                paragraphId.value = index;
-                paragraphHint.textContent = "正在查看第 " + index + " 段的评论";
-                if (typeof x_get === "function" && paragraphBox) {
-                    x_get("ajax.php?my=xidcmt&xid=" + encodeURIComponent(chapterId) + "&idx=" + encodeURIComponent(index), "ccbox", "xidcmt", index);
-                }
-                if (scroll) {
-                    var target = paragraphSection || paragraphBox || paragraphForm;
-                    target.scrollIntoView({ behavior: "smooth", block: "start" });
-                }
-            };
-
-            paragraphContent.addEventListener("click", function (event) {
-                if (event.target.closest("a")) return;
-                var paragraph = event.target.closest("p");
-                if (!paragraph) return;
-                showParagraphComments(paragraphList.indexOf(paragraph) + 1, true);
             });
+        }
 
-            paragraphText.addEventListener("input", function () {
-                paragraphCount.textContent = 360 - paragraphText.value.length;
+        function updateCommentLength() {
+            $('cgNum').textContent = paragraphText.maxLength - paragraphText.value.length;
+        }
+
+        function sizeCommentPanel() {
+            if (paragraphPanel.hidden) return;
+            var top = Math.max(70, paragraphLayout.getBoundingClientRect().top + parseFloat(getComputedStyle(paragraphLayout).paddingTop));
+            paragraphPanel.style.setProperty('--sh-comment-top', top + 'px');
+        }
+
+        window.addEventListener('scroll', sizeCommentPanel, { passive: true });
+        window.addEventListener('resize', sizeCommentPanel);
+
+        function selectParagraph(paragraph, fromKeyboard) {
+            var opening = paragraphPanel.hidden;
+            var top = paragraph.getBoundingClientRect().top;
+            var button = paragraph.querySelector('.sh-paracomment-btn');
+            if (activeParagraph && activeParagraph !== paragraph) {
+                activeParagraph.classList.remove('is-comment-active');
+                activeParagraph.querySelector('.sh-paracomment-btn').setAttribute('aria-expanded', 'false');
+            }
+            activeParagraph = paragraph;
+            paragraph.classList.add('is-comment-active');
+            button.setAttribute('aria-expanded', 'true');
+            paragraphHint.textContent = '第 ' + paragraph.dataset.commentParagraph + ' 段';
+            paragraphTotal.textContent = paragraph.dataset.commentCount + ' 条';
+            paragraphPanel.hidden = false;
+            paragraphLayout.classList.add('has-paragraph-comments');
+            if (opening) window.scrollBy(0, paragraph.getBoundingClientRect().top - top);
+            sizeCommentPanel();
+            if (paragraphForm) {
+                paragraphForm.action = 'ajax.php?my=idxcmt&xid=' + paragraph.dataset.commentChapter;
+                $('idx').value = paragraph.dataset.commentParagraph;
+                paragraphText.value = commentDrafts.get(paragraph) || '';
+                paragraphStatus.hidden = true;
+                updateCommentLength();
+            }
+            if (fromKeyboard) paragraphClose.focus({ preventScroll: true });
+            loadParagraphComments(paragraph);
+        }
+
+        function closeParagraphComments(restoreFocus) {
+            if (!activeParagraph) return;
+            var paragraph = activeParagraph;
+            var top = paragraph.getBoundingClientRect().top;
+            var button = paragraph.querySelector('.sh-paracomment-btn');
+            activeParagraph = null;
+            if (commentRequest) commentRequest.abort();
+            commentRequest = null;
+            paragraphBox.removeAttribute('aria-busy');
+            paragraph.classList.remove('is-comment-active');
+            button.setAttribute('aria-expanded', 'false');
+            paragraphPanel.hidden = true;
+            paragraphLayout.classList.remove('has-paragraph-comments');
+            if (paragraph.isConnected) {
+                window.scrollBy(0, paragraph.getBoundingClientRect().top - top);
+                if (restoreFocus) button.focus({ preventScroll: true });
+            }
+            if (/^#xidcmt_\d+_\d+$/.test(location.hash)) {
+                history.replaceState(history.state, '', location.pathname + location.search);
+            }
+        }
+
+        prepareParagraphs();
+        new MutationObserver(function (changes) {
+            if (activeParagraph && !activeParagraph.isConnected) closeParagraphComments(false);
+            if (changes.some(function (change) {
+                return Array.prototype.some.call(change.addedNodes, function (node) {
+                    return node.nodeType === 1 && (node.matches(paragraphSelector) || node.querySelector(paragraphSelector));
+                });
+            })) prepareParagraphs();
+        }).observe(paragraphContent, { childList: true, subtree: true });
+
+        paragraphContent.addEventListener('click', function (event) {
+            if (event.target.closest('a') || !window.getSelection().isCollapsed) return;
+            var paragraph = event.target.closest(paragraphSelector);
+            if (!paragraph) return;
+            if (paragraph !== activeParagraph) selectParagraph(paragraph, event.detail === 0);
+            else if (event.detail === 0) paragraphClose.focus({ preventScroll: true });
+        });
+        paragraphClose.addEventListener('click', function () { closeParagraphComments(true); });
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape' || paragraphPanel.hidden) return;
+            if (document.body.classList.contains('sh-auth-open') || $('recomment').style.display === 'block') return;
+            closeParagraphComments(paragraphPanel.contains(document.activeElement));
+        });
+
+        on(paragraphLogin, 'click', function () {
+            if (!activeParagraph) return;
+            var data = activeParagraph.dataset;
+            history.replaceState(history.state, '', '#xidcmt_' + data.commentChapter + '_' + data.commentParagraph);
+        });
+
+        if (paragraphForm) {
+            var paragraphSubmit = paragraphForm.querySelector('button[type="submit"]');
+            paragraphText.addEventListener('input', function () {
+                if (activeParagraph) commentDrafts.set(activeParagraph, paragraphText.value);
+                updateCommentLength();
             });
-
-            paragraphForm.addEventListener("submit", function (event) {
-                if (typeof uid === "undefined" || uid == 0 || !uid) {
-                    event.preventDefault();
-                    if (typeof openAuthModal === "function") {
-                        openAuthModal("login", paragraphLogin || undefined);
-                    } else if (paragraphLogin) {
-                        location.href = paragraphLogin;
+            paragraphForm.addEventListener('submit', function (event) {
+                event.preventDefault();
+                if (!activeParagraph || !paragraphText.value.trim() || paragraphSubmit.disabled) return;
+                var paragraph = activeParagraph;
+                var draft = paragraphText.value;
+                paragraphStatus.hidden = true;
+                paragraphSubmit.disabled = true;
+                var errorMessage = '发表评论失败，请重试。';
+                fetch(paragraphForm.action, {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: new FormData(paragraphForm)
+                }).then(function (response) {
+                    if (!response.ok) throw new Error(errorMessage);
+                    return response.json();
+                }).then(function (result) {
+                    if (Number(result.code) !== 1) {
+                        errorMessage = result.data || errorMessage;
+                        throw new Error(errorMessage);
                     }
-                    return;
-                }
-                if (!paragraphId.value) {
-                    event.preventDefault();
-                    alert("请先点击正文中的段落，再发表段落评论。");
-                    return;
-                }
-                if (!paragraphText.value.trim()) {
-                    event.preventDefault();
-                    paragraphText.focus();
-                }
+                    if (commentDrafts.get(paragraph) === draft) commentDrafts.delete(paragraph);
+                    if (activeParagraph === paragraph) {
+                        paragraphText.value = commentDrafts.get(paragraph) || '';
+                        updateCommentLength();
+                        loadParagraphComments(paragraph);
+                    } else {
+                        updateParagraphButton(paragraph, paragraph.querySelector('.sh-paracomment-btn'), Number(paragraph.dataset.commentCount) + 1);
+                    }
+                }).catch(function () {
+                    if (activeParagraph === paragraph) {
+                        paragraphStatus.textContent = errorMessage;
+                        paragraphStatus.hidden = false;
+                    }
+                }).finally(function () {
+                    paragraphSubmit.disabled = false;
+                });
             });
+        }
 
-            var commentHash = location.hash.match(/^#xidcmt_\d+_(\d+)$/);
-            if (commentHash) {
-                showParagraphComments(parseInt(commentHash[1], 10), true);
+        var commentHash = location.hash.match(/^#xidcmt_(\d+)_(\d+)$/);
+        if (commentHash) {
+            var linkedParagraph = paragraphContent.querySelector('[data-comment-chapter="' + commentHash[1] + '"][data-comment-paragraph="' + commentHash[2] + '"]');
+            if (linkedParagraph) {
+                selectParagraph(linkedParagraph, false);
+                linkedParagraph.scrollIntoView({ block: 'center' });
             }
         }
     }
