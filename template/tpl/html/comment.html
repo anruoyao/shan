@@ -24,10 +24,10 @@ $x1='
 </style>
 <div class="c mbl">
 	<div class="f">
-		<form name="formcomment" id="formcomment" method="post" action="'.pbcode('comment','add','','all').'&contentid='.$id.'" onsubmit="return cgSubmit();">
+		<form name="formcomment" id="formcomment" method="post" action="'.pbcode('comment','add','','all').'&contentid='.$id.'" data-review-book="'.$id.'">
 			<div class="txt">
 				<div class="words_box">
-					<textarea name="comment" id="comment" required rows="6" cols="58" tabindex="2" title="评论内容" onchange="cgCount(this)" onkeyup="cgCount(this)"></textarea>
+					<textarea name="comment" id="comment" maxlength="360" required rows="6" cols="58" tabindex="2" title="评论内容"></textarea>
 				</div>
 			</div>
 			'.$checkcode.'
@@ -37,6 +37,7 @@ $x1='
 				</div>
 				<div class="div_r">剩余字数：<b id="cgNum">360</b>/360</div>
 			</div>
+			<p class="sh-book-review-status" role="status" hidden></p>
 		</form>
 	</div>
 </div>
@@ -61,32 +62,6 @@ $x1='
 	</div>
 	<script type="text/javascript">
 	commentNow("'.$id.'","1","no");
-    function cgCount(message) {
-        var lenM=message.value.length;
-        $id("cgNum").innerHTML=360-lenM;
-        $id("cgNum").innerHTML<0?message.value=message.value.substring(0,360):"";
-    }
-	function cgSubmit(){
-		if(uid == 0 || !uid){
-			alert("抱歉，登录会员才能评论哦！");
-			var href="'.pbcode('member','login','','all').'";
-			location.href=href;
-			return false;
-		}
-		if(getcookie("ComMember_'.$id.'") == 1){
-			alert("抱歉，24小时之内只能评论一次！");
-			return false;
-		}
-		var cEl=$id("comment_content") || $id("comment");
-		if(!cEl || !cEl.value){
-			alert("请输入你要评论的内容！");
-			return false;
-		}
-		if($id("cgNum").innerHTML<0){
-			alert("抱歉，超出字数限制了！");
-			return false;
-		}
-	}
 	</script>
 </div>';
 $x2='

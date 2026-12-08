@@ -2669,7 +2669,7 @@ function hf($id=null,$re=null,$go=null,$recom=null){
 	</div>';
 	return $xxx;
 }
-function SbYoU_neT_comments($id=null,$page=null,$num=null){
+function SbYoU_neT_comments($id=null,$page=null,$num=null,$showOwnUnpublished=false){
 	global $dsql,$pcbaseall;
 	if(!$num){
 		$num='10';
@@ -2694,12 +2694,16 @@ function SbYoU_neT_comments($id=null,$page=null,$num=null){
 	}else{
 		$sql="and update_user=''";
 	}
-	$dd=$dsql->all("select id from ay_member_comment where status=1 and contentid=$id $sql order by id desc limit $offset,$num",1);
+	$visibility = 'status=1';
+	if ($showOwnUnpublished && ($viewer = (int) session('pboot_uid'))) {
+		$visibility = "(status=1 or (status=0 and uid=$viewer))";
+	}
+	$dd=$dsql->all("select id,comment,name,create_time,uid,status from ay_member_comment where $visibility and contentid=$id $sql order by id desc limit $offset,$num",1);
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id_=$xx[id];
-		$xx=$dsql->one("select comment,name,create_time,uid from ay_member_comment where id=$id_ limit 1",1);
+		$id_=$xx['id'];
+		$unpublished = (int) $xx['status'] === 0;
 		$name=$xx[name];
 		$comment=$xx[comment];
 		$create_time=$xx[create_time];
@@ -2750,24 +2754,19 @@ function SbYoU_neT_comments($id=null,$page=null,$num=null){
 			}
 			$recom_='<span><font>'.$nickname_.'</font>：'.$comment_.$ck.'</span>';
 		}
-		if($uidc==$uid){
-			$del='<div class="redel" id="redel'.$id_.'" onclick="hf('.$id_.','.$id_.',\'del\')">x</div>';
-		}else{
-			$del='';
-		}
+		$del = $uidc && $uidc == $uid ? '<div class="redel" id="redel'.$id_.'" onclick="hf('.$id_.','.$id_.',\'del\')">x</div>' : '';
+		$reply = $unpublished ? '' : '<div class="hf" onclick="hf('.$id_.')">'.$count.'回复 &gt;</div>';
+		$visibilityLabel = $unpublished ? '<span class="sh-review-unpublished">未公开 · 仅自己可见</span>' : '';
 		$xx_list.='
 		<li>
-		  <div class="pic"><img src="'.$headpic.'" /></div>
-		  <div class="info">'.$nickname.'&nbsp;'.$create_time.'</div>
+		  <div class="pic"><img src="'.htmlspecialchars($headpic, ENT_QUOTES, 'UTF-8').'" alt="" /></div>
+		  <div class="info">'.htmlspecialchars($nickname, ENT_QUOTES, 'UTF-8').'&nbsp;'.$create_time.$visibilityLabel.'</div>
 		  <div class="words">
-			<p>'.$comment.'</p>
+			<p>'.htmlspecialchars(html_entity_decode($comment, ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_QUOTES, 'UTF-8').'</p>
 		  </div>
-		  <div class="cbtn">
-			  <div class="hf" onclick="hf('.$id_.')">'.$count.'回复 &gt;</div>
-			  '.$del.'
-		  </div>
+		  <div class="cbtn">'.$reply.$del.'</div>
 		  <div class="words words2">
-			<p>'.$recom_.'</p>
+			<p>'.($unpublished ? '' : $recom_).'</p>
 		  </div>
 		</li>';
 	}

@@ -3,6 +3,8 @@
 global $dsql;
 $sh_pb = $this->getVar('pbarr');
 $sh_book_id = intval($sh_pb['id']);
+require_once ROOT_PATH . '/include/paragraph-comment.fun.php';
+$sh_own_paragraph_comments = sh_recent_own_paragraph_comments($dsql, $sh_book_id, session('pboot_ucode'));
 $sh_scode = intval($sh_pb['scode']);
 $sh_title = $sh_pb['title'];
 $sh_author = $sh_pb['author'];
@@ -131,6 +133,23 @@ if (!empty($GLOBALS['pay_ready'])) {
 						<h2 class="h">书评区</h2>
 						{include file=comment.html}
 					</div>
+					<?php if ($sh_own_paragraph_comments) { ?>
+					<div class="sh-book-paragraph-comments">
+						<h3>我发的段落评论</h3>
+						<ul>
+						<?php foreach ($sh_own_paragraph_comments as $sh_comment) {
+							$sh_comment_xid = (int) $sh_comment['xid'];
+							$sh_comment_idx = (int) $sh_comment['idx'];
+							$sh_comment_url = sh_article_url($sh_comment_xid) . '#xidcmt_' . $sh_comment_xid . '_' . $sh_comment_idx;
+						?>
+							<li>
+								<a href="<?php echo sh_e($sh_comment_url);?>"><?php echo sh_e(decode_string($sh_comment['xtitle']));?> · 第 <?php echo $sh_comment_idx;?> 段</a>
+								<p><?php echo sh_e(html_entity_decode(strip_tags($sh_comment['comment']), ENT_QUOTES | ENT_HTML5, 'UTF-8'));?></p>
+							</li>
+						<?php } ?>
+						</ul>
+					</div>
+					<?php } ?>
 				</section>
 			</div>
 

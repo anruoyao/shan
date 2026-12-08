@@ -10,6 +10,20 @@ function sh_paragraph_comment_visible_sql($alias = '')
         . " and {$prefix}update_time >= '1000-01-01'";
 }
 
+function sh_recent_own_paragraph_comments($dsql, $bookId, $memberCode)
+{
+    $bookId = (int) $bookId;
+    $memberCode = (int) $memberCode;
+    if (!$bookId || !$memberCode) {
+        return array();
+    }
+    $visible = sh_paragraph_comment_visible_sql('c');
+    return (array) $dsql->all("select c.xid, c.idx, c.comment, ay_article.xtitle
+        from ay_member_xidcmt c join ay_article on ay_article.xid=c.xid
+        where c.uid=$memberCode and ay_article.id=$bookId and ay_article.status=1 and $visible
+        order by c.id desc limit 5", 1);
+}
+
 // PC 阅读器使用正文标记定位段落，无缝换章时也保留每段所属章节。
 function sh_pc_paragraph_comment_markers($content, $xid, $dsql)
 {

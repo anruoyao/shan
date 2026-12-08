@@ -313,7 +313,11 @@ if($my=='hf'){
 			</div>';
 			return $xxx;
 		}else{
-			$x=$dsql->one("select * from ay_member_comment where id=$id limit 1",1);
+			$id = (int) $id;
+			$x=$dsql->one("select * from ay_member_comment where id=$id and status=1 limit 1",1);
+			if (!$x) {
+				return 'reload';
+			}
 			$name=$x[name];
 			$comment=$x[comment];
 			$uid=$x[uid];

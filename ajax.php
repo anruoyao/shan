@@ -53,9 +53,9 @@ if($my=='jindu'){
 	$xxx=jindu($id,$xid);
 }
 if($my=='ccbox'){
-	$id1=gpvar('id1');
-	$id2=gpvar('id2');
-	$xxx=SbYoU_neT_comments($id1,$id2,10);
+	$id1=(int) gpvar('id1');
+	$id2=max(1, (int) gpvar('id2'));
+	$xxx=SbYoU_neT_comments($id1,$id2,10,true);
 }
 if($my=='commentRand'){
 	$id=gpvar('id');
@@ -298,7 +298,11 @@ if($my=='hf'){
 			</div>';
 			return $xxx;
 		}else{
-			$x=$dsql->one("select * from ay_member_comment where id=$id limit 1",1);
+			$id = (int) $id;
+			$x=$dsql->one("select * from ay_member_comment where id=$id and status=1 limit 1",1);
+			if (!$x) {
+				return 'reload';
+			}
 			$name=$x[name];
 			$comment=$x[comment];
 			$uid=$x[uid];
@@ -511,16 +515,12 @@ if($my=='xidcmt'){
 		if($update_time=='0000-00-00'){
 			continue;
 		}
-		$x=$dsql->one("select username,nickname,headpic from ay_member where ucode=$uid limit 1",1);
-		$username=$x[username];
-		$nickname=$x[nickname];
+		$x=$dsql->one("select nickname,headpic from ay_member where ucode=$uid limit 1",1);
+		$nickname=trim((string) ($x['nickname'] ?? ''));
 		$headpic=$x[headpic];
 		$headpic=ico($headpic,1);
-		if(!$nickname){
-			$nickname=$username;
-		}
-		if(!$nickname){
-			$nickname='游客';
+		if (!$nickname || filter_var($nickname, FILTER_VALIDATE_EMAIL)) {
+			$nickname='读者';
 		}
 		$comment=strip_tags($comment);
 		$comment=str_replace(array(PHP_EOL,"	"," ","　","\t","\n","\r"),"",$comment);
@@ -538,14 +538,11 @@ if($my=='xidcmt'){
 			$comment_=$x[comment];
 			$uid_=$x[uid];
 			if($uid_){
-				$x=$dsql->one("select username,nickname from ay_member where ucode=$uid_ limit 1",1);
-				$nickname_=$x[nickname];
-				if(!$nickname_){
-					$nickname_=$x[username];
-				}
+				$x=$dsql->one("select nickname from ay_member where ucode=$uid_ limit 1",1);
+				$nickname_=trim((string) ($x['nickname'] ?? ''));
 			}
-			if(!$nickname_){
-				$nickname_='游客';
+			if (!$nickname_ || filter_var($nickname_, FILTER_VALIDATE_EMAIL)) {
+				$nickname_='读者';
 			}
 			if($count>1){
 				$ck='<button type="button" class="f2" onclick="hf('.(int) $id_.')">查看全部'.$count.'条回复</button>';
@@ -553,7 +550,7 @@ if($my=='xidcmt'){
 				$ck='';
 			}
 			if ($comment_ !== null && $comment_ !== '') {
-				$recom_='<div class="words words2"><p><span><font>'.sh_e($nickname_).'</font>：'.sh_e($comment_).$ck.'</span></p></div>';
+				$recom_='<div class="words words2"><p><span><font>'.sh_e($nickname_).'</font>：'.sh_e(html_entity_decode($comment_, ENT_QUOTES | ENT_HTML5, 'UTF-8')).$ck.'</span></p></div>';
 			}
 		}
 
@@ -568,7 +565,7 @@ if($my=='xidcmt'){
                 <time datetime="'.sh_e($update_time).'">'.sh_e($update_time).'</time>
             </div>
             <div class="words">
-                <p>'.sh_e($comment).'</p>
+                <p>'.sh_e(html_entity_decode($comment, ENT_QUOTES | ENT_HTML5, 'UTF-8')).'</p>
             </div>
 			<div class="cbtn">
 			  <button type="button" class="hf" onclick="hf('.(int) $id_.')">'.$count.'回复</button>

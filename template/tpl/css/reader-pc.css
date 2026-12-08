@@ -624,6 +624,14 @@ body.sh-body a:hover {
     border-bottom: 1px solid var(--sh-read-border);
 }
 
+.sh-paracomment-head > div,
+.sh-paracomments .pic,
+.sh-paracomments .info,
+.sh-paracomments .words,
+.sh-paracomments .cbtn {
+    margin: 0;
+}
+
 .sh-paracomment-head h2 {
     display: inline;
     margin-right: 8px;
@@ -1995,6 +2003,29 @@ body.is-night .sh-header .sh-shelf-link {
     max-width: 100%;
     white-space: nowrap;
 }
+
+.sh-book-review-status {
+    clear: both;
+    padding-top: 8px;
+    font-size: 13px;
+}
+
+.sh-comments .CommentBox .ulc .info .sh-review-unpublished {
+    margin-left: 8px;
+    color: #776650;
+}
+
+.sh-book-paragraph-comments {
+    margin-top: 16px;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--sh-line);
+}
+
+.sh-book-paragraph-comments h3 { font-size: 15px; }
+.sh-book-paragraph-comments ul { list-style: none; }
+.sh-book-paragraph-comments li { padding: 8px 0; overflow-wrap: anywhere; }
+.sh-book-paragraph-comments a { color: var(--sh-teal); font-size: 13px; }
+.sh-book-paragraph-comments p { margin-top: 3px; white-space: pre-wrap; }
 
 .sh-book-page .sh-sidecard {
     padding: 14px;

@@ -257,6 +257,61 @@
         updateProgress();
     }
 
+    /* ---------- 详情页书评 ---------- */
+
+    var bookReviewForm = $('formcomment');
+    if (bookReviewForm && bookReviewForm.dataset.reviewBook) {
+        var reviewText = bookReviewForm.elements.comment;
+        var reviewSubmit = bookReviewForm.elements.newcommu;
+        var reviewStatus = bookReviewForm.querySelector('.sh-book-review-status');
+
+        function updateReviewLength() {
+            $('cgNum').textContent = reviewText.maxLength - reviewText.value.length;
+        }
+
+        reviewText.addEventListener('input', updateReviewLength);
+        bookReviewForm.addEventListener('submit', async function (event) {
+            event.preventDefault();
+            if (typeof uid === 'undefined' || !Number(uid)) {
+                if (typeof openAuthModal === 'function') openAuthModal('login');
+                return;
+            }
+            if (reviewSubmit.disabled) return;
+            if (getcookie('ComMember_' + bookReviewForm.dataset.reviewBook) == 1) {
+                reviewStatus.textContent = '24 小时内只能发表一次书评。';
+                reviewStatus.hidden = false;
+                return;
+            }
+            if (!reviewText.value.trim()) {
+                reviewText.focus();
+                return;
+            }
+
+            reviewSubmit.disabled = true;
+            reviewStatus.hidden = true;
+            try {
+                var response = await fetch(bookReviewForm.action, {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: new FormData(bookReviewForm)
+                });
+                if (!response.ok) throw new Error();
+                var result = await response.json();
+                reviewStatus.textContent = result.data || '提交书评失败，请重试。';
+                if (Number(result.code) === 1) {
+                    bookReviewForm.reset();
+                    updateReviewLength();
+                    commentNow(bookReviewForm.dataset.reviewBook, 1, 'no');
+                }
+            } catch (error) {
+                reviewStatus.textContent = '提交书评失败，请重试。';
+            } finally {
+                reviewSubmit.disabled = false;
+                reviewStatus.hidden = false;
+            }
+        });
+    }
+
     /* ---------- 阅读页段落评论 ---------- */
 
     var paragraphContent = $('shReadContent');
