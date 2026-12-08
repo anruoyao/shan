@@ -1,0 +1,58 @@
+<section id="book-characters" class="aw-character-section" aria-labelledby="book-characters-title">
+    <form class="aw-form-card" action="<?php echo sh_book_character_e(author_book_url('yc_characters', $id));?>" method="post" enctype="multipart/form-data" data-character-editor data-limit="<?php echo SH_BOOK_CHARACTER_LIMIT;?>" data-avatar-limit="<?php echo SH_BOOK_CHARACTER_AVATAR_BYTES;?>">
+        <input type="hidden" name="author_csrf_token" value="<?php echo sh_book_character_e(author_csrf_token());?>">
+        <input type="hidden" name="characters_revision" value="<?php echo (int) $bookCharacterEditor['revision'];?>">
+        <div class="aw-character-heading">
+            <h2 id="book-characters-title">角色卡</h2>
+            <button type="button" class="aw-btn aw-btn--sm" data-character-add hidden>添加角色</button>
+        </div>
+        <p class="aw-help">角色卡单独保存。作品上架后，读者可在 App 和手机网页查看。每部作品最多 <?php echo SH_BOOK_CHARACTER_LIMIT;?> 张。</p>
+        <?php $cardRows = $bookCharacterEditor['cards']; ?>
+        <p class="aw-help" data-character-empty<?php echo $cardRows ? ' hidden' : '';?>>还没有角色卡。</p>
+        <div class="aw-character-list" data-character-list>
+            <?php foreach (array_merge($cardRows, array(array())) as $index => $card) {
+                $newRow = $index === count($cardRows);
+                $avatar = sh_book_character_avatar_url($card['avatar'] ?? '');
+            ?>
+            <?php if ($newRow) { ?><template data-character-template><?php } ?>
+            <div class="aw-character-row aw-form-grid" data-character-row>
+                <div class="aw-field--full aw-character-photo">
+                    <div class="aw-character-avatar" aria-hidden="true">
+                        <?php echo aw_icon('user');?>
+                        <img data-character-preview alt="" onerror="this.hidden=true"<?php if ($avatar !== '') { ?> src="<?php echo sh_book_character_e($avatar);?>"<?php } else { ?> hidden<?php } ?>>
+                    </div>
+                    <div class="aw-field">
+                        <label class="aw-field">
+                            <span class="aw-label">角色头像</span>
+                            <input data-character-file type="file" name="character_avatar[<?php echo $index;?>]" accept="image/jpeg,image/png,image/webp">
+                        </label>
+                        <p class="aw-help">JPG、PNG 或 WebP，2 MB 以内。头像会裁为正方形。</p>
+                        <?php if ($avatar !== '') { ?>
+                        <label class="aw-help"><input data-character-clear type="checkbox" name="characters[<?php echo $index;?>][remove_avatar]" value="1"> 移除头像</label>
+                        <?php } ?>
+                    </div>
+                    <button type="button" class="aw-btn aw-btn--ghost aw-btn--sm" data-character-remove hidden>移除角色</button>
+                </div>
+                <label class="aw-field">
+                    <span class="aw-label">角色名称 <span class="req">*</span></span>
+                    <input class="aw-input" name="characters[<?php echo $index;?>][name]" maxlength="40" required value="<?php echo sh_book_character_e($card['name'] ?? '');?>">
+                </label>
+                <label class="aw-field">
+                    <span class="aw-label">角色身份</span>
+                    <input class="aw-input" name="characters[<?php echo $index;?>][role]" maxlength="30" placeholder="如：主角、同门" value="<?php echo sh_book_character_e($card['role'] ?? '');?>">
+                </label>
+                <label class="aw-field aw-field--full">
+                    <span class="aw-label">角色介绍</span>
+                    <textarea class="aw-textarea" name="characters[<?php echo $index;?>][description]" rows="3" maxlength="500"><?php echo sh_book_character_e($card['description'] ?? '');?></textarea>
+                </label>
+            </div>
+            <?php if ($newRow) { ?></template><?php } ?>
+            <?php } ?>
+        </div>
+        <input type="hidden" name="characters_complete" value="1">
+        <div class="aw-form-actions">
+            <button type="submit" class="aw-btn aw-btn--primary">保存角色卡</button>
+        </div>
+    </form>
+</section>
+<script src="include/member/js/book-characters.js?v=20261208" defer></script>

@@ -877,7 +877,7 @@ class MemberController extends Controller
 
     public function yc_edit()
     {
-        global $dsql,$QUERY_STRING_ARR,$page,$id,$title,$scode,$content,$subtitle,$ico,$xid,$xtitle,$tags,$author_say;
+        global $dsql,$QUERY_STRING_ARR,$page,$id,$title,$scode,$content,$subtitle,$ico,$xid,$xtitle,$tags,$author_say,$bookCharacterEditor;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -910,7 +910,54 @@ class MemberController extends Controller
         $xtitle=$chapter['xtitle'] ?? '';
         $content=$chapter?($chapter['content'] ?? ''):($book['mcode']==18?$book['description']:$book['content']);
         $author_say=$chapter['author_say'] ?? '';
+        $bookCharacterEditor=null;
+        if(!$chapter && (int)$book['mcode']===18){
+            require_once ROOT_PATH.'/include/book-characters.fun.php';
+            if(sh_book_characters_ready($dsql)){
+                $bookCharacterEditor=sh_book_characters_editor($dsql,$bookId);
+            }
+        }
         $this->tpl(__FUNCTION__);
+    }
+
+    public function yc_characters()
+    {
+        global $dsql,$page;
+        $uid=author_object_id(session('pboot_ucode'));
+        if(!$uid){ error('请先登录！',pbcode('member','login','','all'),3); }
+        if(($_SERVER['REQUEST_METHOD'] ?? '')!=='POST'){
+            http_response_code(405);
+            header('Allow: POST');
+            error('请通过作品信息页保存角色卡。',pbcode('member','yc'),3);
+        }
+        if(!$_POST && !empty($_SERVER['CONTENT_LENGTH'])){
+            http_response_code(413);
+            error('提交内容过大，请缩小头像或分批保存。',-1,3);
+        }
+        author_require_csrf();
+        $book=author_require_book($uid,$page);
+        $bookId=(int)$book['id'];
+        $back=author_book_url('yc_edit',$bookId).'#book-characters';
+        if((int)$book['mcode']!==18){
+            http_response_code(400);
+            error('只有小说作品可以设置角色卡。',$back,3);
+        }
+        require_once ROOT_PATH.'/include/book-characters.fun.php';
+        if(!sh_book_characters_ready($dsql)){
+            http_response_code(503);
+            error('角色卡暂不可用，请稍后重试。',$back,3);
+        }
+        $dsql->query('START TRANSACTION');
+        try {
+            sh_book_characters_save($dsql,$bookId,$uid,$_POST,$_FILES['character_avatar'] ?? array());
+        } catch (\ShBookCharacterEditException $exception) {
+            $dsql->query('ROLLBACK');
+            error($exception->getMessage(),$back,3);
+        } catch (\Throwable $exception) {
+            $dsql->query('ROLLBACK');
+            error('角色卡保存失败，请稍后重试。',$back,3);
+        }
+        success('角色卡已保存。',$back,1);
     }
 
     public function yc_chapter()

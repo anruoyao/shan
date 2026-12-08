@@ -1,17 +1,40 @@
+<?php if (!empty($sh_wap_book_detail['characters'])) { ?>
+<section class="book-characters" aria-labelledby="book-characters-title">
+    <h2 id="book-characters-title">角色卡</h2>
+    <ul class="book-character-rail">
+        <?php foreach ($sh_wap_book_detail['characters'] as $sh_role) { ?>
+        <li>
+            <button type="button" class="book-character" data-book-character>
+                <span class="book-character-header">
+                    <span class="book-character-avatar" aria-hidden="true">
+                        <?php echo sh_wap_book_detail_icon('avatar');?>
+                        <?php if ($sh_role['avatar'] !== '') { ?>
+                        <img src="<?php echo sh_wap_book_detail_e($sh_role['avatar']);?>" alt="" loading="lazy" onerror="this.hidden=true">
+                        <?php } ?>
+                    </span>
+                    <span class="book-character-identity">
+                        <strong><?php echo sh_wap_book_detail_e($sh_role['name']);?></strong>
+                        <?php if ($sh_role['role'] !== '') { ?><small><?php echo sh_wap_book_detail_e($sh_role['role']);?></small><?php } ?>
+                    </span>
+                </span>
+                <?php if ($sh_role['description'] !== '') { ?>
+                <span class="book-character-description"><?php echo sh_wap_book_detail_e($sh_role['description']);?></span>
+                <?php } ?>
+            </button>
+        </li>
+        <?php } ?>
+    </ul>
+    <dialog class="book-character-dialog" aria-label="角色资料">
+        <form method="dialog"><button type="submit" autofocus>关闭</button></form>
+        <div data-character-profile></div>
+    </dialog>
+</section>
+<?php } ?>
 <section class="book-engagement" aria-label="书籍荣誉与互动">
-    <div class="book-discovery">
-        <button type="button" class="book-honor" data-book-notice="本书暂无荣誉，敬请期待。">
-            <?php echo sh_wap_book_detail_icon('honor');?>
-            <span><strong>书籍荣誉</strong><small>暂无荣誉 <i class="book-detail-chevron" aria-hidden="true"></i></small></span>
-        </button>
-        <div class="book-roles" aria-label="角色卡">
-            <div class="book-role-empty">
-                <?php echo sh_wap_book_detail_icon('avatar');?>
-                <span><strong>角色卡</strong><small>暂无角色资料</small></span>
-            </div>
-            <button type="button" class="book-role-more" data-book-notice="角色卡功能暂未开放，敬请期待。">更多角色<i class="book-detail-chevron" aria-hidden="true"></i></button>
-        </div>
-    </div>
+    <button type="button" class="book-honor" data-book-notice="本书暂无荣誉，敬请期待。">
+        <?php echo sh_wap_book_detail_icon('honor');?>
+        <span><strong>书籍荣誉</strong><small>暂无荣誉 <i class="book-detail-chevron" aria-hidden="true"></i></small></span>
+    </button>
     <div class="book-support" aria-label="支持本书">
         <button type="button" data-book-notice="月票功能暂未开放，敬请期待。" aria-label="月票，暂未开放">
             <?php echo sh_wap_book_detail_icon('ticket');?><span><b>—</b>月票</span>

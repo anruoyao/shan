@@ -13,7 +13,7 @@ function sh_wap_book_detail_text($value)
 
 function sh_wap_book_detail_defaults()
 {
-    return array('chapters' => 0, 'author_count' => 0, 'author_books' => array(), 'author_bio' => '', 'author_title' => '', 'editor' => null, 'team' => null);
+    return array('chapters' => 0, 'author_count' => 0, 'author_books' => array(), 'author_bio' => '', 'author_title' => '', 'editor' => null, 'team' => null, 'characters' => array());
 }
 
 function sh_wap_book_detail_data($book_id, $owner_id, $author)
@@ -23,6 +23,8 @@ function sh_wap_book_detail_data($book_id, $owner_id, $author)
     $book_id = max(0, intval($book_id));
     $owner_id = max(0, intval($owner_id));
     if (!$book_id) return $data;
+    require_once dirname(__DIR__, 2) . '/include/book-characters.fun.php';
+    $data['characters'] = sh_book_characters_public($dsql, $book_id);
     require_once __DIR__ . '/reader-ui.fun.php';
     $directory = sh_reader_directory();
     if ($directory['editors']) {

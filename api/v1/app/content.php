@@ -375,6 +375,7 @@ function app_api_book()
     $card['signed'] = $owner && intval($owner['sign'] ?? 0) === 3;
     require_once ROOT_PATH . '/wap/include/book-detail.fun.php';
     $detail = sh_wap_book_detail_data($id, $ownerId, $card['author']);
+    $card['characters'] = $detail['characters'];
     $card['author_title'] = $detail['author_title'];
     $card['author_bio'] = $detail['author_bio'];
     $card['author_book_count'] = $detail['author_count'];

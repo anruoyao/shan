@@ -71,3 +71,12 @@ find runtime/complile -type f -name '*.php' -delete
 如果这是首次部署续读功能，先完成上面的建表步骤。发布新版 App 时，使用大于服务器当前发布版本的 Android `versionCode`，以便已安装用户收到更新。用同一测试账号在新版 App 阅读到第三章，退出阅读器后从 PC 和 WAP 的作品详情进入，核对章节与章内位置。
 
 本地 Firefox 回归覆盖慢请求、陈旧浏览器缓存、App 迟到上传、首次阅读和主动选择目录章节。网页临时打开的首章不会自动覆盖已存在的账号进度。
+
+## 2026-12-08 作品角色卡
+
+- 作者端在现有「作品信息」页提供独立的角色卡表单，保存头像、名称、身份和介绍。`apps/home/controller/MemberController.php` 校验会话、CSRF 和作品归属，`include/book-characters.fun.php` 保存有序角色卡。`include/member/pc/yc_edit.html` 和角色卡模板、样式、脚本同时用于桌面和手机作者工作台。角色卡保存沿用作品当前的审核和上架状态。
+- `wap/include/book-detail.fun.php` 提供已上架小说的角色卡数据，供 `api/v1/app/content.php` 和 WAP `book-panels.html` 使用。App 和 WAP 在简介下横滑浏览，点击查看完整资料。未配置角色卡的作品继续正常显示。未涉及渠道分发、授权或结算。
+- `upgrade/sql/20261208_book_characters.sql` 幂等创建独立表 `ay_book_characters`，现有作品表无需变更。上线前备份数据库，获取发布提交后执行正向 SQL，用 `SHOW CREATE TABLE ay_book_characters` 核对表，再部署网站代码并清理 `runtime/complile` 中的模板编译缓存。若此次同时首次部署续读功能，先按上节执行续读迁移。头像需要 PHP GD（支持 JPG、PNG、WebP），站点须可写入并提供 `/uploads/thumb/characters/`。单张头像上限 2 MB。如一次上传多张超过服务器请求体上限，可分批保存。网站更新完成后发布新版 App。
+- 部署后，用测试作者从 `/index.php?p=/member/yc` 进入已上架作品的「作品信息」，保存两张角色卡，再打开作者端、App 和 WAP 详情核对字段及顺序。移除全部角色并保存后，读者页应隐藏该区。未执行迁移时，现有页面仍可访问，角色卡入口和展示暂时隐藏。
+- 回滚时切回上一版代码并清理模板编译缓存。用 `upgrade/sql/20261208_book_characters_rollback.sql` 核对保留条数。保留角色卡表和 `uploads/thumb/characters/` 文件，重新部署后可以恢复使用。
+- 本地验证使用内存样本执行 `php tests/book-characters.php`，另检查改动的 PHP 和 JavaScript 语法。数据库迁移与线上作者账号尚待在部署环境验证。

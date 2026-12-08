@@ -3,6 +3,7 @@
 <?php
     global $id,$title,$scode,$content,$subtitle,$ico,$xid,$xtitle,$tags,$author_say;
     $chapterEditorHtml=$xid?author_chapter_editor_html($content):'';
+    $bookCharacterEditor=$GLOBALS['bookCharacterEditor'] ?? null;
 ?>
 <div class="aw-page-head">
     <div>
@@ -11,6 +12,9 @@
         <p class="aw-subtitle">修改后需要重新审核，请确认内容无误后再提交。</p>
     </div>
     <div class="aw-page-actions">
+        <?php if (!$xid && $bookCharacterEditor !== null):?>
+        <a class="aw-btn" href="<?php echo sh_book_character_e(author_book_url('yc_edit', $id));?>#book-characters">编辑角色卡</a>
+        <?php endif;?>
         <a class="aw-btn" href="<?php echo pbcode('member','yc');?>">返回作品列表</a>
     </div>
 </div>
@@ -135,6 +139,10 @@
         <button type="submit" class="aw-btn aw-btn--primary">提交审核</button>
     </div>
 </form>
+
+<?php if (!$xid && $bookCharacterEditor !== null):?>
+{include file=/include/member/pc/book-characters.html}
+<?php endif;?>
 
 <script type="text/javascript" src="include/ckeditor/ckeditor.js"></script>
 <script type="text/javascript">

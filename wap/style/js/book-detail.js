@@ -40,7 +40,22 @@
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(measureSummary);
     }
 
+    var characterDialog = page.querySelector('.book-character-dialog');
+    var characterProfile = characterDialog && characterDialog.querySelector('[data-character-profile]');
     page.addEventListener('click', function (event) {
+        var character = event.target.closest('[data-book-character]');
+        if (character && characterDialog) {
+            if (typeof characterDialog.showModal === 'function') {
+                characterProfile.textContent = '';
+                Array.prototype.forEach.call(character.children, function (part) {
+                    characterProfile.appendChild(part.cloneNode(true));
+                });
+                characterDialog.showModal();
+            } else {
+                character.classList.toggle('is-expanded');
+            }
+            return;
+        }
         var button = event.target.closest('[data-book-notice], [data-book-recommend]');
         if (!button || !page.contains(button)) return;
         if (button.hasAttribute('data-book-recommend')) {

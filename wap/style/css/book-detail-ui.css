@@ -115,10 +115,8 @@
     transform: rotate(45deg);
 }
 
-.page-book-detail .book-discovery { display: flex; align-items: stretch; gap: 10px; min-width: 0; }
 .page-book-detail .book-honor {
     display: flex;
-    flex: 0 0 30%;
     align-items: center;
     gap: 7px;
     min-width: 110px;
@@ -129,25 +127,89 @@
 .page-book-detail .book-honor > .book-detail-icon { width: 40px; height: 46px; }
 .page-book-detail .book-honor strong { display: block; font-size: 14px; font-weight: 400; white-space: nowrap; }
 .page-book-detail .book-honor small { display: flex; align-items: center; margin-top: 3px; font-size: 12px; color: #a0a0a0; }
-.page-book-detail .book-roles {
+.page-book-detail .book-characters { background: #fff; color: #33373d; }
+.page-book-detail .book-characters > h2 { margin: 0; padding: 4px 12px 8px; font-size: 15px; font-weight: 600; }
+.page-book-detail .book-character-rail {
     display: flex;
-    flex: 1;
-    align-items: stretch;
-    gap: 6px;
-    min-width: 0;
+    gap: 10px;
+    margin: 0;
+    padding: 0 12px 14px;
     overflow-x: auto;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    list-style: none;
+    scroll-padding-inline: 12px;
+    scroll-snap-type: x proximity;
 }
-.page-book-detail .book-roles::-webkit-scrollbar { display: none; }
-.page-book-detail .book-role-empty,
-.page-book-detail .book-role-more { border-radius: 6px; background: #f5f5f5; }
-.page-book-detail .book-role-empty { display: flex; flex: 1 0 126px; align-items: center; gap: 8px; box-sizing: border-box; min-height: 68px; padding: 10px; }
-.page-book-detail .book-role-empty .book-detail-icon { width: 31px; height: 31px; }
-.page-book-detail .book-role-empty strong { display: block; font-size: 12px; font-weight: 400; }
-.page-book-detail .book-role-empty small { display: block; margin-top: 4px; font-size: 10px; color: #a4a4a4; }
-.page-book-detail .book-role-more { display: flex; flex: 0 0 54px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 7px 3px; font-size: 10px; }
-.page-book-detail .book-role-more .book-detail-chevron { margin-left: 0; }
+.page-book-detail .book-character-rail > li {
+    display: flex;
+    flex: 0 0 clamp(144px, 43%, 210px);
+    min-width: 0;
+    scroll-snap-align: start;
+}
+.page-book-detail .book-character {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    padding: 12px;
+    border: 0;
+    border-radius: 12px;
+    background: #f2f3f5;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.page-book-detail .book-character:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+.page-book-detail .book-character-header { display: flex; align-items: center; gap: 8px; }
+.page-book-detail .book-character-avatar {
+    position: relative;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    overflow: hidden;
+    border-radius: 50%;
+}
+.page-book-detail .book-character-avatar > .book-detail-icon,
+.page-book-detail .book-character-avatar > img { width: 100%; height: 100%; }
+.page-book-detail .book-character-avatar > img { position: absolute; inset: 0; object-fit: cover; }
+.page-book-detail .book-character-avatar > img[hidden] { display: none; }
+.page-book-detail .book-character-identity { min-width: 0; }
+.page-book-detail .book-character-identity strong,
+.page-book-detail .book-character-identity small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-book-detail .book-character-identity strong { font-size: 15px; font-weight: 600; }
+.page-book-detail .book-character-identity small { margin-top: 2px; color: #626a75; font-size: 12px; }
+.page-book-detail .book-character-description {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+.page-book-detail .book-character-dialog {
+    box-sizing: border-box;
+    width: min(400px, calc(100vw - 32px));
+    max-height: 75vh;
+    margin: auto;
+    padding: 16px 20px 20px;
+    border: 0;
+    border-radius: 14px;
+    background: #fff;
+    color: #33373d;
+}
+.page-book-detail .book-character-dialog:not([open]) { display: none; }
+.page-book-detail .book-character-dialog::backdrop { background: rgba(15, 17, 21, .48); }
+.page-book-detail .book-character-dialog > form { display: flex; justify-content: flex-end; }
+.page-book-detail .book-character-dialog button { padding: 8px; border: 0; background: transparent; color: #2563eb; font: inherit; cursor: pointer; }
+.page-book-detail .book-character-dialog .book-character-avatar { width: 56px; height: 56px; }
+.page-book-detail .book-character-dialog .book-character-description { margin-top: 14px; font-size: 15px; line-height: 1.6; }
+.page-book-detail .book-character-dialog .book-character-identity > *,
+.page-book-detail .book-character.is-expanded .book-character-identity > * { white-space: normal; overflow-wrap: anywhere; }
+.page-book-detail .book-character-dialog .book-character-description,
+.page-book-detail .book-character.is-expanded .book-character-description { display: block; -webkit-line-clamp: unset; }
 
 .page-book-detail .book-support { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 14px; }
 .page-book-detail .book-support button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-width: 0; height: 74px; padding: 8px 3px; border-radius: 5px; background: #f5f5f5; }
@@ -155,7 +217,7 @@
 .page-book-detail .book-support button > span { display: flex; align-items: center; justify-content: center; gap: 2px; width: 100%; font-size: 13px; white-space: nowrap; }
 .page-book-detail .book-support b { overflow: hidden; max-width: calc(100% - 28px); font-size: 14px; font-weight: 400; text-overflow: ellipsis; }
 .page-book-detail .book-support button:active,
-.page-book-detail .book-role-more:active { background: #ececef; }
+.page-book-detail .book-character:active { background: #ececef; }
 
 .page-book-detail .book-people { margin-top: 8px; }
 .page-book-detail .book-author-row { display: flex; align-items: center; gap: 12px; padding: 13px 12px; border-bottom: 7px solid #f6f7f9; }
