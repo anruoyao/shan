@@ -26,7 +26,9 @@ if (issafariBrowser) {
 }
 </script>
 <style>html{max-width: 100%}content{max-width: 100%;overflow: hidden;}content{ background: #f7f0e5;}.header,.footer,.fnav,.search-container{display: none}.box_{width:calc(100% - 12px);margin-left:5px}</style>
-<div class="content-box" id="content-box">
+<div class="content-box" id="content-box" data-reading-reader
+    data-book-id="<?php echo intval($id);?>" data-chapter-id="<?php echo intval($xid);?>"
+    data-owner="<?php echo intval(session('pboot_ucode'));?>" data-locked="<?php echo empty($tip_) ? 0 : 1;?>">
     <div class="pgl" id="pgl" onclick="pg('back')">
         <p>上一页</p>
     </div>
@@ -200,7 +202,7 @@ if (issafariBrowser) {
             $x='
             <p>
                 <div id="arcaxd">
-                    <div class="arcaxd">
+                    <div class="arcaxd" data-progress-ignore>
                         <div class="arcaxdt">广告是为了网站能更好的持续运营</div>
                         <div class="arcaxdm">'.$x.'</div>
                         <div class="arcaxdb">滑动可继续阅读 <span>&gt;&gt;</span></div>
@@ -314,3 +316,4 @@ if(hash.indexOf('xidcmt')>-1){
     xidcmt('event',xid,idx);
 }
 </script>
+<script src="/static/reading-progress.js?v=20261208a" defer></script>

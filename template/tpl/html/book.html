@@ -72,7 +72,10 @@ if (!empty($GLOBALS['pay_ready'])) {
 					</div>
 					<div class="sh-bookhero__actions">
 						<?php if ($sh_firstid) { ?>
-						<a class="sh-btn sh-btn--primary" href="<?php echo sh_e($sh_first_url);?>">开始阅读</a>
+						<a class="sh-btn sh-btn--primary" href="<?php echo sh_e($sh_first_url);?>"
+							data-reading-cta data-book-id="<?php echo $sh_book_id;?>"
+							data-owner="<?php echo intval(session('pboot_ucode'));?>"
+							data-chapter-url="<?php echo sh_e(str_replace('987654321', '{chapter}', sh_article_url(987654321)));?>">开始阅读</a>
 						<?php } ?>
 						<a class="sh-btn mb{pboot:loginstatus}{pboot:registerstatus}" href="javascript:vlof('f','<?php echo $sh_book_id;?>','');">收藏</a>
 						<?php if ($sh_subscribe_url) { ?>
@@ -88,7 +91,6 @@ if (!empty($GLOBALS['pay_ready'])) {
 						<?php if ($sh_lastid && $sh_lasttitle) { ?>
 						<a href="<?php echo sh_e($sh_last_url);?>"><?php echo sh_e($sh_lasttitle);?></a>
 						<?php } else { echo '暂无章节'; } ?>
-						<span id="lastread" style="margin-left:14px"></span>
 					</p>
 				</div>
 			</div>
@@ -189,5 +191,5 @@ if (!empty($GLOBALS['pay_ready'])) {
 {include file=footer_inner.html}
 <script type="text/javascript">
 vlof('v', '<?php echo $sh_book_id;?>', 'no');
-lastread('<?php echo $sh_book_id;?>');
 </script>
+<script src="/static/reading-progress.js?v=20261208a" defer></script>

@@ -115,7 +115,7 @@ var BookID='<?php echo $id?$id:"";?>';
 var ArcID='<?php echo $xid;?>';
 var NewID='<?php echo $lastid;?>';
 var newCookie=BookID + '-' + ArcID;
-if(BookID){
+if(BookID && !document.querySelector('[data-reading-reader]') && <?php echo session('pboot_ucode') ? 'false' : 'true';?>){
 	var Readed=getcookie('Readed');
 	if(Readed){
 		Readed=',' + Readed + ',';

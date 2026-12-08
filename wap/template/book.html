@@ -113,7 +113,6 @@ require_once(dirname(__FILE__).'/header_inner.html');
                     </ul>
                     <div class="btnbg"></div>
                 </div>
-                <p class="lastread" id="lastread"></p>
             </div>
         </div>
     </div>
@@ -151,12 +150,17 @@ require_once(dirname(__FILE__).'/header_inner.html');
         <img src="style/image/ts.png">
         听书
     </a>
-    <a href="<?php echo pbcode('article',$firstid);?>">立即阅读</a>
+    <?php if (!empty($firstid)) { ?>
+    <a href="<?php echo sh_wap_book_detail_e(pbcode('article',$firstid));?>"
+        data-reading-cta data-book-id="<?php echo intval($id);?>"
+        data-owner="<?php echo intval(session('pboot_ucode'));?>"
+        data-chapter-url="<?php echo sh_wap_book_detail_e(str_replace('987654321', '{chapter}', pbcode('article',987654321)));?>">开始阅读</a>
+    <?php } ?>
 </div>
 <?php require_once(dirname(__FILE__).'/footer.html');?>
 <script type="text/javascript">
 vlof('v', '<?php echo $id;?>', 'no');
 xxxaxd('<?php echo $id;?>');
-lastread('<?php echo $id;?>');
 </script>
 <script src="style/js/book-detail.js?v=20261129a"></script>
+<script src="/static/reading-progress.js?v=20261208a" defer></script>

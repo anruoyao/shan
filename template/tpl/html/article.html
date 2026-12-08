@@ -22,7 +22,9 @@ $sh_ting_auto = isset($GLOBALS['TING_AUTO_PLAY']) ? $GLOBALS['TING_AUTO_PLAY'] :
 var id = "<?php echo $sh_book_id;?>";
 var xid = "<?php echo $sh_xid;?>";
 </script>
-<main class="sh-read" id="shRead">
+<main class="sh-read" id="shRead" data-reading-reader
+	data-book-id="<?php echo $sh_book_id;?>" data-chapter-id="<?php echo $sh_xid;?>"
+	data-owner="<?php echo intval(session('pboot_ucode'));?>" data-locked="<?php echo $sh_tip ? 1 : 0;?>">
 	<div class="sh-progressbar"><span id="shReadProgress"></span></div>
 
 	<div class="sh-readbar">
@@ -179,3 +181,4 @@ var xid = "<?php echo $sh_xid;?>";
 vlof('v', '<?php echo $sh_book_id;?>', '<?php echo $sh_xid;?>');
 url2disknext('<?php echo $sh_book_id;?>', '<?php echo $sh_xid;?>');
 </script>
+<script src="/static/reading-progress.js?v=20261208a" defer></script>

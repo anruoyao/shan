@@ -125,7 +125,7 @@ var BookID='<?php echo $sh_fp_id;?>';
 var ArcID='<?php echo $sh_fp_xid;?>';
 var NewID='<?php echo $sh_fp_lastid;?>';
 var newCookie=BookID + '-' + ArcID;
-if(BookID && temp != 'category'){
+if(BookID && temp != 'category' && !document.querySelector('[data-reading-reader]') && <?php echo session('pboot_ucode') ? 'false' : 'true';?>){
 	var Readed=getcookie('Readed');
 	if(Readed){
 		Readed=',' + Readed + ',';

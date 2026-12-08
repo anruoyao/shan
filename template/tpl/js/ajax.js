@@ -210,7 +210,12 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                     xid = arr[1];
                     const content = $id('bodybox');
                     if ($id('shReadContent')) {
-                        content.insertAdjacentHTML('beforeend', cDATA);
+                        var section = document.createElement('div');
+                        section.dataset.readingChapter = xid;
+                        section.innerHTML = cDATA;
+                        var heading = section.firstElementChild;
+                        if (heading && heading.tagName === 'P') heading.setAttribute('data-progress-ignore', '');
+                        content.appendChild(section);
                     } else if (ajax_content == 1) {
                         content.innerHTML += cDATA;
                     } else {
@@ -220,6 +225,7 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                         vlof('v', id, xid);
                     }
                     history.pushState({}, '', url);
+                    document.dispatchEvent(new Event('shbook-reader-chapter'));
                     $id('pre_page').href = url1;
                     $id('next_page').href = url2;
                     $id('pgs') ? $id('pgs').href = url1 : '';
@@ -247,6 +253,7 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                     }else{
                         $id('tip_')?$id('tip_').style.display='none':'';
                         $id('bodybox').innerHTML=cDATA;
+                        document.dispatchEvent(new CustomEvent('shbook-reader-body', {detail: {unlocked: true}}));
                     }
                 }
                 if (XID == 'xidcmt' && !$id('shReadContent')) {

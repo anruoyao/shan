@@ -28,3 +28,32 @@
 - 验证时可用同一测试账号在 App 加书，再从 PC 和手机网页查看或移除，最后在 App 同步。换用另一账号确认收藏保持独立。测试离线增删时，恢复网络后应补传本机改动。
 - 回退 PHP 后，网页继续使用同一份书架数据。新版 App 保留本机书架和待同步的操作，重新发布接口后可继续同步。
 - 段评举报涉及 `api/v1/app/paragraph_comments.php`、`include/paragraph-comment-report.fun.php`、后台 `MemberCommentController.php` 与评论列表和举报模板。两项功能均未涉及渠道分发或结算。
+
+## 2026-12-08 App 和网页继续阅读
+
+- 新增独立的 InnoDB 表 `ay_reading_progress`，用会员 `ucode` 与作品 ID 存储最近位置。访客进度保存在 App 或浏览器本地，登录账号不会认领访客记录。旧账号章节记录按需回退，首次保存精确位置后以新记录为准。
+- `api/v1/app/reading-progress.php` 接入现有 App Bearer 鉴权，`api/v1/reading-progress.php` 接入网页会话。两者复用 `include/reading-progress.fun.php`。离线重试按记录时间更新，单本删除与清空历史会挡住早于删除的离线操作。章节正常走原有的可见性及付费权限检查。
+- PC、WAP 的详情、章节模板与 `static/reading-progress.js` 支持本地位置和账号同步。会员页、书架和旧 App 历史列表可读到新账号记录。改动范围为读者端和原生 App API，未涉及渠道分发或结算。
+
+### 发布
+
+1. 备份站点数据库，记录服务器当前的 `git rev-parse HEAD`。在服务器站点根目录获取包含本功能的发布提交，先运行迁移，再切换代码。以下以功能分支为例，`DB_USER` 和 `DB_NAME` 替换为站点数据库的用户名和名称。
+
+   ```sh
+   git fetch origin feat/continue-reading
+   git show FETCH_HEAD:upgrade/sql/20261208_reading_progress.sql > /tmp/20261208_reading_progress.sql
+   mysql -u DB_USER -p DB_NAME < /tmp/20261208_reading_progress.sql
+   mysql -u DB_USER -p DB_NAME -e 'SHOW CREATE TABLE ay_reading_progress\G'
+   git merge --ff-only FETCH_HEAD
+   find runtime/complile -type f -name '*.php' -delete
+   ```
+
+   如功能提交已合入 `main`，也可将上述 `git fetch` 的分支替换为 `main`。通过文件覆盖发布时同样先执行 SQL，再发布代码，保留服务器私有配置。PHP 需为 64 位。若 PHP OPcache 禁用了时间戳校验，发布后重载站点的 PHP-FPM。
+2. 用同一测试账号分别在 PC 网页、手机网页和 App 打开一本已有章节的作品。跨端续读应进入最近打开的章节；滚动或翻页后再跨端检查章内位置。另用无痕浏览器、退出登录后的 App 或第二个账号查看同一作品，验证访客与账户数据独立。通过会员页删除该作品的记录，再回详情检查按钮。接口和模板验证后发布新版 App。
+3. 如需回滚，把站点代码切回发布前记录的提交并再次清理模板缓存。新版进度表保留，重发新版后可恢复读取。`upgrade/sql/20261208_reading_progress_rollback.sql` 用于核对保留行数。
+
+### 验证记录
+
+- 在隔离 MySQL 5.5 上连续执行两次正向迁移，运行了保留数据的回滚核对脚本。`tests/reading-progress.php` 在 PHP 7.4 环境验证了旧记录读取、同书账号隔离、已下架或不属于该作品的章节校验、重复和过期写入、向前重读、单本删除和清空后的离线重放。
+- PHP 8.3 `php -l` 和 Node `--check` 检查通过。`tests/reading-progress-web.cjs` 使用 Firefox 和本地夹具，覆盖 PC 和 WAP 横向、纵向翻页的续读、本地与账号隔离、离线重试、删除及失效章节回退。运行方式为启动 geckodriver 后执行 `WEBDRIVER_URL=http://127.0.0.1:4461 node tests/reading-progress-web.cjs`。
+- 本地站点的 PC `/book001/`、`/?pbcode/article/8154/` 与 WAP `/wap/?pbcode/contents/11/9659.html`、`/wap/?pbcode/article/28343/` 均返回 200 并渲染新版标记。两套 API 均拒绝未登录读取，网页写入缺少专用请求头时返回 `code=403`。部署后仍需使用测试账号在目标服务器上复验跨端流程。

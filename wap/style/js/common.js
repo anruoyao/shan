@@ -560,6 +560,7 @@ function bodybox() {
     }
     bodybox.innerHTML = bodyboxcon;
     $id('pg02').innerHTML = iii;
+    document.dispatchEvent(new Event('shbook-reader-layout'));
 }
 
 var pging = '';

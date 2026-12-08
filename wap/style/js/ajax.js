@@ -163,15 +163,28 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                     id = arr[0];
                     xid = arr[1];
                     const content = $id('bodybox');
-                    if(ajax_content==1){
+                    if (document.querySelector('[data-reading-reader]')) {
+                        var section = document.createElement('div');
+                        section.dataset.readingChapter = xid;
+                        section.innerHTML = cDATA;
+                        // 首次无缝换章的旧接口还会返回当前章，保留已渲染的正文和段评。
+                        var heading = section.querySelector('p[style="font-weight:bold;color:red"]');
+                        var start = heading || section.querySelector('#lastchapter');
+                        if (start && start.parentElement === section) {
+                            while (section.firstChild !== start) section.firstChild.remove();
+                            if (heading) heading.setAttribute('data-progress-ignore', '');
+                            content.appendChild(section);
+                        }
+                    } else if (ajax_content == 1) {
                         content.innerHTML += cDATA;
-                    }else{
+                    } else {
                         content.innerHTML = cDATA;
                     }
                     if (id && xid) {
                         vlof('v', id, xid);
                     }
                     history.pushState({}, '', url);
+                    document.dispatchEvent(new Event('shbook-reader-chapter'));
                     $id('pre_page').href = url1;
                     $id('next_page').href = url2;
                     $id('pgs') ? $id('pgs').href = url1 : '';
@@ -196,6 +209,7 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                         $id('tip_')?$id('tip_').style.display='none':'';
                         $id('bodybox').innerHTML=cDATA;
                         bodybox();
+                        document.dispatchEvent(new CustomEvent('shbook-reader-body', {detail: {unlocked: true}}));
                     }
                 }
                 if (XID == 'xidcmt') {
