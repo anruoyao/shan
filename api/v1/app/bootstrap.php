@@ -322,6 +322,7 @@ function app_api_dispatch()
         'shelf/sync' => 'app_api_shelf_sync',
         'progress' => 'app_api_progress_get',
         'progress/report' => 'app_api_progress_report',
+        'reading-progress' => 'app_api_reading_progress',
         'pay/options' => 'app_api_pay_options',
         'pay/recharge' => 'app_api_pay_recharge',
         'pay/status' => 'app_api_pay_status',

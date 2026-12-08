@@ -1255,9 +1255,7 @@ function minlist(){
 	if($id("jfnum")){$id("jfnum").innerHTML="'.$score.'";}
 	if($id("ycnum")){$id("ycnum").innerHTML="'.$count.'";}
 	</script>';
-	$x=$dsql->one("select www_669977_net_look from ay_member_data where uid=$uid limit 1",1);
-	$data=$x[www_669977_net_look];
-	$xxx=min_list($data);
+	$xxx=min_list(member_reading_history($dsql, $uid));
 	$xxx.=$script;
 	if($is4wap){
 		$xxx.='
@@ -1268,6 +1266,14 @@ function minlist(){
 	    </div>';
 	}
 	return $xxx;
+}
+function member_reading_history($dsql, $uid){
+	require_once dirname(__DIR__,2).'/reading-progress.fun.php';
+	$entries=array();
+	foreach(sh_reading_progress_history($dsql,(int)$uid) as $bookId=>$chapterId){
+		$entries[]=$bookId.'-'.$chapterId;
+	}
+	return implode(',',$entries);
 }
 function min_list($data=null){
 	global $dsql;
@@ -1361,8 +1367,7 @@ function biglist(){
 			<script>biglist('.$page.');</script>';
 			return $xxx;
 		}
-		$x=$dsql->one("select www_669977_net_look from ay_member_data where uid=$uid limit 1",1);
-		$xxx=$x[www_669977_net_look];
+		$xxx=member_reading_history($dsql, $uid);
 	}
 	if($my=='good'){
 		$x=$dsql->one("select www_sbyou_net_good from ay_member_data where uid=$uid limit 1",1);
@@ -1873,7 +1878,9 @@ function memberdel($my=null,$id=null,$lc=null){
 			}else{
 				$xxx=trim($lc,',');
 				$xxx=','.$xxx.',';
-				$xxx=preg_replace('/,'.$id.'(.*?),/',',',$xxx);
+				$bookId=filter_var($id,FILTER_VALIDATE_INT,array('options'=>array('min_range'=>1)));
+				if (!$bookId) return false;
+				$xxx=preg_replace('/,'.$bookId.'(?:-[0-9]*)?(?=,)/','',$xxx);
 				$xxx=trim($xxx,',');
 			}
 			$xxx.='{697}ok';
@@ -1884,10 +1891,29 @@ function memberdel($my=null,$id=null,$lc=null){
 	if($my==='DEL_yc' || $my==='DEL_all_yc'){
 		return author_delete_works($uid,$id,$my==='DEL_all_yc');
 	}
-	if(strstr($my,'all')){
-		if(strstr($my,'look')){
-			$ok=$dsql->amd("update ay_member_data set www_669977_net_look='' where uid=$uid limit 1");
+	if($my==='DEL_look' || $my==='DEL_all_look'){
+		if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !author_csrf_valid()) {
+			return false;
 		}
+		require_once dirname(__DIR__,2).'/reading-progress.fun.php';
+		$uid=(int)$uid;
+		$bookId=$my==='DEL_all_look' ? 0 : sh_reading_progress_int($id,1);
+		if ($bookId===false) return false;
+		if (sh_reading_progress_ready($dsql)) {
+			sh_reading_progress_forget($dsql,$uid,$bookId);
+		}
+		if (!$bookId) {
+			$dsql->amd("update ay_member_data set www_669977_net_look='' where uid=$uid limit 1");
+		} else {
+			$row=sh_reading_progress_row($dsql,"select www_669977_net_look from ay_member_data where uid=$uid limit 1");
+			$history=','.($row['www_669977_net_look'] ?? '').',';
+			$history=trim(preg_replace('/,'.$bookId.'(?:-[0-9]*)?(?=,)/', '', $history), ',');
+			$history=addslashes($history);
+			$dsql->amd("update ay_member_data set www_669977_net_look='$history' where uid=$uid limit 1");
+		}
+		return 1;
+	}
+	if(strstr($my,'all')){
 		if(strstr($my,'good')){
 			$ok=$dsql->amd("update ay_member_data set www_sbyou_net_good='' where uid=$uid limit 1");
 		}
@@ -1908,13 +1934,6 @@ function memberdel($my=null,$id=null,$lc=null){
 			$ok=$dsql->amd("delete from ay_member_comment_re where uid=$uid_");
 		}
 	}else{
-		if(strstr($my,'look')){
-			$x=$dsql->one("select www_669977_net_look from ay_member_data where uid=$uid limit 1",1);
-			$xxx=','.$x[www_669977_net_look].',';
-			$xxx=preg_replace('/,'.$id.'(.*?),/',',',$xxx);
-			$xxx=trim($xxx,',');
-			$ok=$dsql->amd("update ay_member_data set www_669977_net_look='$xxx' where uid=$uid limit 1");
-		}
 		if(strstr($my,'good')){
 			$x=$dsql->one("select www_sbyou_net_good from ay_member_data where uid=$uid limit 1",1);
 			$xxx=','.$x[www_sbyou_net_good].',';

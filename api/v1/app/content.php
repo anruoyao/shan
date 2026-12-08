@@ -340,16 +340,13 @@ function app_api_book()
         $boughtFull = (bool) $row;
         $row = $dsql->one("select count(*) as c from ay_member_buy where uid=$ucode and id=$id", 1);
         $boughtCount = $row ? intval($row['c']) : 0;
-        $row = $dsql->one("select www_669977_net_look from ay_member_data where uid=$ucode limit 1", 1);
-        if ($row) {
-            $entries = explode(',', (string) $row['www_669977_net_look']);
-            foreach ($entries as $entry) {
-                $parts = explode('-', $entry);
-                if (intval($parts[0]) === $id) {
-                    $readXid = isset($parts[1]) ? intval($parts[1]) : 0;
-                    break;
-                }
-            }
+        require_once ROOT_PATH . '/include/reading-progress.fun.php';
+        if (sh_reading_progress_ready($dsql)) {
+            $position = sh_reading_progress_get($dsql, $ucode, $id);
+            $readXid = $position['progress']['chapter_id'] ?? 0;
+        } else {
+            $history = sh_reading_progress_legacy($dsql, $ucode);
+            $readXid = $history[$id] ?? 0;
         }
     }
 

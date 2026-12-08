@@ -23,7 +23,10 @@
     <link rel="stylesheet" type="text/css" href="include/member/css/auth.css?v=20261201b" />
     <link rel="stylesheet" type="text/css" href="template/tpl/css/auth-modal.css?v=20261123d" />
     <script type="text/javascript" src="include/member/js/common.js?v=20261129a"></script>
-    <script type="text/javascript" src="include/member/js/ajax.js?v=20261129a"></script>
+    <script type="text/javascript" src="include/member/js/ajax.js?v=20261208"></script>
+    <?php if (($sh_reader_view ?? '') === 'history' && session('pboot_ucode')) { ?>
+    <script>var authorCsrfToken = <?php echo json_encode(author_csrf_token());?>;</script>
+    <?php } ?>
     <script type="text/javascript" src="include/member/js/big5.js"></script>
     <script type="text/javascript" src="template/tpl/js/auth-modal.js?v=20261123e" defer></script>
 </head>

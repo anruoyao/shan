@@ -9,6 +9,12 @@ require_once('include/member.fun.php');
 $my=gpvar('my');
 if($my==='DEL_yc' || $my==='DEL_all_yc'){
 	$xxx=memberdel($my,$_POST['id'] ?? null);
+}elseif(($my==='DEL_look' || $my==='DEL_all_look') && session('pboot_ucode')){
+	if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !author_csrf_valid()) {
+		http_response_code(403);
+		exit;
+	}
+	$xxx=memberdel($my,$_POST['id'] ?? null);
 }elseif(strstr($my,'DEL')){
 	$id=gpvar('id');
 	$lc=gpvar('lc');

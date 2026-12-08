@@ -20,16 +20,31 @@ function x_get(URL, OBJ, XID, ELSE, BODY) {
     xmlHttp.onreadystatechange = function() {
         if (xmlHttp.readyState == 4 && (xmlHttp.status == 200 || BODY)) {
             var cDATA = xmlHttp.status == 200 ? xmlHttp.responseText : '';
-            if (BODY && !/^[1-9][0-9]*$/.test(cDATA.trim())) {
+            var historyDelete = XID === 'DEL_look' || XID === 'DEL_all_look';
+            if ((BODY && !/^[1-9][0-9]*$/.test(cDATA.trim())) ||
+                (historyDelete && !BODY && !cDATA.endsWith('{697}ok'))) {
                 cDATA = '';
             }
             if (cDATA) {
                 $id(OBJ) ? $id(OBJ).innerHTML = cDATA : '';
                 if (XID.indexOf('DEL') > -1) {
-                    if (XID.indexOf('look') > -1) {
+                    if (XID.indexOf('look') > -1 && !BODY) {
                         var arr = cDATA.split('{697}');
-                        var x = arr[0];
-                        setcookie('Readed', x);
+                        if (arr[1] !== 'ok') return;
+                        setcookie('Readed', arr[0]);
+                        var prefix = 'shbook:reading-progress:guest:';
+                        try {
+                            if (XID === 'DEL_all_look') {
+                                for (var i = localStorage.length - 1; i >= 0; i--) {
+                                    var key = localStorage.key(i);
+                                    if (key.indexOf(prefix) === 0) localStorage.removeItem(key);
+                                }
+                            } else {
+                                localStorage.removeItem(prefix + ELSE);
+                            }
+                        } catch (error) {
+                            // 浏览器可能禁用了本地存储。
+                        }
                     }
                     var d = $id('delbox' + ELSE);
                     var t = $id('title' + ELSE);
@@ -87,13 +102,14 @@ function MissData(my, id) {
         id = '';
     }
     var authorDelete = my === 'DEL_yc' || my === 'DEL_all_yc';
+    var accountHistoryDelete = (my === 'DEL_look' || my === 'DEL_all_look') && typeof authorCsrfToken !== 'undefined';
     if (authorDelete && typeof authorCsrfToken === 'undefined') {
         alert('请刷新页面后重试！');
         return;
     }
     $id('delbox' + id).innerHTML = '删除中...';
     var url = 'include/member/ajax.php?my=' + my;
-    if (authorDelete) {
+    if (authorDelete || accountHistoryDelete) {
         var body = 'id=' + encodeURIComponent(id) + '&author_csrf_token=' + encodeURIComponent(authorCsrfToken);
         x_get(url, '', my, id, body);
         return;

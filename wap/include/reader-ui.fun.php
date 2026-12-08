@@ -111,11 +111,11 @@ function sh_reader_history()
 {
     global $dsql;
     $uid = max(0, intval(session('pboot_ucode')));
-    $raw = $_COOKIE['Readed'] ?? '';
     if ($uid) {
-        $row = $dsql->one("select www_669977_net_look from ay_member_data where uid=$uid limit 1", 1);
-        $raw = $row['www_669977_net_look'] ?? '';
+        require_once dirname(__DIR__, 2) . '/include/reading-progress.fun.php';
+        return sh_reading_progress_history($dsql, $uid);
     }
+    $raw = $_COOKIE['Readed'] ?? '';
     $history = array();
     foreach (explode(',', substr((string) $raw, 0, 100000)) as $entry) {
         if (!preg_match('/^([1-9][0-9]{0,9})(?:-([0-9]{1,10}))?$/D', trim($entry), $matches)) continue;
