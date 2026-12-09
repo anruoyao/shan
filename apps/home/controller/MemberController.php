@@ -1088,21 +1088,18 @@ class MemberController extends Controller
 
     public function notify()
     {
-        global $dsql,$pay_fn;
-        include_once(ROOT_PATH.'/p'.''.'a'.''.'y'.'/'.$pay_fn.'/'.__FUNCTION__.'.php');
+        require ROOT_PATH . '/pay/epay/notify.php';
         exit;
     }
 
     public function query()
     {
-        global $dsql,$pay_fn,$pay_appid,$pay_appsecret;
-        $uid=session('pboot_ucode');
-        if (!$uid) {
-            return false;
-        }
-        if($_POST){
-            $ding=gpvar('ding');
-            include_once(ROOT_PATH.'/p'.''.'a'.''.'y'.'/'.$pay_fn.'/'.__FUNCTION__.'.php');
+        header('Content-Type: application/json; charset=utf-8');
+        if (session('pboot_ucode') && $_SERVER['REQUEST_METHOD'] === 'POST') {
+            $ding = $_POST['ding'] ?? '';
+            require ROOT_PATH . '/pay/epay/query.php';
+        } else {
+            echo '0';
         }
         exit;
     }

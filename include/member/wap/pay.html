@@ -23,39 +23,41 @@ foreach($arr as $v){
             <script>
             var url1 = "<?php echo pbcode('member','money');?>";
             var url2 = "<?php echo pbcode('member','query');?>";
-            $.ajax({
-                type: 'POST',
-                url: url2,
-                dataType: 'json',
-                data: {
-                    ding: ding
-                },
-                success: function(response, status) {
-                    if (response == 1) {
-                        if (url3) {
-                            url1 = url3;
+            var checks = 0;
+            function checkPayment() {
+                checks++;
+                $.ajax({
+                    type: 'POST',
+                    url: url2,
+                    dataType: 'json',
+                    data: {ding: ding},
+                    success: function(response) {
+                        if (response === 1) {
+                            $id('zt').textContent = '成功';
+                            $id('pot').innerHTML = '<p>充值成功！</p><p>即将返回（<span id="st">3</span>）</p>';
+                            sectime(url3 || url1);
+                        } else if (response === 2 && checks < 4) {
+                            $id('zt').textContent = '待确认';
+                            window.setTimeout(checkPayment, 3000);
+                        } else {
+                            var messages = {2: '待确认', 3: '已取消', 4: '需核对'};
+                            showPaymentStatus(messages[response] || '暂时无法确认');
                         }
-                        var x1 = '<p>恭喜您，充值成功啦！</p><p>即将返回充值中心（<span id="st">3</span>）</p>';
-                        var x2 = '成功';
-                    } else if (response == 2) {
-                        var x1 = '<p>抱歉，您还未付款，或者付款失败了...</p><p>请前往充值中心查看详情，或者联系客服了解情况！</p><p>即将返回充值中心（<span id="st">3</span>）</p>';
-                        var x2 = '失败';
-                    } else {
-                        var x1 = '<p>抱歉，充值异常！</p><p>请前往充值中心查看详情，或者联系客服了解情况！</p><p>即将返回充值中心（<span id="st">3</span>）</p>';
-                        var x2 = '异常';
+                    },
+                    error: function() {
+                        showPaymentStatus('暂时无法确认');
                     }
-                    $id('pot').innerHTML = x1;
-                    $id('zt').innerHTML = x2;
-                    sectime(url1);
-                },
-                error: function(xhr, status, error) {
-                    var x1 = '<p>抱歉，系统异常！</p><p>即将返回充值中心（<span id="st">3</span>）</p>';
-                    var x2 = '系统异常';
-                    $id('pot').innerHTML = x1;
-                    $id('zt').innerHTML = x2;
-                    sectime(url1);
-                }
-            });
+                });
+            }
+            function showPaymentStatus(status) {
+                $id('zt').textContent = status;
+                $id('pot').innerHTML = '<p>可稍后在充值记录中再次查单。</p>';
+                var link = document.createElement('a');
+                link.href = url1;
+                link.textContent = '返回充值记录';
+                $id('pot').appendChild(link);
+            }
+            checkPayment();
             </script>
             {/if}
         </div>
@@ -99,89 +101,49 @@ foreach($arr as $v){
         <form class="yccontent" onsubmit="return pay();">
             <div class="bbox">
                 <div class="bnav">充值方式</div>
-                <div class="mbox pay_btn_<?php echo $pay_btn;?>">
-                    <?php
-                    if($pay_btn==3){
-                        $pay_btn_=2;
-                    }else if($pay_btn==5){
-                        $pay_btn_=5;
-                    }else{
-                        $pay_btn_=1;
-                    }
-                    ?>
-                    <ul class="paylx lx<?php echo $pay_btn_;?>" id="paylx" lx="<?php echo $pay_btn_;?>">
-                        <li onclick="chpay(1,1)">微信支付</li>
-                        <li onclick="chpay(1,2)">支付宝</li>
-                        <li onclick="chpay(1,5)">PayPal</li>
+                <div class="mbox">
+                    <?php $methods = epay_ready() ? epay_methods() : array(); $defaultMethod = key($methods) ?: 0; ?>
+                    <ul class="paylx lx<?php echo $defaultMethod;?>" id="paylx" lx="<?php echo $defaultMethod;?>">
+                        <?php foreach ($methods as $method) { ?>
+                        <li data-channel="<?php echo $method['type'];?>" onclick="chpay(1,<?php echo $method['type'];?>)"><?php echo $method['name'];?></li>
+                        <?php } ?>
                     </ul>
+                    <?php if (!$methods) { ?><p>充值暂不可用</p><?php } ?>
                 </div>
             </div>
             <div class="bbox" style="margin-top:15px">
                 <div class="bnav" id="bnav1">开通VIP会员</div>
                 <div class="mbox" id="mbox1">
-                    <ul class="payje" id="payje_" je="" jb=""></ul>
+                    <ul class="payje" id="payje_" je="" jb="">
+                        <?php foreach (epay_cards() as $cardId => $card) { ?>
+                        <li data-card="<?php echo $cardId;?>" data-amount="<?php echo epay_amount_cents($card[2]) / 100;?>" onclick="chpay(3,<?php echo $cardId;?>)">￥<?php echo epay_amount_cents($card[2]) / 100;?>元<span>(<?php echo htmlspecialchars($card[0], ENT_QUOTES, 'UTF-8');?>，<?php echo (int) $card[1];?>天)</span></li>
+                        <?php } ?>
+                    </ul>
                 </div>
             </div>
             <div class="bbox">
                 <div class="bnav" id="bnavjb">充值金币</div>
                 <div class="mbox" id="mboxjb">
-                    <ul class="payje je1" id="payje" je="" jb=""></ul>
+                    <ul class="payje je1" id="payje" je="" jb="">
+                        <?php foreach (epay_tiers() as $index => $tier) { ?>
+                        <li data-amount="<?php echo $tier['amount'];?>" data-coins="<?php echo $tier['jinbi'];?>" onclick="chpay(2,<?php echo $index + 1;?>)">￥<?php echo $tier['amount'];?>元<span>(<?php echo $tier['jinbi'];?>金币)</span></li>
+                        <?php } ?>
+                        <li onclick="chje()">其它金额￥<input id="om" type="text" inputmode="decimal" placeholder="输入金额" maxlength="8" oninput="chje()"><span>(<font id="jb">0</font>金币)</span></li>
+                    </ul>
                 </div>
             </div>
             <div class="paybtn" id="paybtn" onclick="return pay();">立即支付</div>
         </form>
         <script>
-        var rmb2jinbi = "<?php echo $rmb2jinbi;?>";
-
-        var xxx = '';
-        var i = 0;
-        var pay_ka = '<?php echo $pay_ka;?>';
-        if (pay_ka) {
-            pay_ka = pay_ka.split(',');
-            for (let v of pay_ka) {
-                i++;
-                var arr = v.split('-');
-                var v1 = arr[0];
-                var v2 = arr[1];
-                var v3 = arr[2];
-                xxx += '<li onclick="chpay(3,' + i + ')">￥' + v3 + '元<span>(' + v1 + '，' + v2 + '天)</span></li>';
-            }
-            $id('payje_').innerHTML = xxx;
-            if (i > 1) {
-                chpay(3, 2);
-            } else {
-                chpay(3, 1);
-            }
+        var rmb2jinbi = <?php echo json_encode((float) $GLOBALS['rmb2jinbi']);?>;
+        var id = <?php echo json_encode((string) (int) $id);?>;
+        var cards = $id('payje_').children;
+        if (cards.length) {
+            chpay(3, Number(cards[cards.length > 1 ? 1 : 0].getAttribute('data-card')));
         } else {
-            $id('bnav1').style.display = 'none';
-            $id('mbox1').style.display = 'none';
-        }
-
-        xxx = '';
-        i = 0;
-        var pay_je = '<?php echo $pay_je;?>';
-        if (pay_je) {
-            pay_je = pay_je.split(',');
-            for (let v of pay_je) {
-                i++;
-                v = parseFloat(v);
-                xxx += '<li onclick="chpay(2,' + i + ')">￥' + v + '元<span id="s1">(' + (rmb2jinbi * v) + '金币)</span></li>';
-            }
-        }else{
-            $id('bnavjb').style.display='none';
-            $id('mboxjb').style.display='none';
-        }
-        xxx += '<li onclick="chpay(2,' + (i + 1) + ')">其它金额￥<input id="om" type="text" placeholder="输入金额" maxlength="5" onchange="chje()" onkeyup="chje()"><span>(<font id="jb">0</font>金币)</span></li>';
-        $id('payje').innerHTML = xxx;
-        if (!pay_ka) {
+            $id('bnav1').hidden = true;
+            $id('mbox1').hidden = true;
             chpay(2, 1);
-        }
-
-        var id = '<?php echo $id;?>';
-        var idx = '<?php echo $pay_;?>';
-        if(id){
-            $id('bnavjb').style.display='block';
-            $id('mboxjb').style.display='block';
         }
 
         function pay() {
@@ -201,7 +163,8 @@ foreach($arr as $v){
             var payje = $id('payje');
             var je = payje.getAttribute('je');
             var jb = payje.getAttribute('jb');
-            if (!lx) {
+            var cardId = 0;
+            if (lx !== '1' && lx !== '2') {
                 alert('请选择付款方式！');
                 p.innerHTML = i;
                 return false;
@@ -210,6 +173,7 @@ foreach($arr as $v){
                 var payje = $id('payje_');
                 var je = payje.getAttribute('je');
                 var jb = payje.getAttribute('jb');
+                cardId = Number(payje.getAttribute('data-card'));
                 if (!je || !jb || je == '0' || jb == '0') {
                     alert('请选择会员卡类型或充值金额！');
                     p.innerHTML = i;
@@ -224,15 +188,15 @@ foreach($arr as $v){
                     lx: lx,
                     je: je,
                     jb: jb,
-                    id: id,
-                    idx: idx
+                    card_id: cardId,
+                    id: id
                 },
                 success: function(response, status) {
                     if (response.code) {
                         p.innerHTML = img + '前往支付';
                         location.href = response.tourl;
                     } else {
-                        alert('数据有误，请稍后重试！');
+                        alert(response.data || '数据有误，请稍后重试！');
                         p.innerHTML = i;
                     }
                 },

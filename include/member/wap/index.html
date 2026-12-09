@@ -25,7 +25,7 @@ $sh_reader_recent = sh_reader_shelf('history');
     </section>
     <section class="ru-menu-grid" aria-label="账户与设置">
         <button type="button" data-ru-open="wallet"><span class="ru-feature-icon ru-color-orange"><?php echo sh_reader_icon('wallet');?></span><span>钱包</span></button>
-        <button type="button" data-ru-open="recharge"><span class="ru-feature-icon ru-color-coral"><?php echo sh_reader_icon('coin');?></span><span>充值中心</span></button>
+        <a href="<?php echo sh_reader_e(sh_reader_member_url('pay'));?>"><span class="ru-feature-icon ru-color-coral"><?php echo sh_reader_icon('coin');?></span><span>充值中心</span></a>
         <a href="<?php echo sh_reader_e(sh_reader_member_url('vip'));?>"><span class="ru-feature-icon ru-color-orange"><?php echo sh_reader_icon('crown');?></span><span>会员</span></a>
         <button type="button" data-ru-open="checkin"><span class="ru-feature-icon ru-color-gold"><?php echo sh_reader_icon('calendar');?></span><span>任务</span></button>
         <button type="button" data-ru-notice="消息功能暂未开放，敬请期待。"><span class="ru-feature-icon ru-color-blue"><?php echo sh_reader_icon('bell');?></span><span>消息</span></button>

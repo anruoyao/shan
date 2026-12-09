@@ -171,40 +171,12 @@ function chpay(x1, x2) {
         payje.setAttribute('jb', '');
         var payje = $id('payje');
         payje.className = 'payje je' + x2;
-        if (x2 == 6) {
-            var om = $id('om');
-            om.focus();
-            var x = om.value;
-            if (!x) {
-                x = 0;
-            }
-            payje.setAttribute('je', x);
-            x = x * rmb2jinbi;
-            payje.setAttribute('jb', x);
+        var option = payje.getElementsByTagName('li')[x2 - 1];
+        if (option.hasAttribute('data-amount')) {
+            payje.setAttribute('je', option.getAttribute('data-amount'));
+            payje.setAttribute('jb', option.getAttribute('data-coins'));
         } else {
-            var x = payje.getElementsByTagName('li');
-            x = x[x2 - 1].innerHTML;
-            inner = x.replace('￥', '');
-            x = inner.split('元');
-            var je = x[0];
-            je = trim(je);
-            if (je != '') {
-                je = parseFloat(je);
-            } else {
-                je = 0
-            }
-            x = inner.split('(');
-            x = x[1]
-            x = x.split('金');
-            var jb = x[0];
-            jb = trim(jb);
-            if (jb != '') {
-                jb = parseFloat(jb);
-            } else {
-                jb = 0
-            }
-            payje.setAttribute('je', je);
-            payje.setAttribute('jb', jb);
+            chje();
         }
     } else if (x1 == 3) {
         var payje = $id('payje');
@@ -213,56 +185,27 @@ function chpay(x1, x2) {
         payje.setAttribute('jb', '');
         var payje = $id('payje_');
         payje.className = 'payje je' + x2;
-        var x = payje.getElementsByTagName('li');
-        x = x[x2 - 1].innerHTML;
-        inner = x.replace('￥', '');
-        x = inner.split('元');
-        var je = x[0];
-        je = trim(je);
-        if (je != '') {
-            // je = parseFloat(je);
-        } else {
-            je = 0
-        }
-        payje.setAttribute('je', je);
-        payje.setAttribute('jb', '697' + x2);
+        var option = payje.querySelector('[data-card="' + x2 + '"]');
+        payje.setAttribute('je', option.getAttribute('data-amount'));
+        payje.setAttribute('jb', 6970 + x2);
+        payje.setAttribute('data-card', x2);
     }
 }
 
 function chje() {
     var payje = $id('payje');
-    var om = $id('om');
-    var jb = $id('jb');
-    var je = om.value;
-    je = trim(je);
-    je = je.replace(/[^\d.]/g, ""); //清除“数字”和“.”以外的字符
-    je = je.replace(/\.{2,}/g, "."); //只保留第一个. 清除多余的
-    je = je.replace(".", "$#$").replace(/\./g, "").replace("$#$", ".");
-    je = je.replace(/^(\-)*(\d+)\.(\d\d).*$/, '$1$2.$3'); //只能输入两个小数
-    if (je.indexOf(".") < 0 && je != "") { //以上已经过滤，此处控制的是如果没有小数点，首位不能为类似于 01、02的金额
-        je = parseFloat(je);
-    }
-    if (je < 1 || je == '.') {
-        je = 1;
-        om.value = je;
-    }
-    if (je) {
-        var x = je * rmb2jinbi;
-        x = parseInt(x);
-        jb.innerHTML = x;
-        payje.setAttribute('jb', x);
-        om.value = je;
-        payje.setAttribute('je', je);
-    } else {
-        if (je != '') {
-            alert('Please enter a positive integer amount!');
-        }
-        om.value = '';
-        om.focus();
-        jb.innerHTML = 0;
-        payje.setAttribute('je', 0);
-        payje.setAttribute('jb', 0);
-    }
+    var card = $id('payje_');
+    var amount = $id('om').value.trim();
+    var parts = /^(\d{0,5})(?:\.(\d{1,2}))?$/.exec(amount);
+    var cents = parts && amount ? Number(parts[1]) * 100 + Number(((parts[2] || '') + '00').slice(0, 2)) : 0;
+    var coins = cents > 0 && cents <= 1000000 ? Math.round(cents * rmb2jinbi / 100) : 0;
+    card.className = 'payje';
+    card.setAttribute('je', '');
+    card.setAttribute('jb', '');
+    payje.className = 'payje je' + payje.children.length;
+    payje.setAttribute('je', coins > 0 ? amount : '');
+    payje.setAttribute('jb', coins);
+    $id('jb').textContent = coins;
 }
 
 function chpay_(xx) {

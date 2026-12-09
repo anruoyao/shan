@@ -6,7 +6,7 @@
     var timer;
     var returnFocus;
     var previousOverflow;
-    var panelTitles = { checkin: '每日签到', wallet: '我的钱包', recharge: '充值中心', tickets: '票券兑换', settings: '设置', 'shelf-menu': '书架选项' };
+    var panelTitles = { checkin: '每日签到', wallet: '我的钱包', tickets: '票券兑换', settings: '设置', 'shelf-menu': '书架选项' };
 
     function notice(message) {
         if (!toast) return;
@@ -45,11 +45,6 @@
         if (target.hasAttribute('data-ru-close')) closePanel();
         if (target.hasAttribute('data-ru-notice')) notice(target.getAttribute('data-ru-notice'));
         if (target.hasAttribute('data-ru-confirm') && !window.confirm(target.getAttribute('data-ru-confirm'))) event.preventDefault();
-        if (target.hasAttribute('data-ru-amount')) {
-            var options = modal.querySelectorAll('[data-ru-amount]');
-            for (var i = 0; i < options.length; i++) options[i].setAttribute('aria-pressed', options[i] === target ? 'true' : 'false');
-            document.getElementById('ru-recharge-submit').textContent = '¥' + target.getAttribute('data-ru-amount') + ' 充值 · 暂未开放';
-        }
         if (target.hasAttribute('data-ru-delete') && !target.disabled) {
             if (!window.confirm(target.getAttribute('data-ru-delete') === 'DEL_fav' ? '确定将这本书移出书架吗？' : '确定删除这条阅读记录吗？')) return;
             if (typeof window.MissData !== 'function') { notice('操作暂不可用，请刷新后重试。'); return; }

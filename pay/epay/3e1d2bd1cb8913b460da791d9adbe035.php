@@ -1,37 +1,36 @@
 <?php
-require_once(dirname(__FILE__).'/api.php');
-$arr=explode('{697}',$sessarr);
-$x1=$arr[0];$x2=$arr[1];$x3=$arr[2];$x4=$arr[3];$x5=$arr[4];$x6=$arr[5];
-if($x4=='wechat'){
-	$x4='wxpay';
+
+if (!defined('IS_INDEX')) {
+    http_response_code(403);
+    exit;
 }
-$x=$dsql->one("select id from ay_member_money where ding='$x1' limit 1",1);
-$id=$x[id];
-if($id){
-    $x=$dsql->one("select title from ay_content where id=$id limit 1",1);
-    $x6=$x[title];
+require_once __DIR__ . '/orders.php';
+
+$uid = (int) session('pboot_ucode');
+try {
+    $order = $uid ? epay_order(($ding_ ?? '') ?: session('pay'.$uid.'_ding'), $uid) : null;
+    if ($order) {
+        epay_require_transactional_tables(epay_db());
+    }
+} catch (Throwable $error) {
+    error_log('易支付收银台读单失败，错误码：' . $error->getCode());
+    $order = null;
 }
-$notify_url=pcbase('all').'pay/epay/notify.php';
-$return_url=pbcode('member','pay','ok/'.$x1,'all');
-$out_trade_no=$x1;
-$type=$x4;
-$name=$x6;
-$money=$x2;
-$parameter=array(
-	"pid"=>$epay_config['pid'],
-	"type"=>$type,
-	"appid"=>$epay_config['appid'],
-    "key"=>$epay_config['key'],
-	"out_trade_no"=>$out_trade_no,
-	"name"=>$name,
-	"money"=>$money,
-	"notify_url"=>$notify_url,
-	"return_url"=>$return_url
-);
-if(strstr($order_url,'zpayz') || strstr($order_url,'z-pay')){
-    $parameter['key']='';
+if (!$order || !epay_ready() || !isset(epay_methods()[(int) $order['lx']]) ||
+    (int) $order['status'] !== 1 || !in_array((int) $order['pay'], array(0, 2), true)) {
+    error('订单不能支付，请返回充值中心查看。', pbcode('member', 'money'), 3);
+    exit;
 }
-$epay=new EpayCore($epay_config);
-$html_text=$epay->pagePay($parameter);
-echo $html_text;
-?>
+$name = '金币充值';
+$bookId = (int) $order['id'];
+if ($bookId) {
+    $book = $dsql->one("SELECT title FROM ay_content WHERE id=$bookId LIMIT 1", 1);
+    $name = $book['title'] ?? $name;
+}
+$returnUrl = pbcode('member', 'pay', 'ok/'.$order['ding']);
+if (strpos($returnUrl, '//') === 0) {
+    $returnUrl = (is_https() ? 'https:' : 'http:') . $returnUrl;
+} elseif (strpos($returnUrl, '/') === 0) {
+    $returnUrl = get_http_url() . $returnUrl;
+}
+echo epay_gateway()->pagePay(epay_payment_parameters($order, $name, $returnUrl));

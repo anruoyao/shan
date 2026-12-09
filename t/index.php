@@ -32,7 +32,7 @@ if(!$qs){
 				$url=$pcbaseall;
 				error($x,$url,3);
 			}else{
-				session('tg',$hash);
+				session('tg',$qs);
 				$x='正在跳转！';
 				$url=$link;
 				success($x,$url,1);

@@ -1,20 +1,10 @@
 <?php
 
-
-
-// 支付接口地址
-$epay_config['apiurl']='https://zpayz.cn/';
-// 商户ID
-$epay_config['pid']=$pay_appid;
-// 商户密钥
-$epay_config['key']=$pay_appsecret;
-
-
-
-// 查询单个订单
-$order_url='https://zpayz.cn/api.php?act=order&pid=';
-
-
+function epay_gateway()
+{
+	global $pay_appid, $pay_appsecret;
+	return new EpayCore(array('apiurl' => 'https://zpayz.cn/', 'pid' => $pay_appid, 'key' => $pay_appsecret));
+}
 
 class EpayCore
 {
@@ -39,7 +29,7 @@ class EpayCore
 
 		$html='<form id="dopay" action="'.$this->submit_url.'" method="post">';
 		foreach ($param as $k=>$v) {
-			$html.='<input type="hidden" name="'.$k.'" value="'.$v.'"/>';
+			$html.='<input type="hidden" name="'.$k.'" value="'.htmlspecialchars((string) $v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"/>';
 		}
 		$html .='<input type="submit" value="'.$button.'"></form><script>document.getElementById("dopay").submit();</script>';
 
@@ -57,44 +47,32 @@ class EpayCore
 	public function apiPay($param_tmp){
 		$param=$this->buildRequestParam($param_tmp);
 		$response=$this->getHttpResponse($this->mapi_url, http_build_query($param));
-		$arr=json_decode($response, true);
+		$arr=json_decode($response, true, 512, JSON_BIGINT_AS_STRING);
 		return $arr;
 	}
 
 	// 异步回调验证
 	public function verifyNotify(){
-		if(empty($_GET)) return false;
-
-		$sign=$this->getSign($_GET);
-
-		if($sign === $_GET['sign']){
-			$signResult=true;
-		}else{
-			$signResult=false;
+		if (!$this->key || !is_string($_GET['sign'] ?? null) || ($_GET['sign_type'] ?? 'MD5') !== 'MD5') {
+			return false;
 		}
-
-		return $signResult;
+		foreach ($_GET as $value) {
+			if (!is_string($value)) {
+				return false;
+			}
+		}
+		return hash_equals($this->getSign($_GET), $_GET['sign']);
 	}
 
 	// 同步回调验证
 	public function verifyReturn(){
-		if(empty($_GET)) return false;
-
-		$sign=$this->getSign($_GET);
-
-		if($sign === $_GET['sign']){
-			$signResult=true;
-		}else{
-			$signResult=false;
-		}
-
-		return $signResult;
+		return $this->verifyNotify();
 	}
 
 	// 查询订单支付状态
 	public function orderStatus($trade_no){
 		$result=$this->queryOrder($trade_no);
-		if($result['status']==1){
+		if(($result['status'] ?? null)==1){
 			return true;
 		}else{
 			return false;
@@ -102,20 +80,30 @@ class EpayCore
 	}
 
 	// 查询订单
-	public function queryOrder($trade_no){
-		$url=$this->api_url.'?act=order&pid=' . $this->pid . '&key=' . $this->key . '&trade_no=' . $trade_no;
+	public function queryOrder($trade_no, $merchantOrder = false){
+		$url=$this->api_url.'?'.http_build_query(array(
+			'act' => 'order',
+			'pid' => $this->pid,
+			'key' => $this->key,
+			($merchantOrder ? 'out_trade_no' : 'trade_no') => $trade_no
+		));
 		$response=$this->getHttpResponse($url);
-		$arr=json_decode($response, true);
-		return $arr;
+		$arr=json_decode($response, true, 512, JSON_BIGINT_AS_STRING);
+		return is_array($arr) ? $arr : null;
 	}
 
 	// 订单退款
 	public function refund($trade_no, $money){
 		$url=$this->api_url.'?act=refund';
-		$post='pid=' . $this->pid . '&key=' . $this->key . '&trade_no=' . $trade_no . '&money=' . $money;
+		$post=http_build_query(array(
+			'pid' => $this->pid,
+			'key' => $this->key,
+			'trade_no' => $trade_no,
+			'money' => $money
+		));
 		$response=$this->getHttpResponse($url, $post);
-		$arr=json_decode($response, true);
-		return $arr;
+		$arr=json_decode($response, true, 512, JSON_BIGINT_AS_STRING);
+		return is_array($arr) ? $arr : null;
 	}
 
 	private function buildRequestParam($param){
@@ -130,9 +118,9 @@ class EpayCore
 		ksort($param);
 		reset($param);
 		$signstr='';
-	
+
 		foreach($param as $k => $v){
-			if($k != "sign" && $k != "sign_type" && $v!=''){
+			if($k != "sign" && $k != "sign_type" && (string) $v !== ''){
 				$signstr .=$k.'='.$v.'&';
 			}
 		}
@@ -144,10 +132,17 @@ class EpayCore
 
 	// 请求外部资源
 	private function getHttpResponse($url, $post=false, $timeout=10){
+		if (!function_exists('curl_init')) {
+			return '';
+		}
 		$ch=curl_init($url);
+		if ($ch === false) {
+			return '';
+		}
 		curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
-		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-		curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+		curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, min(5, $timeout));
+		curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+		curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 		$httpheader[]="Accept: */*";
 		$httpheader[]="Accept-Language: zh-CN,zh;q=0.8";
 		$httpheader[]="Connection: close";
@@ -159,8 +154,9 @@ class EpayCore
 			curl_setopt($ch, CURLOPT_POSTFIELDS, $post);
 		}
 		$response=curl_exec($ch);
+		$status=curl_getinfo($ch, CURLINFO_HTTP_CODE);
 		curl_close($ch);
-		return $response;
+		return is_string($response) && $status >= 200 && $status < 300 ? $response : '';
 	}
 }
 ?>

@@ -6,3 +6,4 @@ html{overflow-x:hidden;background:#f0f0f0}body,div,ul,li,h1,h2,form,input,p,a,te
 }
 
 .d1 a:last-child,#delbox{display: none !important;}
+.paylx li[data-channel]{display:block}.paylx li[data-channel="2"]{background-position:18px -54px}.paylx li[data-channel="1"]{background-position:14px 5px}.lx1 li[data-channel="2"],.lx2 li[data-channel="1"]{border-color:#ddd}.lx1 li[data-channel="2"]::before,.lx2 li[data-channel="1"]::before{content:none}.lx1 li[data-channel="1"],.lx2 li[data-channel="2"]{border-color:#f53}.lx1 li[data-channel="1"]::before,.lx2 li[data-channel="2"]::before{content:"";position:absolute;top:0;right:0;width:21px;height:21px;background:url(../image/pay.png) no-repeat 1px -129px;background-size:130px}

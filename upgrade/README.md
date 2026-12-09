@@ -80,3 +80,11 @@ find runtime/complile -type f -name '*.php' -delete
 - 部署后，用测试作者从 `/index.php?p=/member/yc` 进入已上架作品的「作品信息」，保存两张角色卡，再打开作者端、App 和 WAP 详情核对字段及顺序。移除全部角色并保存后，读者页应隐藏该区。未执行迁移时，现有页面仍可访问，角色卡入口和展示暂时隐藏。
 - 回滚时切回上一版代码并清理模板编译缓存。用 `upgrade/sql/20261208_book_characters_rollback.sql` 核对保留条数。保留角色卡表和 `uploads/thumb/characters/` 文件，重新部署后可以恢复使用。
 - 本地验证使用内存样本执行 `php tests/book-characters.php`，另检查改动的 PHP 和 JavaScript 语法。数据库迁移与线上作者账号尚待在部署环境验证。
+
+## 2026-12-09 易支付充值
+
+1. 在维护窗口备份站点库。先检查 `ay_member`、`ay_member_money` 和 `ay_tg_jinbi` 的引擎、`ay_member_money.ding` 的长度和索引。入账事务需要这三张表使用 InnoDB，`ding` 至少容纳 20 位字符，并有以 `ding` 为首列的索引。若旧库不符合条件，需由 DBA 在同版本副本验证后单独安排引擎或索引变更。执行 `upgrade/sql/20261209_epay_orders.sql` 新增支付元数据表和渠道交易号唯一索引，脚本可重跑。
+2. 用 `upgrade/sql/20261209_epay_orders_rollback.sql` 核对四张表均为 InnoDB。再发布代码并清理 `runtime/complile` 模板缓存。站点继续使用私有配置中的商户、渠道、金额档位和 `rmb2jinbi`。检查 PC 站点配置的完整 URL 从公网可访问，且 `/pay/epay/notify.php` 的 GET 请求直达 PHP，保留完整查询参数。
+3. 执行 `php tests/epay.php` 验证金额、渠道和验签。`php tests/epay.php --local` 通过回环地址连接本地 MySQL，以连接级临时表复测两次建表、交易号冲突、订单归属、取消、重复到账、权益和事务回滚。运行完整迁移及回滚核对脚本时，使用独立 MySQL 实例的空库 `epay_test`，将 `/tmp/shbook-epay-test.<随机后缀>/mysql.sock` 传给测试脚本，并通过 `EPAY_TEST_PASSWORD` 提供本地测试账号 `epay_test` 的密码。
+4. 上线验收时，用测试账号分别从 PC、WAP 钱包和 App 下单，以配置比例核对金币增加量。重试同一通知，再从后台「订单管理」点「易支付查单」，核对金币和推广流水只变化一次。用户取消只关闭站内订单。若已打开的收银台后来确认付款，仍按原订单金额到账。无易支付元数据的历史 `pay=3` 订单需要结合旧账核对余额，查单会提示待核对。
+5. 回滚时保留 InnoDB、订单元数据和渠道交易号。使用回滚核对脚本记录已确认交易数，清理模板缓存。旧代码没有新版的交易绑定与原子入账保护，回退期间应暂停下单并保留渠道未处理通知，恢复新版后查单补齐。

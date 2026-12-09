@@ -210,7 +210,7 @@ function app_api_token_create($user, $device = '')
 
 /**
  * 把 Token 用户写入当前请求的会话变量。
- * 现有 checkuid()/dycontent()/maxjie_com() 均从 Session 读取用户，
+ * 现有 checkuid()/dycontent() 均从 Session 读取用户，
  * 此处仅在当前请求内存中桥接，不落 Session 文件。
  */
 function app_api_bind_session($user)

@@ -2322,8 +2322,18 @@ function buylist(){
 	}
 	return $xxx;
 }
+function money_cancel_button($idx){
+    $token = session('member_money_cancel_token');
+    if (!$token) {
+        $token = bin2hex(random_bytes(32));
+        session('member_money_cancel_token', $token);
+    }
+    $url = htmlspecialchars(pbcode('member', 'money/del', $idx), ENT_QUOTES, 'UTF-8');
+    return '<form method="post" action="'.$url.'" onsubmit="return confirm(&quot;确定要取消订单吗？&quot;)" style="display:inline">'
+        .'<input type="hidden" name="cancel_token" value="'.$token.'"><button type="submit">取消</button></form>';
+}
 function moneylist(){
-	global $dsql,$QUERY_STRING_ARR,$is4wap,$pay_ready,$pay_ka;
+	global $dsql,$QUERY_STRING_ARR,$is4wap,$pay_ready;
     if(!strstr($pay_ready,'_697code')){
         $x='暂'.'未'.'开'.'启'.'VI'.'P'.'等'.'级'.'和'.'充'.'值提'.'现功能'.'<br>';
         $url=pbcode('member','ucenter','','all');
@@ -2333,12 +2343,13 @@ function moneylist(){
 	if(!$uid){
 		return false;
 	}
+	require_once ROOT_PATH . '/pay/epay/orders.php';
 	$OnePAGE_NUM=10;
 	$my=$QUERY_STRING_ARR[0];
 	$x_=$QUERY_STRING_ARR[1];
 	$page=$QUERY_STRING_ARR[2];
 	if($my=='money'){
-		$sql="and (lx=1 or lx=2 or lx=5)";
+		$sql="and (lx in (1,2) or (lx=5 and LOCATE('{697}',id)=0))";
 	}else{
 		$sql="and (lx=3 or lx=4)";
 	}
@@ -2360,19 +2371,30 @@ function moneylist(){
 		$lx=$xx[lx];
 		$pay=$xx[pay];
 		$create_time=$xx[create_time];
-		if($status==0){
-			$cz='<span class="red">已取消</span>';
-		}else{
-			if($pay==1){
-				$cz='<span class="green">成功</span>';
-			}else if($pay==2){
-				$cz='<span><a class="red" href="'.pbcode('member','pay',$idx).'" target="_blank">待支付</a>&nbsp;/&nbsp;<a href="'.pbcode('member','money/del',$idx).'" onclick="return tipx(3);">取消</a></span>';
-			}else if($pay==3){
-				$cz='<span><a class="red" href="'.pbcode('member','pay/ok',$ding).'">点我更新状态</a></span>';
-			}else{
-				$cz='<span><a href="'.pbcode('member','pay',$idx).'" target="_blank">待支付</a>&nbsp;/&nbsp;<a href="'.pbcode('member','money/del',$idx).'" onclick="return tipx(3);">取消</a></span>';
-			}
-		}
+        $recharge = in_array((int) $lx, array(1, 2), true);
+        $cardId = 0;
+        $c1 = $c2 = '';
+        if ($recharge && (int) $jb > 6970 && (int) $jb <= 6970 + count(explode(',', (string) ($GLOBALS['pay_ka'] ?? '')))) {
+            try {
+                $cardId = epay_order_card($xx);
+            } catch (Throwable $exception) {
+                $cardId = epay_legacy_card($xx);
+            }
+        }
+        if ($pay == 1) {
+            $cz = '<span class="green">成功</span>';
+        } elseif ($recharge) {
+            $check = '<a href="'.pbcode('member', 'pay/ok', $ding).'">查单</a>';
+            if ($pay == 3) {
+                $cz = '<span>待核对 / '.$check.'</span>';
+            } elseif ($status == 0) {
+                $cz = '<span>已取消 / '.$check.'</span>';
+            } else {
+                $cz = '<span><a href="'.pbcode('member', 'pay', $idx).'">待支付</a> / '.$check.' / '.money_cancel_button($idx).'</span>';
+            }
+        } else {
+            $cz = $status == 0 ? '<span>已取消</span>' : '<span>待处理</span>';
+        }
 		$ding='<span>'.$ding.'</span>';
 		if($lx==1){
 			$lx='微信';
@@ -2425,21 +2447,10 @@ function moneylist(){
 			$jet='Amount';
 			$jbt='gold';
 		}
-		if($lx=='微信' || $lx=='支付宝' || $lx=='PayPal'){
-			if(strstr($jb,'697')){
-				$arr=explode(',',$pay_ka);
-				$x=$arr[$jb-6971];
-				$arr=explode('-',$x);
-				$jb=$arr[0];
-				if(!$jb){
-					$jb='会员卡';
-				}
-				$c1=' class="green"';
-				$c2=' class="red"';
-				$jet='充值金额(元)';
-				$jbt='购买：金币/卡';
-			}
-		}
+        if ($cardId) {
+            $jb = htmlspecialchars(epay_cards()[$cardId][0] ?? '会员卡', ENT_QUOTES, 'UTF-8');
+            $jbt = '购买：会员卡';
+        }
 		if($is4wap){
 			$ding=str_replace(array('<span>','</span>'),'',$ding);
 			$cz=str_replace(array('<span>','</span>'),'',$cz);
@@ -2493,7 +2504,7 @@ function txlist(){
 	$my=$QUERY_STRING_ARR[0];
 	$x_=$QUERY_STRING_ARR[1];
 	$page=$QUERY_STRING_ARR[2];
-	$x=$dsql->one("select count(*) from ay_member_money where uid=$uid and lx=5",1);
+	$x=$dsql->one("select count(*) from ay_member_money where uid=$uid and lx=5 and locate('{697}',id)>0",1);
 	$total=$x['count(*)'];
 	$pagenum=ceil($total/$OnePAGE_NUM);
 	$page?'':$page='1';
@@ -2501,7 +2512,7 @@ function txlist(){
 	$prepg=$page-1;
 	$nextpg=($page==$pagenum?0:$page+1);
 	$offset=($page-1)*$OnePAGE_NUM;
-	$dd=$dsql->all("select * from ay_member_money where uid=$uid and lx=5 order by idx desc limit $offset,$OnePAGE_NUM",1);
+	$dd=$dsql->all("select * from ay_member_money where uid=$uid and lx=5 and locate('{697}',id)>0 order by idx desc limit $offset,$OnePAGE_NUM",1);
 	foreach($dd as $xx){
 		$idx=$xx[idx];
 		$status=$xx[status];
@@ -2569,7 +2580,7 @@ function txlist(){
 				}
 				$cz='<span class="red">异常'.$x.'</span>';
 			}else{
-				$cz='<span>待审/<a href="'.pbcode('member','money/del','tx_'.$idx).'" onclick="return tipx(3);">取消</a></span>';
+				$cz='<span>待审 / '.money_cancel_button('tx_'.$idx).'</span>';
 			}
 		}
 		$ding='<span>'.$ding.'</span>';
@@ -2823,7 +2834,7 @@ function vip_fun(){
     if($_POST){
         $jb=$_POST['jb'];
         $jf=$_POST['jf'];
-        if($jb && is_numeric($jb)){
+        if (is_string($jb) && ctype_digit($jb) && (int) $jb > 0) {
             $x=$dsql->one("select jinbi,score from ay_member where status=1 and ucode=$uid limit 1",1);
             $jinbi=$x[jinbi];
             $score=$x[score];
@@ -2837,10 +2848,8 @@ function vip_fun(){
             $url=pbcode('member','vip');
             error($x,$url,3);
         }
-        $jinbi=$jinbi-$jb;
         $jf=$jb*$jinbi2jifen;
-        $score=$score+$jf;
-        $o=$dsql->amd("update ay_member set jinbi='$jinbi',score='$score' where ucode=$uid limit 1");
+        $o=$dsql->amd("update ay_member set jinbi=jinbi-$jb,score=score+$jf where ucode=$uid and status=1 and jinbi>=$jb limit 1");
         if($o){
             $create_time=get_datetime();
             $x1="uid,status,je,jb,lx,create_time";
@@ -2851,9 +2860,7 @@ function vip_fun(){
                 $url=pbcode('member','vip');
                 success($x,$url,3);
             }else{
-                $jinbi=$jinbi+$jb;
-                $score=$score-$jf;
-                $dsql->amd("update ay_member set jinbi='$jinbi',score='$score' where ucode=$uid limit 1");
+                $dsql->amd("update ay_member set jinbi=jinbi+$jb,score=score-$jf where ucode=$uid limit 1");
                 $x='系统有误，请稍后重试！';
                 $url=pbcode('member','vip');
                 error($x,$url,3);
@@ -2898,20 +2905,25 @@ function money_fun(){
         error($x,$url,3);
     }
     $uid=session('pboot_ucode');
-    if($pay_=='del' && (is_numeric($idx) || strstr($idx,'tx_'))){
-        $idxcur=str_replace('tx_','',$idx);
-        $o=$dsql->amd("update ay_member_money set status=0 where idx=$idxcur limit 1");
-        if($o){
-            if(strstr($idx,'tx_')){
-                $x=$dsql->one("select jb from ay_member_money where lx=5 and idx=$idxcur limit 1",1);
-                $jb=$x[jb];
-                if($jb){
-                    $dsql->amd("update ay_member set jinbi=jinbi+$jb where status=1 and sign=3 and ucode=$uid limit 1");
-                }
-            }
+    if ($pay_ === 'del') {
+        $url = pbcode('member', 'money');
+        $token = session('member_money_cancel_token');
+        $submitted = $_POST['cancel_token'] ?? null;
+        if (!$uid || !is_string($token) || !is_string($submitted) || !hash_equals($token, $submitted) ||
+            !preg_match('/\A(tx_)?([0-9]{1,20})\z/', (string) $idx, $parts)) {
+            error('取消请求无效，请返回充值记录重试', $url, 3);
         }
-        $x='成功取消订单！';
-        success($x,-1,3);
+        require_once ROOT_PATH . '/pay/epay/orders.php';
+        try {
+            $cancelled = epay_cancel_order($uid, $parts[2], $parts[1] !== '');
+        } catch (Throwable $exception) {
+            error_log('取消订单失败，错误码：' . $exception->getCode());
+            error('暂时无法取消订单，请稍后重试', $url, 3);
+        }
+        if (!$cancelled) {
+            error('订单已处理或不可取消', $url, 3);
+        }
+        success('成功取消订单！', $parts[1] !== '' ? pbcode('member', 'money', 3) : $url, 3);
     }else if($pay_=='tx'){
         if($_POST){
             $pay01=$_POST['pay01'];
@@ -2926,7 +2938,7 @@ function money_fun(){
             $pay04=str_replace(' ','',$pay04);
             $je=str_replace(' ','',$je);
             $jb=str_replace(' ','',$jb);
-            if(!$je || !$jb || !is_numeric($je) || !is_numeric($jb) || !$rmb2jinbi || !$tx2rmb || !is_numeric($rmb2jinbi) || !is_numeric($tx2rmb) || !strstr($tx2sxf,'%')){
+            if(!is_numeric($je) || (float) $je <= 0 || !is_string($jb) || !ctype_digit($jb) || (int) $jb <= 0 || !$rmb2jinbi || !$tx2rmb || !is_numeric($rmb2jinbi) || !is_numeric($tx2rmb) || !strstr($tx2sxf,'%')){
                 $x='数据有误！';
                 $url=pbcode('member','money');
                 error($x,$url,3);
@@ -2985,37 +2997,39 @@ function money_fun(){
                     $payxx=$payxx0;
                 }
             }
-            $ding=date('YmdHis',time());
-            $ding.=rand(10,99);
-            $create_time=get_datetime();
-            $x01="uid,status,ding,je,jb,lx,pay,id,create_time";
-            $x02="'$uid','1','$ding','$je','$jb','5','0','$payxx','$create_time'";
-            $o=$dsql->amd("insert into ay_member_money ($x01) values ($x02)");
-            if($o){
-                $x=$jinbi-$jb;
-                if($x<0){
-                    $x=0;
-                }
-                $o=$dsql->amd("update ay_member set jinbi=$x where ucode=$uid limit 1");
-                if(!$o){
-                    $dsql->amd("delete from ay_member_money where uid=$uid and ding='$ding' limit 1");
-                    $x='系统异常，稍后重试！';
-                    $url=pbcode('member','money');
-                    error($x,$url,3);
-                }else{
-                    if($pwdmd5){
-                        $payxx.='{697}'.$pwdmd5;
+            require_once ROOT_PATH . '/pay/epay/orders.php';
+            $uid = (int) $uid;
+            $coins = (int) $jb;
+            $ding = date('YmdHis') . sprintf('%06d', random_int(0, 999999));
+            $price = sprintf('%.2f', (float) $je);
+            $time = get_datetime();
+            try {
+                $db = epay_db();
+                epay_require_transactional_tables($db);
+                $account = $db->real_escape_string($payxx);
+                $profile = $db->real_escape_string($payxx . '{697}' . $pwdmd5);
+                $oldProfile = $db->real_escape_string((string) ($x['payxx'] ?? ''));
+                epay_sql($db, 'START TRANSACTION');
+                try {
+                    epay_sql($db, "UPDATE ay_member SET jinbi=jinbi-$coins,payxx='$profile' WHERE ucode=$uid
+                        AND status=1 AND sign=3 AND jinbi>=$coins AND COALESCE(payxx,'')='$oldProfile' LIMIT 1");
+                    if ($db->affected_rows !== 1) {
+                        throw new DomainException('金币不足或提现账户已变更，请刷新后重试');
                     }
-                    $dsql->amd("update ay_member set payxx='$payxx' where ucode=$uid limit 1");
-                    $x='提交成功，等待审核！';
-                    $url=pbcode('member','money',3);
-                    success($x,$url,3);
+                    epay_sql($db, "INSERT INTO ay_member_money (uid,status,ding,je,jb,lx,pay,id,create_time)
+                        VALUES ($uid,1,'$ding','$price',$coins,'5','0','$account','$time')");
+                    epay_sql($db, 'COMMIT');
+                } catch (Throwable $exception) {
+                    epay_sql($db, 'ROLLBACK');
+                    throw $exception;
                 }
-            }else{
-                $x='系统异常，稍后重试！';
-                $url=pbcode('member','money');
-                error($x,$url,3);
+            } catch (DomainException $exception) {
+                error($exception->getMessage(), pbcode('member', 'money'), 3);
+            } catch (Throwable $exception) {
+                error_log('提现申请失败，错误码：' . $exception->getCode());
+                error('系统异常，稍后重试！', pbcode('member', 'money'), 3);
             }
+            success('提交成功，等待审核！', pbcode('member', 'money', 3), 3);
         }
         if(!$rmb2jinbi || !$tx2rmb || !$tx2sxf || !strstr($tx2sxf,'%')){
             $x='数据有误！';
@@ -3121,47 +3135,50 @@ function pay_fun(){
         $url=pbcode('member','ucenter','','all');
         error($x,$url,3);
     }
-    $uid=session('pboot_ucode');
+    require_once ROOT_PATH . '/pay/epay/orders.php';
+    $uid = (int) session('pboot_ucode');
     $gcode=session('pboot_gcode');
-    if($_POST && $pay_!='vip'){
-        $idx=$_POST['idx'];
-        $lx=$_POST['lx'];
-        $je=$_POST['je'];
-        $jb=$_POST['jb'];
-        $id=$_POST['id'];
-        if($idx && is_numeric($idx)){
-            $x=$dsql->one("select uid,ding from ay_member_money where status=1 and pay in (0,2) and lx=$lx and idx=$idx limit 1",1);
-            $uidc=$x[uid];
-            $ding=$x[ding];
-            if($uidc!=$uid){
-                $x='数据有误！';
-                $url=pbcode('member','ucenter');
-                error($x,$url,3);
+    if ($_POST && $pay_ !== 'vip') {
+        try {
+            $channel = $_POST['lx'] ?? '';
+            if (!in_array($channel, array('1', '2'), true) || !isset(epay_methods()[(int) $channel]) || !epay_ready()) {
+                throw new DomainException('该支付方式暂不可用');
             }
+            $idx = $_POST['idx'] ?? '';
+            if ($idx !== '') {
+                $order = epay_resume_order($idx, $uid);
+                if (!$order || (int) $order['lx'] !== (int) $channel || (int) $order['pay'] === 3) {
+                    throw new DomainException('订单不能继续支付');
+                }
+            } else {
+                $card = $_POST['card_id'] ?? '';
+                if ($card === '' && is_string($_POST['jb'] ?? null) && preg_match('/\A697([1-9])\z/', $_POST['jb'], $matches)) {
+                    $config = epay_cards()[(int) $matches[1]] ?? null;
+                    if ($config && epay_amount_cents($config[2]) === epay_amount_cents($_POST['je'] ?? null)) {
+                        $card = $matches[1];
+                    }
+                }
+                $book = $_POST['id'] ?? '';
+                if (!is_string($card) || ($card !== '' && !ctype_digit($card)) ||
+                    !is_string($book) || ($book !== '' && !ctype_digit($book))) {
+                    throw new DomainException('订单参数无效');
+                }
+                $order = epay_create_order($uid, $_POST['je'] ?? null, (int) $channel, (int) $book, (int) $card);
+            }
+            paysession(0, $order['ding'], $order['je'], $order['jb'], $order['lx'], $order['id']);
+        } catch (DomainException $exception) {
+            error($exception->getMessage(), pbcode('member', 'money'), 3);
+            return;
+        } catch (Throwable $exception) {
+            error_log('易支付网页下单失败，错误码：' . $exception->getCode());
+            error('暂时无法创建充值订单，请稍后重试', pbcode('member', 'money'), 3);
+            return;
         }
-        $x=maxjie_com(0,$ding,$je,$jb,$lx,0,$id);
-        if($x){
-            $x='成功提交订单！';
-            $url=pbcode('member','pay','go');
-            success($x,$url,3);
-        }else{
-            $x='网络错误，稍后重试！';
-            $url=pbcode('member','money');
-            error($x,$url,3);
-        }
+        success('成功提交订单！', pbcode('member', 'pay', 'go/'.$order['ding']), 3);
+        return;
     }
-    if($pay_=='go'){
-    	global $database;
-    	$x=$database['dbn'.'ame'];
-    	$x=md5($x);
-        $f=ROOT_PATH.'/p'.''.'a'.''.'y'.'/'.$pay_fn.'/'.$x.'.php';
-        if(!$pay_appid || !$pay_appsecret || !$pay_fn || !$pay_xxx || !file_exists($f)){
-            $x='数据异常！';
-            $url=pbcode('member','money');
-            error($x,$url,3);
-        }
-        $sessarr=paysession(1);
-        require_once($f);
+    if ($pay_ === 'go') {
+        require ROOT_PATH . '/pay/epay/3e1d2bd1cb8913b460da791d9adbe035.php';
         exit;
     }else if($pay_=='ok'){
         $ding_=strip_tags($ding_);
@@ -3251,33 +3268,33 @@ function pay_fun(){
             sectime(url);
             </script>';
         }else{
-            if($ding_ && is_numeric($ding_)){
-                $x=$dsql->one("select ding,je,jb,id,create_time from ay_member_money where status=1 and uid=$uid and ding='$ding_' limit 1",1);
-                $ding=$x[ding];
-                $je=$x[je];
-                $jb=$x[jb];
-                $id=$x[id];
-                $create_time=$x[create_time];
+            try {
+                $order = epay_order($ding_, $uid);
+                $card = $order ? epay_order_card($order) : 0;
+            } catch (Throwable $exception) {
+                error_log('易支付网页订单读取失败，错误码：' . $exception->getCode());
+                $order = null;
             }
-            if(!$ding){
-                $x='数据异常！';
-                $url=pbcode('member','money');
-                error($x,$url,3);
+            if (!$order) {
+                error('订单不存在或暂不可用', pbcode('member', 'money'), 3);
+                return;
             }
+            $ding = $order['ding'];
+            $je = $order['je'];
+            $jb = $order['jb'];
+            $id = (int) $order['id'];
+            $create_time = $order['create_time'];
             if($id){
                 $url=pbcode('member','pay','content_'.$id);
                 $url3='var url3="'.$url.'"';
             }else{
                 $url3='var url3="";';
             }
-            if(strstr($jb,'697')){
-            	$arr=explode(',',$pay_ka);
-				$x=$arr[$jb-6971];
-				$x=explode('-',$x);
-				$jb=$x[0];
-            	$x='<li>会员卡：'.$jb.'</li>';
-            }else{
-            	$x='<li>对应金币：'.$jb.'个</li>';
+            if ($card) {
+                $label = epay_cards()[$card][0] ?? '会员卡';
+                $x = '<li>会员卡：'.htmlspecialchars($label, ENT_QUOTES, 'UTF-8').'</li>';
+            } else {
+                $x = '<li>对应金币：'.(int) $jb.'个</li>';
             }
             $js='
             <ul class="po">
@@ -3293,52 +3310,20 @@ function pay_fun(){
             </div>
             <script>var ding="'.$ding.'";'.$url3.'</script>';
         }
-    }else if(is_numeric($pay_)){
-        $x=$dsql->one("select * from ay_member_money where status=1 and idx=$pay_ limit 1",1);
-        $uidc=$x[uid];
-        $je=$x[je];
-        $jb=$x[jb];
-        $lx=$x[lx];
-        $pay=$x[pay];
-        if($uidc==$uid && ($pay==0 || $pay==2)){
-        	if(strstr($jb,'697')){
-        		$x=$jb-6970;
-        		$x='chpay(3,'.$x.');';
-        	}else{
-	        	if($pay_je){
-		        	$x=explode(',',$pay_je);
-		        	$c=count($x);
-		        }else{
-		        	$c=0;
-		        }
-	        	$c=$c+1;
-	        	$x='chpay(2,'.$c.');$id("om").value="'.$je.'";chje();';
-        	}
-            $js='<script>chpay(1,'.$lx.');'.$x.'pay();</script>';
-        }else if($uidc==$uid && $pay==3){
-            $o=$dsql->amd("update ay_member set jinbi=jinbi+$jb where ucode=$uid limit 1");
-            if($o){
-                $o=$dsql->amd("update ay_member_money set pay=1 where idx=$pay_ limit 1");
-                if(!$o){
-                    $dsql->amd("update ay_member set jinbi=jinbi-$jb where ucode=$uid limit 1");
-                    $x='网络异常，稍后重试！';
-                    $url=pbcode('member','money');
-                    error($x,$url,3);
-                }else{
-                    $x='订单状态更新成功！';
-                    $url=pbcode('member','money');
-                    success($x,$url,3);
-                }
-            }else{
-                $x='网络异常，稍后重试！';
-                $url=pbcode('member','money');
-                error($x,$url,3);
-            }
-        }else{
-            $x='订单有误！';
-            $url=pbcode('member','money');
-            error($x,$url,3);
+    }else if (epay_order_number($pay_)) {
+        try {
+            $order = epay_resume_order($pay_, $uid);
+        } catch (Throwable $exception) {
+            error_log('易支付网页续付读单失败，错误码：' . $exception->getCode());
+            $order = null;
         }
+        if (!$order) {
+            error('订单有误！', pbcode('member', 'money'), 3);
+            return;
+        }
+        $next = (int) $order['pay'] === 3 ? 'ok/' : 'go/';
+        header('Location: '.pbcode('member', 'pay', $next.$order['ding']));
+        exit;
     }else if(strstr($pay_,'content_')){
         $id=str_replace('content_','',$pay_);
 
@@ -3495,19 +3480,7 @@ function pay_fun(){
                     $money=$money2;
                 }
                 if($money){
-                	if($pay_btn=='3'){
-                		$btn=2;
-                	}else{
-                		$btn=1;
-                	}
-                	if($pay_je){
-			        	$x=explode(',',$pay_je);
-			        	$c=count($x);
-			        }else{
-			        	$c=0;
-			        }
-		        	$c=$c+1;
-                    $js='<script>chpay(1,'.$btn.');chpay(2,'.$c.');$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
+                    $js='<script>$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
                     $money='<p>最低需要充值 <span style="font-size:24px">'.$money.'</span> 元</p>';
                 }
             }
@@ -3533,19 +3506,7 @@ function pay_fun(){
                     $money=ceil($x/$jinbi2jifen/$rmb2jinbi);
                 }
                 if($money){
-                	if($pay_btn=='3'){
-                		$btn=2;
-                	}else{
-                		$btn=1;
-                	}
-                	if($pay_je){
-			        	$x=explode(',',$pay_je);
-			        	$c=count($x);
-			        }else{
-			        	$c=0;
-			        }
-		        	$c=$c+1;
-                    $js='<script>chpay(1,'.$btn.');chpay(2,'.$c.');$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
+                    $js='<script>$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
                     $money='<p>最低需要充值 <span style="font-size:24px">'.$money.'</span> 元</p>';
                 }
             }
@@ -3561,19 +3522,7 @@ function pay_fun(){
                     $money=ceil($x/$rmb2jinbi);
                 }
                 if($money){
-                	if($pay_btn=='3'){
-                		$btn=2;
-                	}else{
-                		$btn=1;
-                	}
-                	if($pay_je){
-			        	$x=explode(',',$pay_je);
-			        	$c=count($x);
-			        }else{
-			        	$c=0;
-			        }
-		        	$c=$c+1;
-                    $js='<script>chpay(1,'.$btn.');chpay(2,'.$c.');$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
+                    $js='<script>$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
                     $money='<p>最低需要充值 <span style="font-size:24px">'.$money.'</span> 元</p>';
                 }
             }
@@ -3583,13 +3532,6 @@ function pay_fun(){
             $dy='je';
         }
         if($dy=='je'){
-            $x=$dsql->one("select count(*) from ay_member_money where uid=$uid and status=1 and lx in (1,2,5) and pay in (0,2,3)",1);
-            $count=$x['count(*)'];
-            if($count==5 || $count>5){
-                $x='您有'.$count.'条订单待处理<br>处理后方可重新下单！';
-                $url=pbcode('member','money');
-                error($x,$url,5);
-            }
             $tip='
             <p class="tip">您的积分或金币余额不足，请在下方充值！</p>
 
@@ -3669,19 +3611,7 @@ function pay_fun(){
             <p>1元='.$rmb2jinbi.'金币，1金币='.$jinbi2jifen.'积分</p>
             <p>历史积分'.$scoreall.'，需要达到积分'.$score_.'</p>
             <p class="red">需要充值<span style="font-size:24px">'.$money.'</span> 元，才可升级为'.$gname_.'</p>';
-        	if($pay_btn=='3'){
-        		$btn=2;
-        	}else{
-        		$btn=1;
-        	}
-        	if($pay_je){
-	        	$x=explode(',',$pay_je);
-	        	$c=count($x);
-	        }else{
-	        	$c=0;
-	        }
-        	$c=$c+1;
-            $js='<script>chpay(1,'.$btn.');chpay(2,'.$c.');$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
+            $js='<script>$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
             $dy='je';
             $jf='';
             $jb='';
@@ -3747,14 +3677,6 @@ function pay_fun(){
             '.$p.'
             '.$tip.'
         </div>';
-    }else{
-        $x=$dsql->one("select count(*) from ay_member_money where uid=$uid and status=1 and lx in (1,2,5) and pay in (0,2,3)",1);
-        $count=$x['count(*)'];
-        if($count==5 || $count>5){
-            $x='您有'.$count.'条订单待处理<br>处理后方可重新下单！';
-            $url=pbcode('member','money');
-            error($x,$url,5);
-        }
     }
 }
 function mka_box(){

@@ -1374,11 +1374,11 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 			$mka_date=$x[1];
 			$dt=new DateTime($validdate);
 			$validdate2=$dt->format('U');
-			$time=get_datetime();
-			$time=strtotime($time);
+			$now=get_datetime();
+			$time=strtotime($now);
 			if($time>$validdate2){
-				$dsql->amd("update ay_member set jinbi=0,score=0 where ucode=$uid limit 1");
-				$dsql->amd("delete from ay_member_buy where uid=$uid");
+				$dsql->amd("update ay_member set jinbi=0,score=0 where ucode=$uid and validdate<'$now' limit 1");
+				$dsql->amd("delete from ay_member_buy where uid=$uid and exists (select 1 from ay_member where ucode=$uid and validdate<'$now')");
 				$xxx='
 				vali
 				{697}
@@ -1628,187 +1628,6 @@ function uf($file=null,$scode=null,$id=null){
 	}
 	return $xxx;
 }
-function maxjie_com($ck=null,$ding=null,$je=null,$jb=null,$lx=null,$pay=null,$id=0){
-	global $dsql,$pay_fn,$pay_xxx,$rmb2jinbi,$database,$pay_ka;
-	$uid=session('pboot_ucode');
-	if(!$uid && $ck!=1){
-		return false;
-	}else if($uid){
-		paysession();
-	}
-	$ding=strip_tags($ding);
-	$ding=trim($ding);
-	$je=strip_tags($je);
-	$je=trim($je);
-	if(strstr($jb,'697')){
-		$x=$jb-6970;
-		$arr=explode(',',$pay_ka);
-		$o='';
-		foreach($arr as $xx){
-			$ii++;
-			if($ii==$x){
-				$o=1;
-				break;
-			}
-		}
-		if(!$o){
-			return false;
-		}
-	}else{
-		$jb=$je*$rmb2jinbi;
-	}
-	$lx=strip_tags($lx);
-	$lx=trim($lx);
-	$pay=strip_tags($pay);
-	$pay=trim($pay);
-	$id=strip_tags($id);
-	$id=trim($id);
-	if($ck!=1){
-		if(!$je || !$jb || !$lx || !$pay_fn || !$pay_xxx){
-			paysession();
-			return false;
-		}
-		if(!is_numeric($je) || !is_numeric($jb) || !is_numeric($lx)){
-			paysession();
-			return false;
-		}
-		if(!$ding){
-			$ding=date('YmdHis',time());
-			$ding.=rand(10,99);
-		}
-	}else{
-		if(!$ding || !$pay_fn || !$pay_xxx){
-			return false;
-		}
-	}
-	$pay_xxxx='6'.''.''.'9'.''.''.'7'.$pay_fn.$database['d'.'bna'.'me'];
-	$pay_xxxx=md5($pay_xxxx);
-	if($pay_xxx!=$pay_xxxx){
-		return false;
-	}
-	$create_time=get_datetime();
-	$x=$dsql->one("select idx,uid,status,pay,jb from ay_member_money where ding='$ding' limit 1",1);
-	$idxc=$x[idx];
-	$uidc=$x[uid];
-	$statusc=$x[status];
-	$payc=$x[pay];
-	$jbc=$x[jb];
-	if($ck==1){
-		if($statusc==0 || $payc==1){
-			return false;
-		}
-		if($pay==1){
-			$ct=",create_time='$create_time'";
-		}
-		$x="status=1,pay='$pay'".$ct;
-		$o=$dsql->amd("update ay_member_money set $x where ding='$ding' limit 1");
-		if($o && $pay==1 && !strstr($jbc,'697')){
-			paysession();
-			$o=$dsql->amd("update ay_member set jinbi=jinbi+$jbc where ucode=$uidc limit 1");
-			if(!$o){
-				$dsql->amd("update ay_member_money set pay=3 where ding='$ding' limit 1");
-			}else{
-				$x=$dsql->one("select validdate from ay_member where ucode=$uidc limit 1",1);
-				$validdate=$x[validdate];
-				$dt=new DateTime($validdate);
-				$validdate=$dt->format('U');
-				$time=get_datetime();
-				$time=strtotime($time);
-				if($validdate<$time){
-					$x=1*365*24*60*60;
-					$t=$time+$x;
-					$validdate=date('Y-m-d H:i:s',$t);
-					$dsql->amd("update ay_member set validdate='$validdate' where ucode=$uidc limit 1");
-				}
-			}
-			return true;
-		}else if($o && $pay==1 && strstr($jbc,'697')){
-			$jbc=$jbc-6970;
-			paysession();
-			$x=$dsql->one("select mka,mka_date from ay_member where ucode=$uidc limit 1",1);
-			$mka=$x[mka];
-			$mka_date=$x[mka_date];
-			$arr=explode(',',$mka_date);
-			$date01=$arr[0];
-			$date02=$arr[1];
-			$time=get_datetime();
-			$time=strtotime($time);
-			if($date02<$time){
-				$date01=$time;
-				$date02=$time;
-			}else{
-				if($mka>$jbc){
-					$jbc=$mka;
-				}
-			}
-			$x=explode(',',$pay_ka);
-			$x=$x[$jbc-1];
-			$x=explode('-',$x);
-			$v1=$x[0];
-			$v2=$x[1];
-			$v3=$x[2];
-			$t=$v2*24*60*60;
-			if(!$t){
-				$t=0;
-			}
-			$date02=$date02+$t;
-			$mka_date=$date01.','.$date02;
-			$o=$dsql->amd("update ay_member set mka=$jbc,mka_date='$mka_date' where ucode=$uidc limit 1");
-			if(!$o){
-				$dsql->amd("update ay_member_money set pay=3 where ding='$ding' limit 1");
-			}else{
-				$x=$dsql->one("select validdate from ay_member where ucode=$uidc limit 1",1);
-				$validdate=$x[validdate];
-				$dt=new DateTime($validdate);
-				$validdate=$dt->format('U');
-				$time=get_datetime();
-				$time=strtotime($time);
-				if($validdate<$time){
-					$x=1*365*24*60*60;
-					$t=$time+$x;
-					$validdate=date('Y-m-d H:i:s',$t);
-					$dsql->amd("update ay_member set validdate='$validdate' where ucode=$uidc limit 1");
-				}
-			}
-			return true;
-		}else{
-			return false;
-		}
-	}else{
-		if(!$idxc){
-			if(strstr($jb,'697')){
-				$arr=explode(',',$pay_ka);
-				$x=$jb-6970;
-				$x=$arr[$x-1];
-				$x=explode('-',$x);
-				$v1=$x[0];
-				$v2=$x[2];
-				$v3=$x[3];
-				if($v2!=$je){
-					return false;
-				}
-			}
-			$x1="uid,status,ding,je,jb,lx,pay,id,create_time";
-			$x2="'$uid','1','$ding','$je','$jb','$lx','0','$id','$create_time'";
-			$o=$dsql->amd("insert into ay_member_money ($x1) values ($x2)");
-			if($o){
-				paysession(0,$ding,$je,$jb,$lx,$id);
-				return true;
-			}else{
-				return false;
-			}
-		}else{
-			$x="jb='$jb',create_time='$create_time'";
-			$o=$dsql->amd("update ay_member_money set $x where uid=$uid and ding='$ding' limit 1");
-			if($o){
-				paysession(0,$ding,$je,$jb,$lx,$id);
-				return true;
-			}else{
-				return false;
-			}
-		}
-	}
-}
 function paysession($my=null,$ding=null,$je=null,$jb=null,$lx=null,$id=null){
 	$uid=session('pboot_ucode');
 	if(!$uid){
@@ -1940,18 +1759,16 @@ function dycontent($dy=null,$id=null,$xid=null){
 		if($jifen_uid<$jifen){
 			return false;
 		}
-		$x=$jifen_uid-$jifen;
-		$o=$dsql->amd("update ay_member set score=$x where ucode=$uid $chargeGuard limit 1");
+		$o=$dsql->amd("update ay_member set score=score-$jifen where ucode=$uid and status=1 and score>=$jifen $chargeGuard limit 1");
 		if(!$o){
 			return false;
 		}
-		$v="'$uid','$id','$jifen',0,'$time'";
+		$v="'$uid','$id','$xid','$jifen',0,'$time','$max_xid'";
 	}else{
-		if($jinbi_uid<$jinbi){
+		if($jinbi<=0 || $jinbi_uid<$jinbi){
 			return false;
 		}
-		$x=$jinbi_uid-$jinbi;
-		$o=$dsql->amd("update ay_member set jinbi=$x where ucode=$uid $chargeGuard limit 1");
+		$o=$dsql->amd("update ay_member set jinbi=jinbi-$jinbi where ucode=$uid and status=1 and jinbi>=$jinbi $chargeGuard limit 1");
 		if(!$o){
 			return false;
 		}

@@ -454,23 +454,15 @@ class MemberController extends Controller
                 $url='?p=/Member/tx';
                 error($x,$url,3);
             }
-            $o=$dsql->amd("update ay_member_money set status=$status where idx=$idx limit 1");
-            if($o){
-                $x=$dsql->one("select uid,jb from ay_member_money where idx=$idx limit 1",1);
-                $uid=$x[uid];
-                $jb=$x[jb];
-                if($status=='0'){
-                    $o=$dsql->amd("update ay_member set jinbi=jinbi+$jb where ucode=$uid limit 1");
-                }else{
-                    $o=$dsql->amd("update ay_member set jinbi=jinbi-$jb where ucode=$uid limit 1");
-                }
-                if(!$o){
-                    if($status=='0'){
-                        $dsql->amd("update ay_member_money set status=1 where idx=$idx limit 1");
-                    }else{
-                        $dsql->amd("update ay_member_money set status=0 where idx=$idx limit 1");
-                    }
-                }
+            require_once ROOT_PATH . '/pay/epay/orders.php';
+            try {
+                $changed = epay_change_withdrawal_status($idx, $status);
+            } catch (\Throwable $exception) {
+                error_log('后台提现状态更新失败，错误码：' . $exception->getCode());
+                $changed = false;
+            }
+            if (!$changed) {
+                error('提现状态无法修改，请核对订单和金币余额', '?p=/Member/tx', 3);
             }
             $url='?p=/Member/tx';
             location($url);
@@ -483,14 +475,14 @@ class MemberController extends Controller
                 $url='?p=/Member/tx';
                 error($x,$url,3);
             }
-            $x=$dsql->one("select status from ay_member_money where idx=$idx limit 1",1);
+            $x=$dsql->one("select status from ay_member_money where idx=$idx and lx=5 and locate('{697}',id)>0 limit 1",1);
             $status=$x[status];
             if(!$status){
                 $x='提现申请已被用户取消！';
                 $url='?p=/Member/tx';
                 error($x,$url,3);
             }
-            $dsql->amd("update ay_member_money set pay=$pay where idx=$idx limit 1");
+            $dsql->amd("update ay_member_money set pay=$pay where idx=$idx and status=1 and lx=5 and locate('{697}',id)>0 limit 1");
             $url='?p=/Member/tx';
             location($url);
         }else if($uid){
@@ -511,19 +503,19 @@ class MemberController extends Controller
                 $tip_=strip_tags($tip_);
                 $tip_=trim($tip_);
                 $tip_=str_replace("'","\'",$tip_);
-                $dsql->amd("update ay_member_money set tip='$tip_' where idx=$tip limit 1");
+                $dsql->amd("update ay_member_money set tip='$tip_' where idx=$tip and lx=5 and locate('{697}',id)>0 limit 1");
                 $x='提成成功！';
                 $url='?p=/Member/tx';
                 success($x,$url,3);
             }
-            $dtarr=$dsql->one("select * from ay_member_money where idx=$tip limit 1",1);
+            $dtarr=$dsql->one("select * from ay_member_money where idx=$tip and lx=5 and locate('{697}',id)>0 limit 1",1);
             $id=$dtarr[id];
             $id=str_replace('{697}','、',$id);
             $dtarr[id]=$id;
             $this->assign('dtarr',$dtarr);
             $this->display('member/tx_tip.html');
         }else{
-            $x=$dsql->one("select count(*) from ay_member_money where lx=5",1);
+            $x=$dsql->one("select count(*) from ay_member_money where lx=5 and locate('{697}',id)>0",1);
             $total=$x["count(*)"];
             $pagenum=ceil($total/$OnePAGE_NUM);
             $page?'':$page='1';
@@ -531,7 +523,7 @@ class MemberController extends Controller
             $prepg=$page-1;
             $nextpg=($page==$pagenum?0:$page+1);
             $offset=($page-1)*$OnePAGE_NUM;
-            $dd=$dsql->all("select idx,uid,status,ding,je,jb,pay,id,create_time,tip from ay_member_money where lx=5 order by idx desc limit $offset,$OnePAGE_NUM",1);
+            $dd=$dsql->all("select idx,uid,status,ding,je,jb,pay,id,create_time,tip from ay_member_money where lx=5 and locate('{697}',id)>0 order by idx desc limit $offset,$OnePAGE_NUM",1);
             foreach($dd as $xx){
                 $idx=$xx[idx];
                 $uid=$xx[uid];
@@ -616,59 +608,36 @@ class MemberController extends Controller
         $OnePAGE_NUM=50;
         $page=get('page','int');
 
-        $key=gpvar('key');
-        $del=gpvar('del');
-
-        $payok=gpvar('payok');
-
-        if($del && is_numeric($del)){
-            $dsql->amd("delete from ay_member_money where idx=$del limit 1");
-            $x='成功删除！';
-            success($x,-1,3);
-        }
-
-        if ($_POST && !$key) {
-            $list=post('list');
-            if($list){
-                foreach($list as $k => $v){
-                    if(!$v || !is_numeric($v)){
-                        continue;
-                    }
-                    $o=$dsql->amd("delete from ay_member_money where idx=$v limit 1");
-                }
-                if($o){
-                    success('删除成功！',-1);
-                }else{
-                    error('部分项目删除失败...',-1);
-                }
-            }else{
-                alert_back('请选择要删除的项目！');
+        $key = gpvar('key');
+        $payok = gpvar('payok');
+        $list = '';
+        $sql = "WHERE lx IN ('1','2')";
+        if (array_key_exists('check_order', $_POST)) {
+            require_once ROOT_PATH . '/pay/epay/orders.php';
+            $ding = $_POST['check_order'];
+            if (!epay_order_number($ding)) {
+                error('订单号无效', -1, 3);
             }
-        }
-
-        $dd=$dsql->all("select ucode from ay_member where username like '%$key%'",1);
-        foreach($dd as $xx){
-            $uid=$xx[ucode];
-            $uidxxx.=$uid.',';
-        }
-        $uidxxx=trim($uidxxx,',');
-        if($uidxxx){
-            $uidxxx="or uid in($uidxxx)";
-        }
-        if($key){
-            $OnePAGE_NUM=5000;
-            $sql="where (ding like '%$key%' $uidxxx)";
-        }
-
-        if($payok){
-            if($sql){
-                $sql_=$sql." and pay=1";
-            }else{
-                $sql_="where pay=1";
+            try {
+                $order = epay_order($ding);
+                $state = $order ? epay_check_order($order) : 'review';
+            } catch (\Throwable $exception) {
+                error_log('易支付后台查单失败，错误码：' . $exception->getCode());
+                $state = 'unavailable';
             }
-        }else{
-            $sql_=$sql;
+            if ($state === 'paid') {
+                success('已确认到账', -1, 3);
+            }
+            $messages = array('pending' => '易支付尚未确认付款', 'cancelled' => '订单已取消，尚未确认到账',
+                'review' => '订单需核对，请检查商户订单号、支付金额及渠道', 'unavailable' => '暂时无法查询易支付');
+            error($messages[$state], -1, 3);
         }
+
+        if ($key) {
+            $sql .= " AND (ding LIKE '%$key%' OR uid IN (SELECT ucode FROM ay_member WHERE username LIKE '%$key%'))";
+        }
+
+        $sql_ = $sql . ($payok ? " AND pay='1'" : '');
 
         $x=$dsql->one("select count(*) from ay_member_money $sql_",1);
         $total=$x["count(*)"];
@@ -691,33 +660,26 @@ class MemberController extends Controller
             $create_time=$xx[create_time];
             $x=$dsql->one("select username from ay_member where ucode=$uid limit 1",1);
             $username=$x[username];
-            if($lx==1){
-                $lx='微信';
-            }else if($lx==2){
-                $lx='支付宝';
-            }else if($lx==5){
-                $lx='PayPal';
+            $method = $lx == 1 ? '微信' : '支付宝';
+            $action = '';
+            if ($pay == 1) {
+                $state = '<span style="color:red">已到账</span>';
+            } else {
+                $state = $pay == 3 ? '待核对' : ($status == 0 ? '已取消' : '待确认');
+                if (preg_match('/\A[0-9]{1,20}\z/', $ding)) {
+                    $action = '<button type="submit" name="check_order" value="'.$ding.'" class="layui-btn layui-btn-xs">易支付查单</button>';
+                }
             }
-            if($pay==1){
-                $pay='<font style="color:red">已付款</font>';
-            }else{
-                $pay='待付款';
-            }
-            $x=$idx.','.$ding;
-            $md5=md5($x);
-            $list.='
+            $list .= '
             <tr>
-                <td><input type="checkbox" class="checkitem" lay-ignore="" name="list[]" value="'.$idx.'"></td>
                 <td>'.$idx.'</td>
-                <td>'.$username.'</td>
-                <td ondblclick="edui_(\''.$ding.'\',\''.$md5.'\')">'.$ding.'</td>
+                <td>'.htmlspecialchars((string) $username, ENT_QUOTES, 'UTF-8').'</td>
+                <td>'.htmlspecialchars((string) $ding, ENT_QUOTES, 'UTF-8').'</td>
                 <td>'.$je.'</td>
-                <td>'.$pay.'</td>
-                <td>'.$lx.'</td>
+                <td>'.$state.'</td>
+                <td>'.$method.'</td>
                 <td>'.$create_time.'</td>
-                <td>
-                    <a href="?p=/Member/order/del/'.$idx.'" onclick="return del(1)" class="layui-btn layui-btn-xs layui-btn-danger" title="删除">删除</a>
-                </td>
+                <td>'.$action.'</td>
             </tr>';
         }
         $pagebar=pagebox('order',$total,$pagenum,$page,$prepg,$nextpg);
@@ -728,27 +690,17 @@ class MemberController extends Controller
         if(!$je_all){
             $je_all=0;
         }
-        if($sql){
-            $sql.=" and pay=1";
-        }else{
-            $sql="where pay=1";
-        }
+        $sql .= " AND pay='1'";
         $x=$dsql->one("select sum(je) from ay_member_money $sql",1);
         $je_1=$x['sum(je)'];
         if(!$je_1){
             $je_1=0;
         }
 
-        $je_all='<a style="color:blue;text-decoration:underline" href="?p=/Member/order&key='.$key.'">'.$je_all.'</a>';
-        $je_1='<a style="color:blue;text-decoration:underline" href="?p=/Member/order&key='.$key.'&payok=1">'.$je_1.'</a>';
+        $je_all='<a style="color:blue;text-decoration:underline" href="?p=/Member/order&key='.rawurlencode(stripslashes($key)).'">'.$je_all.'</a>';
+        $je_1='<a style="color:blue;text-decoration:underline" href="?p=/Member/order&key='.rawurlencode(stripslashes($key)).'&payok=1">'.$je_1.'</a>';
 
         $tip='当前列表，总金额：'.$je_all.'，已成功支付：'.$je_1;
-        if($key && !$uidxxx){
-            $tip='';
-        }else if($key && $uidxxx){
-            $tip=str_replace('当前列表','当前列表（'.$key.'）',$tip);
-        }
-
         $this->assign('tip',$tip);
 
 

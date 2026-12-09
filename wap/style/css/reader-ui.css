@@ -128,9 +128,8 @@ body.ru-page {
 .ru-wallet-balance { display: flex; align-items: center; flex-direction: column; padding: 10px 0 16px; color: #92949e; }
 .ru-wallet-balance > strong { margin: 4px 0; color: #656f8c; font-size: 36px; font-weight: 600; }
 .ru-wallet-balance > small { font-size: 10px; }
-.ru-wallet-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 22px; padding: 14px 0; border-radius: 10px; background: #f7f7fa; }
+.ru-wallet-stats { display: grid; grid-template-columns: 1fr; margin-bottom: 22px; padding: 14px 0; border-radius: 10px; background: #f7f7fa; }
 .ru-wallet-stats > div { display: flex; align-items: center; flex-direction: column; gap: 4px; }
-.ru-wallet-stats > div:first-child { border-right: 1px solid #e9e9ef; }
 .ru-wallet-stats strong { font-size: 20px; font-weight: 500; overflow-wrap: anywhere; }
 .ru-wallet-stats span { color: #9a9ba4; font-size: 11px; }
 .ru-ticket-balances { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 24px; color: #9396a1; text-align: center; font-size: 12px; }
@@ -138,12 +137,6 @@ body.ru-page {
 .ru-setting-row { display: flex; width: 100%; min-height: 54px; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid #f1f1f4 !important; text-align: left; font-size: 13px !important; }
 .ru-setting-row > .ru-icon { width: 15px; height: 15px; color: #c5c6ce; }
 .ru-danger { color: #d97d76 !important; }
-.ru-recharge-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 26px; }
-.ru-recharge-options > button { display: flex; min-height: 86px; align-items: center; justify-content: center; flex-direction: column; gap: 7px; padding: 10px 0; border: 1px solid #e9e9ef; border-radius: 9px; }
-.ru-recharge-options strong { font-size: 18px; font-weight: 600; }
-.ru-recharge-options strong small { margin-left: 3px; font-size: 10px; font-weight: 400; }
-.ru-recharge-options > button > span { color: #999ca8; font-size: 12px; }
-.ru-recharge-options > button[aria-pressed="true"] { border-color: #959db8; background: #f2f3f9; color: #68728f; }
 .ru-points-strip { display: flex; align-items: center; gap: 10px; padding: 14px 12px; border-radius: 8px; background: #f6f6f9; color: #858b9e; font-size: 12px; }
 .ru-points-strip strong { flex: 1; font-size: 20px; font-weight: 500; }
 .ru-points-strip > button { display: flex; align-items: center; color: #989dac; font-size: 10px; }

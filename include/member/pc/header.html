@@ -11,7 +11,7 @@
     <?php echo head4pc($scode,$id,$page);?>
     <base href="<?php echo $pcbase;?>" />
     <link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
-    <link rel="stylesheet" type="text/css" href="include/member/css/pc.css?v=20261117" />
+    <link rel="stylesheet" type="text/css" href="include/member/css/pc.css?v=20261209a" />
     <link rel="stylesheet" type="text/css" href="include/member/css/auth.css?v=20261201b" />
     <link rel="stylesheet" type="text/css" href="template/tpl/css/auth-modal.css?v=20261121b" />
     <?php if($isFlatLayout):?>
@@ -20,7 +20,7 @@
     <?php if($isMemberLayout || defined('READER_SUBSCRIPTION_LAYOUT')):?>
     <link rel="stylesheet" type="text/css" href="include/member/css/reader-pc.css?v=20261119f" />
     <?php endif;?>
-    <script type="text/javascript" src="include/member/js/common.js?v=20261201a"></script>
+    <script type="text/javascript" src="include/member/js/common.js?v=20261209a"></script>
     <script type="text/javascript" src="include/member/js/ajax.js?v=20261208"></script>
     <?php if(($GLOBALS['my'] ?? '')==='yc' || (($GLOBALS['my'] ?? '')==='look' && session('pboot_ucode'))):?>
     <script type="text/javascript">var authorCsrfToken = <?php echo json_encode(author_csrf_token());?>;</script>
