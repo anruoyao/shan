@@ -36,13 +36,12 @@ function app_api_auth_login()
 
     $ip = sprintf('%u', ip2long(get_user_ip()));
     $now = get_datetime();
+    $dsql->amd("update ay_member set login_count=login_count+1,last_login_ip='$ip',last_login_time='$now' where id=" . intval($member['id']) . " limit 1");
     $score = intval(app_api_site_config('login_score', 0));
-    $sql = "update ay_member set login_count=login_count+1,last_login_ip='$ip',last_login_time='$now'";
     if ($score > 0) {
-        $sql .= ",score=score+$score";
+        require_once dirname(__DIR__, 3) . '/include/score-ticket.fun.php';
+        sh_score_ticket_login_claim($dsql, $member['ucode'], $member['id'], $score);
     }
-    $sql .= " where id=" . intval($member['id']) . " limit 1";
-    $dsql->amd($sql);
 
     $member = $dsql->one("select * from ay_member where id=" . intval($member['id']) . " limit 1", 1);
     app_api_bind_session($member);

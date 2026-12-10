@@ -1,0 +1,6 @@
+-- Reader ticket issuance and vote history are member assets and are retained.
+-- After taking a verified backup, these optional state tables may be dropped manually.
+-- DROP TABLE `ay_score_ticket_event`;
+-- DROP TABLE `ay_login_score_claim`;
+-- DROP TABLE `ay_score_ticket_member`;
+-- DROP TABLE `ay_score_ticket_lock`;

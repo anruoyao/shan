@@ -212,3 +212,50 @@
     background: var(--aw-blue-soft);
     color: var(--aw-primary);
 }
+
+.member-v2 .ru-reward-center,
+.member-v2 .sh-reward-widget {
+    margin-top: 18px;
+    padding: 18px;
+    border: 1px solid var(--aw-line);
+    border-radius: 3px;
+    background: #fff;
+}
+
+.member-v2 .sh-reward-widget__head,
+.member-v2 .ru-reward-center .ru-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.member-v2 .sh-reward-widget__actions,
+.member-v2 .ru-reward-center__actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.member-v2 .sh-reward-widget button,
+.member-v2 .ru-reward-center__actions a,
+.member-v2 .ru-reward-center__actions button {
+    display: flex;
+    min-height: 58px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border: 1px solid var(--aw-line);
+    border-radius: 3px;
+    background: #fafafa;
+    color: var(--aw-ink);
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.member-v2 .sh-reward-widget button b { color: var(--aw-primary); font-size: 18px; }
+.member-v2 [data-reward-status].is-error { color: var(--aw-primary); }
+.member-v2 .ru-reward-status { margin: 10px 0 0; color: var(--aw-muted); }

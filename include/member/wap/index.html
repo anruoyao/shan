@@ -31,6 +31,16 @@ $sh_reader_recent = sh_reader_shelf('history');
         <button type="button" data-ru-notice="消息功能暂未开放，敬请期待。"><span class="ru-feature-icon ru-color-blue"><?php echo sh_reader_icon('bell');?></span><span>消息</span></button>
         <button type="button" data-ru-open="settings"><span class="ru-feature-icon ru-color-purple"><?php echo sh_reader_icon('settings');?></span><span>设置</span></button>
     </section>
+    <section class="ru-reward-center" data-reward-center data-owner="<?php echo intval($sh_reader_home['ucode']);?>" aria-label="奖励中心">
+        <div class="ru-section-heading"><h2><span class="ru-color-gold"><?php echo sh_reader_icon('ticket');?></span>奖励中心</h2><span data-reward-score><?php echo sh_reader_e($sh_reader_home['score']);?> 积分</span></div>
+        <div class="ru-reward-center__actions">
+            <button type="button" data-reward-action="checkin"><strong>每日签到</strong><span>领取 50 积分</span></button>
+            <button type="button" data-reward-action="exchange" data-reward-type="recommend"><strong>兑换推荐票</strong><span>10 积分 / 张</span></button>
+            <button type="button" data-reward-action="exchange" data-reward-type="urge"><strong>兑换催更票</strong><span>100 积分 / 张</span></button>
+            <button type="button" data-reward-action="exchange" data-reward-type="monthly"><strong>兑换月票</strong><span>500 积分 / 张</span></button>
+        </div>
+        <p class="ru-reward-status" data-reward-status role="status" aria-live="polite" hidden></p>
+    </section>
     <section class="ru-recent" aria-labelledby="ru-recent-title">
         <a class="ru-section-heading" href="<?php echo sh_reader_e(sh_reader_member_url('look'));?>"><h2 id="ru-recent-title"><span class="ru-color-gold"><?php echo sh_reader_icon('history');?></span>浏览记录</h2><?php echo sh_reader_icon('arrow');?></a>
         <?php if ($sh_reader_recent['books']) { ?>

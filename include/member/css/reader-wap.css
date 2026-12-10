@@ -412,6 +412,52 @@ body.reader-shelf-page > .footer {
     background: transparent;
 }
 
+.ru-reward-center,
+.book-reward-widget {
+    margin: 14px 0;
+    padding: 14px;
+    border: 1px solid #e2e5e7;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.book-reward-widget__head,
+.ru-reward-center .ru-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.book-reward-widget__actions,
+.ru-reward-center__actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.book-reward-widget button,
+.ru-reward-center__actions a,
+.ru-reward-center__actions button {
+    display: flex;
+    min-height: 54px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 1px solid #e2e5e7;
+    border-radius: 9px;
+    background: #fafafa;
+    color: inherit;
+    font: inherit;
+    text-decoration: none;
+}
+
+.book-reward-widget button b { color: #bd3d35; font-size: 17px; }
+[data-reward-status].is-error { color: #bd3d35; }
+.ru-reward-status { margin: 9px 0 0; color: #767d83; }
+
 body.reader-shelf-page > .footer .center {
     float: none;
     width: 100%;

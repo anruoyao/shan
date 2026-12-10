@@ -42,13 +42,14 @@ class MemberModel extends Model
                 'last_login_ip' => ip2long(get_user_ip()),
                 'last_login_time' => get_datetime()
             );
-            // 登录积分
-            $score = Config::get('login_score') ?: 0;
-            if (is_numeric($score) && $score > 0) {
-                $data['score'] = '+=' . $score;
-            }
             // 更新登录信息
             parent::table('ay_member')->where('id=' . $user->id)->update($data);
+            $score = Config::get('login_score') ?: 0;
+            if (is_numeric($score) && $score > 0) {
+                global $dsql;
+                require_once ROOT_PATH . '/include/score-ticket.fun.php';
+                sh_score_ticket_login_claim($dsql, $user->ucode, $user->id, (int) $score);
+            }
         }
         return $user;
     }

@@ -30,6 +30,14 @@
     </dialog>
 </section>
 <?php } ?>
+<section class="book-reward-widget" data-reward-widget data-book-id="<?php echo intval($id);?>" data-owner="<?php echo intval(session('pboot_ucode'));?>" aria-label="作品奖励">
+    <div class="book-reward-widget__head"><strong>支持本书</strong><span data-reward-status role="status" aria-live="polite" hidden></span></div>
+    <div class="book-reward-widget__actions">
+        <button type="button" data-reward-action="vote" data-reward-type="recommend"><span>推荐票</span><b data-reward-count="recommend">—</b></button>
+        <button type="button" data-reward-action="vote" data-reward-type="urge"><span>催更票</span><b data-reward-count="urge">—</b></button>
+        <button type="button" data-reward-action="vote" data-reward-type="monthly"><span>月票</span><b data-reward-count="monthly">—</b></button>
+    </div>
+</section>
 <section class="book-engagement" aria-label="书籍荣誉与互动">
     <button type="button" class="book-honor" data-book-notice="本书暂无荣誉，敬请期待。">
         <?php echo sh_wap_book_detail_icon('honor');?>

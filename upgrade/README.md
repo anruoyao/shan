@@ -81,6 +81,14 @@ find runtime/complile -type f -name '*.php' -delete
 - 回滚时切回上一版代码并清理模板编译缓存。用 `upgrade/sql/20261208_book_characters_rollback.sql` 核对保留条数。保留角色卡表和 `uploads/thumb/characters/` 文件，重新部署后可以恢复使用。
 - 本地验证使用内存样本执行 `php tests/book-characters.php`，另检查改动的 PHP 和 JavaScript 语法。数据库迁移与线上作者账号尚待在部署环境验证。
 
+## 2026-12-10 签到、票券与积分恢复
+
+1. 在维护窗口先执行 `upgrade/sql/20261210_score_tickets.sql` 和 `upgrade/sql/20261210_score_recovery.sql`，确认会员表、票券表及恢复审计表均为 InnoDB。迁移可重跑，并升级恢复审计状态枚举。
+2. 执行 `php scripts/score-recovery.php --dump /path/to/shbook_top_2026-11-17_04-00-02_mysql_data.sql.gz` 可连接当前配置数据库做只读 dry-run。报告列出匹配的备份前账号、2026-11-17 至 2026-12-10 清零账号、备份后新增账号和重复／无效记录数。按 Asia/Shanghai 计算日期，清零区间为 `[2026-11-17 00:00:00, 2026-12-11 00:00:00)`。备份前账号必须通过 `id + ucode + register_time` 精确匹配，否则拒绝 apply。
+3. 核对 dry-run、隔离副本验证结果并完成实时数据库备份后，在维护窗口执行 `php scripts/score-recovery.php --dump /path/to/backup.sql.gz --apply --db-config /path/to/database.php`。apply 会锁定并复核目标会员，只更新 `ay_member.score`，逐账号写入审计记录，并用固定事件主键阻止重复执行。apply 必须提供目标配置参数。
+4. 本地测试执行 `php tests/score-recovery.php` 和 `php tests/score-tickets.php`。原始备份文件不得提交到 Git，脚本不修改备份。
+
+
 ## 2026-12-09 易支付充值
 
 1. 在维护窗口备份站点库。先检查 `ay_member`、`ay_member_money` 和 `ay_tg_jinbi` 的引擎、`ay_member_money.ding` 的长度和索引。入账事务需要这三张表使用 InnoDB，`ding` 至少容纳 20 位字符，并有以 `ding` 为首列的索引。若旧库不符合条件，需由 DBA 在同版本副本验证后单独安排引擎或索引变更。执行 `upgrade/sql/20261209_epay_orders.sql` 新增支付元数据表和渠道交易号唯一索引，脚本可重跑。

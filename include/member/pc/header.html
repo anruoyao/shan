@@ -26,6 +26,7 @@
     <script type="text/javascript">var authorCsrfToken = <?php echo json_encode(author_csrf_token());?>;</script>
     <?php endif;?>
     <script type="text/javascript" src="template/tpl/js/auth-modal.js?v=20261121b" defer></script>
+    <?php if($isMemberLayout):?><script type="text/javascript" src="template/tpl/js/reader-rewards.js?v=20261210" defer></script><?php endif;?>
 </head>
 
 <body class="<?php echo $isFlatLayout?'author-v2':'';?> <?php echo $isMemberLayout?'member-v2':'';?> <?php echo $isAuthPopup?'auth-popup':'';?>">

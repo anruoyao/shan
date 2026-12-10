@@ -84,6 +84,19 @@
 }
 .page-book-detail .book-summary.is-expanded .book-summary-toggle i { transform: rotate(180deg) translateY(2px); }
 
+.page-book-detail .book-reward-widget {
+    margin: 0 12px 12px;
+    padding: 14px 12px;
+    border: 1px solid #f1f1f1;
+    border-radius: 10px;
+    background: #fff;
+}
+.page-book-detail .book-reward-widget__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.page-book-detail .book-reward-widget__actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.page-book-detail .book-reward-widget button { display: flex; min-height: 50px; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px solid #eceef0; border-radius: 8px; background: #fafafa; color: inherit; font: inherit; }
+.page-book-detail .book-reward-widget button b { color: #bd3d35; font-size: 16px; }
+.page-book-detail [data-reward-status].is-error { color: #bd3d35; }
+
 .page-book-detail .book-engagement,
 .page-book-detail .book-people,
 .page-book-detail .book-fans,

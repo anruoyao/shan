@@ -109,4 +109,15 @@ if(preg_match('/<script[^>]*>.*?<\/script>/is',$recent,$recentMatch)){
     </div>
 </section>
 
+<section class="aw-card aw-section sh-reward-center" data-reward-center data-owner="<?php echo intval(session('pboot_ucode'));?>" aria-label="奖励中心">
+    <div class="aw-card__head"><h2 class="aw-card__title">奖励中心</h2><span data-reward-score><?php echo htmlspecialchars((string) $home['score'], ENT_QUOTES, 'UTF-8');?> 积分</span></div>
+    <div class="sh-reward-center__actions">
+        <button type="button" data-reward-action="checkin"><strong>每日签到</strong><span>领取 50 积分</span></button>
+        <button type="button" data-reward-action="exchange" data-reward-type="recommend"><strong>兑换推荐票</strong><span>10 积分 / 张</span></button>
+        <button type="button" data-reward-action="exchange" data-reward-type="urge"><strong>兑换催更票</strong><span>100 积分 / 张</span></button>
+        <button type="button" data-reward-action="exchange" data-reward-type="monthly"><strong>兑换月票</strong><span>500 积分 / 张</span></button>
+    </div>
+    <p data-reward-status role="status" aria-live="polite" hidden></p>
+</section>
+
 {include file=../../../include/member/pc/footer.html}

@@ -1911,6 +1911,47 @@ body.is-night .sh-header .sh-shelf-link {
     font-size: 16px;
 }
 
+.sh-book-page .sh-reward-widget {
+    margin-top: 16px;
+    padding: 14px 16px;
+    border: 1px solid var(--sh-line);
+    border-radius: var(--sh-radius-xs);
+    background: var(--sh-surface);
+}
+
+.sh-book-page .sh-reward-widget__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--sh-ink-2);
+}
+
+.sh-book-page .sh-reward-widget__actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.sh-book-page .sh-reward-widget button {
+    display: flex;
+    min-height: 54px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 1px solid var(--sh-line);
+    border-radius: var(--sh-radius-xs);
+    background: var(--sh-surface-2);
+    color: var(--sh-ink-2);
+    font: inherit;
+    cursor: pointer;
+}
+
+.sh-book-page .sh-reward-widget button b { color: var(--sh-coral); font-size: 17px; }
+.sh-book-page [data-reward-status].is-error { color: var(--sh-coral); }
+
 .sh-book-page .sh-bookhero__actions {
     gap: 8px;
     margin-top: 17px;
