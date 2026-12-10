@@ -211,7 +211,6 @@ function score_recovery_plan(array $rows, array $liveRows = null): array
         'invalid' => 0,
         'ambiguous' => 0,
         'unmatched_older' => 0,
-        'backup_only_older' => 0,
         'live_only_window' => 0
     );
     $backupGroups = array();
@@ -295,11 +294,6 @@ function score_recovery_plan(array $rows, array $liveRows = null): array
             'source_score' => $backup ? $backup['score'] : 0,
             'target_score' => $targetScore
         );
-    }
-    foreach ($backupByIdentity as $key => $backup) {
-        if ($backup['register_time'] < $window['start'] && !isset($liveByIdentity[$key])) {
-            $plan['backup_only_older']++;
-        }
     }
     return $plan;
 }
@@ -390,7 +384,7 @@ function score_recovery_usage(): string
 
 if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpath(__FILE__)) {
     $options = getopt('', array('dump:', 'apply', 'db-config:', 'help'), $nextArgument);
-    if ($nextArgument !== count($argv) || (isset($options['apply']) && !isset($options['db-config']))) {
+    if ($nextArgument !== count($argv)) {
         fwrite(STDERR, score_recovery_usage());
         exit(2);
     }
