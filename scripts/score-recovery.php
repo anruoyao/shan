@@ -426,7 +426,6 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === realpa
         'window_accounts' => count($plan['candidates']) - $plan['older'] + $plan['unmatched_older'],
         'window_accounts_absent_from_backup' => $plan['live_only_window'],
         'unmatched_older' => $plan['unmatched_older'],
-        'backup_only_older' => $plan['backup_only_older'],
         'newer_preserved' => $plan['newer'],
         'ambiguous' => $plan['ambiguous'],
         'invalid' => $plan['invalid'],
