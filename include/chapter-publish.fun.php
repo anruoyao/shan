@@ -1,5 +1,17 @@
 <?php
 
+function sh_chapter_publication_ready($dsql)
+{
+    static $ready = array();
+    $key = spl_object_id($dsql);
+    if (!array_key_exists($key, $ready)) {
+        $result = $dsql->query("show columns from ay_article like 'first_published_at'");
+        $ready[$key] = (bool) $result->fetch_assoc();
+        $result->free();
+    }
+    return $ready[$key];
+}
+
 // 章节状态：0 未过审，1 公开，2 待审，3 已审待发布，4 预约未完成。
 function sh_chapter_has_appointment_sql($article = 'ay_article')
 {
@@ -31,10 +43,11 @@ function sh_chapter_approve($dsql, $xid)
     $xid = (int) $xid;
     $now = get_datetime();
     $reviewable = sh_chapter_reviewable_sql();
-    return $dsql->amd("update ay_article set status=case
-        when exists (
-            select 1 from ay_member_add_update q where q.xid=$xid and q.update_time>'$now'
-        ) then 3 else 1 end
+    $future = "exists (select 1 from ay_member_add_update q where q.xid=$xid and q.update_time>'$now')";
+    $publication = sh_chapter_publication_ready($dsql)
+        ? "first_published_at=case when $future then first_published_at else coalesce(first_published_at,'$now') end,"
+        : '';
+    return $dsql->amd("update ay_article set {$publication}status=case when $future then 3 else 1 end
         where xid=$xid and status in(0,2,3) and $reviewable limit 1");
 }
 

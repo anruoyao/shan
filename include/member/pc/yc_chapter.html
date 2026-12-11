@@ -1,4 +1,11 @@
-<?php define('AUTHOR_LAYOUT',1);?>
+<?php
+define('AUTHOR_LAYOUT',1);
+global $dsql,$page,$authorBook;
+require_once ROOT_PATH.'/include/author-volume.fun.php';
+sh_author_volume_post($dsql,$authorBook);
+$volumeReady=sh_author_volume_ready($dsql);
+$volumeData=$volumeReady?sh_author_volume_data($dsql,$authorBook):array();
+?>
 {include file=../../../include/member/pc/header.html}
 <?php global $page,$authorBook;?>
 <div class="aw-page-head">
@@ -17,13 +24,51 @@
     <?php echo ycbook($authorBook);?>
 </section>
 
+<section class="aw-card aw-section" id="author-volumes">
+    <h2 class="aw-card__title">分卷与订阅</h2>
+    <p>章节计费沿用现有规则：已发布章节按章节号升序，前 <?php echo max(0,(int)($GLOBALS['free_chapter'] ?? 0));?> 章免费，其余按作品权限及站点订阅配置处理。</p>
+    <p role="note">当前订阅记录使用 MyISAM，无法与金币扣款组成可回滚事务。分卷、单章免费／付费调整暂不可用；已有购买权益沿用原规则。</p>
+    <button class="aw-btn" type="button" disabled>调整免费／付费（待账本升级）</button>
+    <?php if(!$volumeReady){?>
+    <p>分卷功能需先执行升级脚本 <code>20261211_author_volume.sql</code>。</p>
+    <?php }else{?>
+    <p>分卷用于作者工作台整理章节。删除分卷后，章节回到「未分卷」。卷排序不改变发布顺序或免费章节顺序。</p>
+    <form method="post" action="<?php echo htmlspecialchars(author_book_url('yc_chapter',$page),ENT_QUOTES,'UTF-8');?>" class="aw-volume-form">
+        <input type="hidden" name="author_csrf_token" value="<?php echo htmlspecialchars(author_csrf_token(),ENT_QUOTES,'UTF-8');?>">
+        <input type="hidden" name="volume_action" value="create">
+        <label>新卷名称 <input name="volume_title" maxlength="80" required></label>
+        <button class="aw-btn" type="submit">新建分卷</button>
+    </form>
+    <?php foreach($volumeData['volumes'] as $volume){?>
+    <form method="post" action="<?php echo htmlspecialchars(author_book_url('yc_chapter',$page),ENT_QUOTES,'UTF-8');?>" class="aw-volume-form">
+        <input type="hidden" name="author_csrf_token" value="<?php echo htmlspecialchars(author_csrf_token(),ENT_QUOTES,'UTF-8');?>">
+        <input type="hidden" name="volume_id" value="<?php echo (int)$volume['volume_id'];?>">
+        <label>卷名 <input name="volume_title" maxlength="80" value="<?php echo htmlspecialchars($volume['title'],ENT_QUOTES,'UTF-8');?>" required></label>
+        <label>排序 <input type="number" name="volume_order" min="0" max="999999" value="<?php echo (int)$volume['sort_order'];?>" required></label>
+        <button class="aw-btn" type="submit" name="volume_action" value="save">保存</button>
+        <button class="aw-btn" type="submit" name="volume_action" value="delete" formnovalidate onclick="return confirm('删除分卷并将章节移回未分卷？');">删除分卷</button>
+    </form>
+    <?php }?>
+    <form method="post" action="<?php echo htmlspecialchars(author_book_url('yc_chapter',$page),ENT_QUOTES,'UTF-8');?>" class="aw-volume-form" onsubmit="return collectVolumeChapters(this);">
+        <input type="hidden" name="author_csrf_token" value="<?php echo htmlspecialchars(author_csrf_token(),ENT_QUOTES,'UTF-8');?>">
+        <input type="hidden" name="volume_action" value="assign">
+        <input type="hidden" name="volume_chapters" value="">
+        <label>移动选中章节至 <select name="volume_id"><?php foreach($volumeData['labels'] as $volumeId=>$volumeTitle){?><option value="<?php echo (int)$volumeId;?>"><?php echo htmlspecialchars($volumeTitle,ENT_QUOTES,'UTF-8');?></option><?php }?></select></label>
+        <button class="aw-btn" type="submit">移动章节</button>
+        <label>查看分卷 <select id="author-volume-filter"><option value="all">全部章节</option><?php foreach($volumeData['labels'] as $volumeId=>$volumeTitle){?><option value="<?php echo (int)$volumeId;?>"><?php echo htmlspecialchars($volumeTitle,ENT_QUOTES,'UTF-8');?></option><?php }?></select></label>
+    </form>
+    <?php }?>
+</section>
+<style>
+.aw-volume-form{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0}.aw-volume-form label{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.aw-volume-form input,.aw-volume-form select{max-width:100%;padding:8px;border:1px solid #bbb;border-radius:6px}.aw-volume-form input[type=number]{width:100px}.aw-volume-meta{font-size:12px;color:var(--aw-muted,#666);overflow-wrap:anywhere;max-width:180px}.author-v2 .aw-chapter-row[hidden]{display:none}@media(max-width:600px){.author-v2 .aw-chapter-row{flex-wrap:wrap}.aw-volume-meta{max-width:100%}}
+</style>
 <section class="aw-card aw-section">
     <div class="aw-card__head">
         <h2 class="aw-card__title">章节列表</h2>
         <div class="aw-chapter-tools">
             <span>批量操作：</span>
-            <a href="javascript:selectall('');">全选</a>
-            <a href="javascript:selectall('fan');">反选</a>
+            <a href="javascript:selectVisibleChapters(false);">全选</a>
+            <a href="javascript:selectVisibleChapters(true);">反选</a>
             <a href="javascript:toggleChapterOrder();" id="chapterOrderToggle" aria-pressed="false">倒序</a>
             <a href="javascript:selectall('yclist');" onclick="return tipx(2);">删除</a>
         </div>
@@ -37,6 +82,45 @@
     <input type="hidden" name="author_csrf_token" value="<?php echo htmlspecialchars(author_csrf_token(),ENT_QUOTES,'UTF-8');?>">
 </form>
 <script>
+var authorVolumeData = <?php echo json_encode($volumeData,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT);?>;
+if (authorVolumeData.labels) {
+    document.querySelectorAll('.aw-chapter-row').forEach(function (row) {
+        var checkbox = row.querySelector('input[type="checkbox"]');
+        if (!checkbox) return;
+        var chapterId = checkbox.value;
+        var volumeId = authorVolumeData.assignments[chapterId] || 0;
+        row.dataset.volumeId = String(volumeId);
+        var label = document.createElement('span');
+        label.className = 'aw-volume-meta';
+        label.textContent = (authorVolumeData.labels[volumeId] || '未分卷') + ' · ' + (authorVolumeData.billing[chapterId] || '沿用作品权限');
+        row.appendChild(label);
+    });
+    document.getElementById('author-volume-filter').addEventListener('change', function () {
+        var selected = this.value;
+        document.querySelectorAll('.aw-chapter-row').forEach(function (row) {
+            row.hidden = selected !== 'all' && row.dataset.volumeId !== selected;
+            if (row.hidden) row.querySelector('input[type="checkbox"]').checked = false;
+        });
+    });
+}
+function selectVisibleChapters(invert) {
+    document.querySelectorAll('.aw-chapter-row').forEach(function (row) {
+        var checkbox = row.querySelector('input[type="checkbox"]');
+        if (checkbox) checkbox.checked = !row.hidden && (invert ? !checkbox.checked : true);
+    });
+}
+function collectVolumeChapters(form) {
+    var selected = [];
+    document.querySelectorAll('.aw-chapter-row input[type="checkbox"]:checked').forEach(function (checkbox) {
+        if (!checkbox.closest('.aw-chapter-row').hidden) selected.push(checkbox.value);
+    });
+    if (!selected.length || selected.length > 500) {
+        alert('请选择 1 至 500 个章节。');
+        return false;
+    }
+    form.elements.volume_chapters.value = selected.join(',');
+    return true;
+}
 function toggleChapterOrder() {
     var list = document.querySelector('.aw-chapter-list');
     var button = document.getElementById('chapterOrderToggle');

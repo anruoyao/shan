@@ -494,6 +494,10 @@ if($my=='sutodychapter'){
 		}
 	}
 }
+if($my=='chapter_discussion'){
+	require_once __DIR__ . '/include/chapter-discussion.fun.php';
+	sh_chapter_discussion_page($dsql);
+}
 if($my=='xidcmt'){
 	require_once __DIR__ . '/include/paragraph-comment.fun.php';
 	$visible=sh_paragraph_comment_visible_sql();

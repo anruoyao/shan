@@ -3121,6 +3121,30 @@
     line-height: 1.6;
 }
 
+.author-v2 .aw-publication-calendar {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+}
+
+.author-v2 .aw-publication-calendar th,
+.author-v2 .aw-publication-calendar td {
+    padding: 6px 3px;
+    text-align: center;
+    border: 1px solid var(--aw-line);
+}
+
+.author-v2 .aw-publication-calendar td {
+    height: 58px;
+    vertical-align: top;
+}
+
+.author-v2 .aw-publication-calendar span {
+    display: block;
+    font-size: 12px;
+    color: var(--aw-muted);
+}
+
 /* ---------------- 响应式 ---------------- */
 .author-v2 .aw-draft-count {
     display: inline-grid;

@@ -2712,8 +2712,12 @@ function yc_add_fun($uid,$book){
         $authorSay=str_replace(array("'",'"'),'',$authorSay);
         $sqlAuthorSay=author_sql_text(mb_substr($authorSay,0,500,'UTF-8'));
         $sqlContent=author_sql_text($content);
-        $ok=$dsql->amd("insert into ay_article (id,xtitle,content,sorting,status,pmk,wmk,ts,errid,cjid,author_say)
-            select id,$sqlTitle,$sqlContent,255,$status,0,0,0,0,0,$sqlAuthorSay from ay_content where id=$bookId and uid=$uid");
+        require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
+        $recordPublication=$status===1 && sh_chapter_publication_ready($dsql);
+        $publicationColumn=$recordPublication?',first_published_at':'';
+        $publicationValue=$recordPublication?",'$time'":'';
+        $ok=$dsql->amd("insert into ay_article (id,xtitle,content,sorting,status,pmk,wmk,ts,errid,cjid,author_say$publicationColumn)
+            select id,$sqlTitle,$sqlContent,255,$status,0,0,0,0,0,$sqlAuthorSay$publicationValue from ay_content where id=$bookId and uid=$uid");
         if(!$ok){
             $dsql->query('ROLLBACK');
             error('发布失败！',-1,3);
@@ -2799,8 +2803,12 @@ function yc_edit_fun($uid,$book,$chapter){
         $sqlAuthorSay=author_sql_text(mb_substr($authorSay,0,500,'UTF-8'));
         $sqlContent=author_sql_text($content);
         $target="a.xid=$xid and a.id=$bookId and c.uid=$uid and (a.status=4 or $guard)";
+        $publication='';
+        if($member['sign']==3 && sh_chapter_publication_ready($dsql)){
+            $publication="a.first_published_at=case when a.status<>1 and ($status)=1 then coalesce(a.first_published_at,'$now') else a.first_published_at end,";
+        }
         $ok=sh_chapter_write_after_appointment_cleanup($dsql,$xid,"update ay_article a inner join ay_content c on c.id=a.id
-            set a.xtitle=$sqlTitle,a.content=$sqlContent,a.author_say=$sqlAuthorSay,a.status=$status,a.pmk=0,a.wmk=0,a.ts=0,a.errid=0,a.cjid=0
+            set a.xtitle=$sqlTitle,a.content=$sqlContent,a.author_say=$sqlAuthorSay,{$publication}a.status=$status,a.pmk=0,a.wmk=0,a.ts=0,a.errid=0,a.cjid=0
             where $target");
         if(!$ok && !$dsql->query("select a.xid from ay_article a inner join ay_content c on c.id=a.id where $target")->fetch_assoc()){
             $dsql->query('ROLLBACK');

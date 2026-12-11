@@ -109,6 +109,7 @@ var xid = "<?php echo $sh_xid;?>";
 		</div>
 
 		<nav class="sh-read__pager" aria-label="章节导航">
+			<a class="sh-read__pager-catalog" href="ajax.php?my=chapter_discussion&amp;xid=<?php echo $sh_xid;?>" rel="nofollow">本章说</a>
 			<?php echo pglr('l', '上一章');?>
 			<a class="sh-read__pager-catalog" href="<?php echo $sh_book_url;?>#catalog">目录</a>
 			<?php echo pglr('r', '下一章');?>

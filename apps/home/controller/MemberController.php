@@ -1148,10 +1148,24 @@ class MemberController extends Controller
         $this->tpl(__FUNCTION__);
     }
 
+    public function yc_comments()
+    {
+        global $dsql,$page,$authorBook,$authorComments;
+        $uid=author_object_id(session('pboot_ucode'));
+        if (!$uid) {
+            error('未登录！',pbcode('member','login','','all'),3);
+        }
+        $authorBook=author_require_book($uid,$page);
+        $page=(int)$authorBook['id'];
+        require_once ROOT_PATH . '/include/member/include/author-comments.fun.php';
+        $authorComments=author_comments_page($dsql,$uid,$page);
+        $this->tpl(__FUNCTION__);
+    }
+
     public function yc_info()
     {
         global $dsql,$pay_ready,$free_chapter,$title,$score,$num_com,$num_dy,$num_dy_first,$num_zs_month,$num_jd,$num_chapters,$content_update_time,$gf_total,$gf_month,$gf_last_month;
-        global $page,$support_stats;
+        global $page,$support_stats,$authorActivity,$authorCalendar;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -1165,6 +1179,10 @@ class MemberController extends Controller
         $content_update_time=$book['update_time'];
         require_once ROOT_PATH . '/include/reader-tip.fun.php';
         $support_stats=sh_reader_support_stats($dsql,$id);
+        require_once ROOT_PATH . '/include/member/include/author-analytics.fun.php';
+        $today=new \DateTimeImmutable('today',new \DateTimeZone('Asia/Shanghai'));
+        $authorActivity=sh_author_activity_stats($dsql,$id,$today);
+        $authorCalendar=sh_author_publication_calendar($dsql,$id,$today,$_GET['month'] ?? null);
         $num_dy=$book['num_dy'];
         if($num_dy<0){
             $num_dy=0;
@@ -1390,7 +1408,7 @@ class MemberController extends Controller
     {
         $template=$tpl.'.html';
         // 作者中心已改版为响应式工作台，移动端同样使用 PC 模板，避免刷新后回退到旧版 WAP 页面
-        $authorTpls=array('ucenter','yc','yc_add','yc_edit','yc_chapter','yc_gf','yc_info','info','author_level','gf','sign','drafts');
+        $authorTpls=array('ucenter','yc','yc_add','yc_edit','yc_chapter','yc_comments','yc_gf','yc_info','info','author_level','gf','sign','drafts');
         $tplName=basename($template,'.html');
         if(is_mobile() && ($forceWap || !in_array($tplName,$authorTpls,true))){
             $pw='wap';
