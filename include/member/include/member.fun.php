@@ -610,11 +610,14 @@ function author_gf_data($uid=0,$bookId=0){
 		'this_month'=>0,
 		'last_month'=>0,
 		'auto_this_month'=>0,
-		'auto_last_month'=>0
+		'auto_last_month'=>0,
+		'tips'=>array()
 	);
 	if(!$uid){
 		return $data;
 	}
+	require_once dirname(__DIR__, 2).'/gf/tips.php';
+	$data['tips']=gf_tips_author_data($dsql,$uid,$bookId);
 	$where="c.uid=$uid";
 	if($bookId){
 		$where.=" and g.id=$bookId";
@@ -704,10 +707,14 @@ function author_gf_summary_html($data){
 			$xxx.='<div class="aw-gf-auto__item"><span>本月订阅</span><strong>¥'.number_format($data['auto_this_month'],2).'</strong><em>进行中</em></div>';
 		}
 		$xxx.='</div>';
-		$xxx.='<div class="aw-gf-auto__foot"><span>说明：本站金币订阅收入系统按 80% 自动统计。上月为已结束月份的待结算金额，需财务审核后生成正式结算单；本月为进行中数据，仅供参考。渠道收入不在其中，需单独核算。</span></div>';
+		$xxx.='<div class="aw-gf-auto__foot"><span>说明：本站订阅稿费按每个有效订阅章节 ¥0.08 统计。上月为已结束月份的待结算金额，需财务审核后生成正式结算单；本月为进行中数据，仅供参考。渠道收入不在其中，需单独核算。</span></div>';
 		$xxx.='</div>';
 	}
 	
+	if(!empty($data['tips'])){
+		require_once dirname(__DIR__, 2).'/gf/tips.php';
+		$xxx.=gf_tips_author_html($data['tips']);
+	}
 	return $xxx;
 }
 

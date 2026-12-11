@@ -328,6 +328,7 @@ function app_api_dispatch()
         'wallet/exchange' => 'app_api_score_exchange',
         'wallet/inventory' => 'app_api_score_inventory',
         'book/ticket-redeem' => 'app_api_ticket_redeem',
+        'book/tip' => 'app_api_book_tip',
         'pay/options' => 'app_api_pay_options',
         'pay/recharge' => 'app_api_pay_recharge',
         'pay/status' => 'app_api_pay_status',

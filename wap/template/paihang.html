@@ -33,7 +33,8 @@
                     else $sh_wap_rank_description = substr($sh_wap_rank_description,0,132);
                     $sh_wap_rank_metric = '';
                     if ($my === 'sale') $sh_wap_rank_metric = intval($sh_wap_rank_book['num_dy']) . '订阅';
-                    else if ($my === 'vote') $sh_wap_rank_metric = intval($sh_wap_rank_book['likes']) . '推荐';
+                    else if (in_array($my, array('vote', 'month', 'urge'), true)) $sh_wap_rank_metric = intval($sh_wap_rank_book['rank_metric']) . array('vote' => '推荐票', 'month' => '月票', 'urge' => '催更票')[$my];
+                    else if ($my === 'tip') $sh_wap_rank_metric = intval($sh_wap_rank_book['rank_metric']) . '金币';
                     else if ($my === 'fav') $sh_wap_rank_metric = intval($sh_wap_rank_book['rank_metric']) . '收藏';
                     else if ($my === 'new') $sh_wap_rank_metric = intval($sh_wap_rank_book['subscode']) >= 10000 ? round(intval($sh_wap_rank_book['subscode']) / 10000,1) . '万字' : intval($sh_wap_rank_book['subscode']) . '字';
                     else if ($my === 'update') $sh_wap_rank_metric = strtotime($sh_wap_rank_book['update_time']) ? date('m-d',strtotime($sh_wap_rank_book['update_time'])) . '更新' : '最近更新';

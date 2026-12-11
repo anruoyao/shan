@@ -67,12 +67,13 @@
         return pending['get:' + url];
     }
 
-    function action(actionName, type, bookId) {
+    function action(actionName, type, bookId, coins) {
         var id = Number(bookId) || 0;
-        var key = keyFor(actionName, type, id);
+        var key = keyFor(actionName, actionName === 'tip' ? String(coins) : type, id);
         if (pending[key]) return pending[key];
         var body = { action: actionName, type: type || 'recommend', book_id: id };
-        if (actionName === 'exchange' || actionName === 'vote') body.request_id = getRequestKey(key);
+        if (actionName === 'exchange' || actionName === 'vote' || actionName === 'tip') body.request_id = getRequestKey(key);
+        if (actionName === 'tip') body.coins = coins;
         pending[key] = api({ method: 'POST', body: body }).then(function (data) {
             memory[endpoint + (id > 0 ? '?book_id=' + id : '')] = data;
             delete requestKeys[key];
@@ -106,6 +107,23 @@
             setText(widget, '[data-reward-count="recommend"]', book.recommend);
             setText(widget, '[data-reward-count="urge"]', book.urge);
             setText(widget, '[data-reward-count="monthly"]', book.monthly);
+            if (book.tips) {
+                setText(widget, '[data-reward-tip-total]', book.tips.coins);
+                var fans = widget.querySelector('[data-reward-fans]');
+                if (fans) {
+                    fans.textContent = '';
+                    (book.tips.fans || []).forEach(function (fan) {
+                        var item = document.createElement('li');
+                        item.textContent = (fan.nickname || '读者') + ' · ' + fan.coins + ' 金币';
+                        fans.appendChild(item);
+                    });
+                    if (!fans.children.length) {
+                        var empty = document.createElement('li');
+                        empty.textContent = '暂无打赏记录';
+                        fans.appendChild(empty);
+                    }
+                }
+            }
         }
         if (wallet) {
             setText(widget, '[data-reward-score]', wallet.score);
@@ -124,7 +142,10 @@
     function refreshWidgets(source, data) {
         document.querySelectorAll('[data-reward-widget], [data-reward-center]').forEach(function (widget) {
             if (widget === source) updateWidget(widget, data);
-            else updateWidget(widget, { wallet: data.wallet });
+            else {
+                var sameBook = widget.getAttribute('data-book-id') === source.getAttribute('data-book-id');
+                updateWidget(widget, { wallet: data.wallet, book: sameBook ? data.book : null });
+            }
         });
     }
 
@@ -161,15 +182,29 @@
             var type = button.getAttribute('data-reward-type') || '';
             var bookId = Number(widget.getAttribute('data-book-id') || 0);
             if (!owner(widget)) {
-                showAuth();
+                if (!showAuth()) {
+                    var loginUrl = widget.getAttribute('data-reward-login');
+                    if (loginUrl) window.location.assign(loginUrl);
+                    else message(widget, '请先登录。', true);
+                }
                 return;
             }
             if (actionName === 'vote' && !bookId) return;
-            if (actionName !== 'checkin' && actionName !== 'exchange' && actionName !== 'vote') return;
+            if (actionName !== 'checkin' && actionName !== 'exchange' && actionName !== 'vote' && actionName !== 'tip') return;
+            var coins;
+            if (actionName === 'tip') {
+                var input = widget.querySelector('[data-reward-tip-coins]');
+                coins = Number(input ? input.value : 100);
+                if (!Number.isInteger(coins) || coins < 1 || coins > 1000000) {
+                    message(widget, '请输入 1 至 1000000 之间的整数金币。', true);
+                    return;
+                }
+                if (!window.confirm('确认使用 ' + coins + ' 金币打赏本书？')) return;
+            }
             button.disabled = true;
             widget.setAttribute('aria-busy', 'true');
             message(widget, '正在提交，请稍候。', false);
-            action(actionName, type, bookId).then(function (data) {
+            action(actionName, type, bookId, coins).then(function (data) {
                 button.disabled = false;
                 refreshWidgets(widget, data);
                 message(widget, actionName === 'checkin' ? '签到成功，已获得积分。' : '操作成功。', false);

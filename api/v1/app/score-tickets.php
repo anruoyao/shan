@@ -50,3 +50,13 @@ function app_api_ticket_redeem()
 {
     app_api_score_tickets_mutation('vote');
 }
+
+function app_api_book_tip()
+{
+    global $dsql;
+    app_api_require_post();
+    $user = app_api_current_user(true);
+    $body = app_api_body();
+    require_once dirname(__DIR__, 3) . '/include/reader-tip.fun.php';
+    sh_reader_tip_mutate($dsql, $user, $body['book_id'] ?? null, $body['coins'] ?? null, $body['request_id'] ?? null);
+}

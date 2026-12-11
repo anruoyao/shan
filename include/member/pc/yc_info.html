@@ -1,6 +1,6 @@
 <?php define('AUTHOR_LAYOUT',1);?>
 {include file=../../../include/member/pc/header.html}
-<?php global $title,$score,$num_com,$num_dy,$num_dy_first,$num_zs_month,$num_jd,$num_chapters,$content_update_time,$gf_total,$gf_month,$gf_last_month,$page;?>
+<?php global $title,$score,$num_com,$num_dy,$num_dy_first,$num_zs_month,$num_jd,$num_chapters,$content_update_time,$gf_total,$gf_month,$gf_last_month,$page,$support_stats;?>
 <div class="aw-page-head">
     <div>
         <p class="aw-eyebrow">Analytics</p>
@@ -48,13 +48,12 @@
         </div>
         <div class="aw-data-table__row"><span>订阅</span><strong><?php echo $num_dy;?></strong><em>—</em><em>—</em><em>—</em></div>
         <div class="aw-data-table__row"><span>收藏</span><strong><?php echo $score;?></strong><em>—</em><em>—</em><em>—</em></div>
-        <div class="aw-data-table__row"><span>打赏</span><strong>—</strong><em>—</em><em>—</em><em>—</em></div>
-        <div class="aw-data-table__row"><span>月票</span><strong>—</strong><em>—</em><em>—</em><em>—</em></div>
-        <div class="aw-data-table__row"><span>催更</span><strong>—</strong><em>—</em><em>—</em><em>—</em></div>
-        <div class="aw-data-table__row"><span>推荐</span><strong>—</strong><em>—</em><em>—</em><em>—</em></div>
+        <?php foreach (array('tip'=>'打赏金币','monthly'=>'月票','urge'=>'催更票','recommend'=>'推荐票') as $support_type=>$support_label) { ?>
+        <div class="aw-data-table__row"><span><?php echo $support_label;?></span><?php foreach (array('total','today','yesterday','month') as $support_period) { ?><strong><?php echo isset($support_stats[$support_type]) ? intval($support_stats[$support_type][$support_period]) : '—';?></strong><?php } ?></div>
+        <?php } ?>
         <div class="aw-data-table__row"><span>评论</span><strong><?php echo $num_com;?></strong><em>—</em><em>—</em><em>—</em></div>
     </div>
-    <p class="aw-help">今日、昨日、本月新增及打赏、月票、催更、推荐等日维度数据，需要后台统计表接入后展示。</p>
+    <p class="aw-help">票券按实际投出票数统计，打赏按消费金币统计。今日、昨日和本月采用北京时间自然周期。</p>
 </section>
 
 <div class="aw-split aw-section">

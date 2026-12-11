@@ -414,9 +414,10 @@ function sh_rank_types()
 {
     return array(
         'sale' => array('label' => '畅销榜', 'desc' => '按累计订阅章节数排序', 'order' => 'num_dy desc,visits desc,id desc', 'field' => 'num_dy', 'unit' => '累计订阅'),
-        'month' => array('label' => '月票榜', 'desc' => '站内暂无月票统计', 'order' => '', 'field' => '', 'unit' => '月票'),
-        'vote' => array('label' => '推荐榜', 'desc' => '按站内点赞热度排序', 'order' => 'likes desc,id desc', 'field' => 'likes', 'unit' => '点赞热度'),
-        'urge' => array('label' => '催更榜', 'desc' => '站内暂无催更统计', 'order' => '', 'field' => '', 'unit' => '催更'),
+        'month' => array('label' => '月票榜', 'desc' => '按所选周期实际投出的月票排序', 'order' => '', 'field' => 'rank_metric', 'unit' => '月票'),
+        'vote' => array('label' => '推荐榜', 'desc' => '按所选周期实际投出的推荐票排序', 'order' => '', 'field' => 'rank_metric', 'unit' => '推荐票'),
+        'urge' => array('label' => '催更榜', 'desc' => '按所选周期实际投出的催更票排序', 'order' => '', 'field' => 'rank_metric', 'unit' => '催更票'),
+        'tip' => array('label' => '打赏榜', 'desc' => '按所选周期实际打赏金币排序', 'order' => '', 'field' => 'rank_metric', 'unit' => '金币'),
         'fav' => array('label' => '收藏榜', 'desc' => '按收藏作品的读者人数排序', 'order' => '', 'field' => 'fav_count', 'unit' => '收藏'),
         'new' => array('label' => '新书榜', 'desc' => '最近上架的新作品', 'order' => 'create_time desc,id desc', 'field' => 'subscode', 'unit' => ''),
         'update' => array('label' => '更新榜', 'desc' => '最近更新的作品', 'order' => 'update_time desc', 'field' => 'visits', 'unit' => '阅读'),
@@ -490,6 +491,11 @@ function sh_rank_rows($type = 'sale', $period = 'week', $limit = 50)
     $order = $types[$type]['order'];
     $limit = intval($limit);
 
+    if (in_array($type, array('month', 'vote', 'urge', 'tip'), true)) {
+        global $dsql;
+        require_once __DIR__ . '/score-ticket.fun.php';
+        return sh_score_ticket_rank_rows($dsql, $type, $period, $limit);
+    }
     if ($type === 'fav') {
         global $dsql;
         $date_filter = $days > 0 ? " where s.create_time >= date_sub(now(), interval $days day)" : '';

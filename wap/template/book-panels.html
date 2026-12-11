@@ -30,33 +30,28 @@
     </dialog>
 </section>
 <?php } ?>
-<section class="book-reward-widget" data-reward-widget data-book-id="<?php echo intval($id);?>" data-owner="<?php echo intval(session('pboot_ucode'));?>" aria-label="作品奖励">
-    <div class="book-reward-widget__head"><strong>支持本书</strong><span data-reward-status role="status" aria-live="polite" hidden></span></div>
-    <div class="book-reward-widget__actions">
-        <button type="button" data-reward-action="vote" data-reward-type="recommend"><span>推荐票</span><b data-reward-count="recommend">—</b></button>
-        <button type="button" data-reward-action="vote" data-reward-type="urge"><span>催更票</span><b data-reward-count="urge">—</b></button>
-        <button type="button" data-reward-action="vote" data-reward-type="monthly"><span>月票</span><b data-reward-count="monthly">—</b></button>
-    </div>
-</section>
-<section class="book-engagement" aria-label="书籍荣誉与互动">
+<section class="book-engagement" data-reward-widget data-book-id="<?php echo intval($id);?>" data-owner="<?php echo intval(session('pboot_ucode'));?>" data-reward-login="<?php echo sh_wap_book_detail_e(pbcode('member','index','','all'));?>" aria-label="书籍荣誉与互动">
     <button type="button" class="book-honor" data-book-notice="本书暂无荣誉，敬请期待。">
         <?php echo sh_wap_book_detail_icon('honor');?>
         <span><strong>书籍荣誉</strong><small>暂无荣誉 <i class="book-detail-chevron" aria-hidden="true"></i></small></span>
     </button>
     <div class="book-support" aria-label="支持本书">
-        <button type="button" data-book-notice="月票功能暂未开放，敬请期待。" aria-label="月票，暂未开放">
-            <?php echo sh_wap_book_detail_icon('ticket');?><span><b>—</b>月票</span>
+        <button type="button" data-reward-action="vote" data-reward-type="monthly" aria-label="投月票">
+            <?php echo sh_wap_book_detail_icon('ticket');?><span><b data-reward-count="monthly">—</b>月票</span>
         </button>
-        <button type="button" data-book-notice="打赏功能暂未开放，敬请期待。" aria-label="打赏，暂未开放">
-            <?php echo sh_wap_book_detail_icon('reward');?><span><b>—</b>打赏</span>
+        <button type="button" data-reward-action="tip" aria-label="打赏本书">
+            <?php echo sh_wap_book_detail_icon('reward');?><span><b data-reward-tip-total>—</b>打赏</span>
         </button>
-        <button type="button" data-book-recommend="<?php echo intval($id);?>" aria-label="推荐本书">
-            <?php echo sh_wap_book_detail_icon('recommend');?><span><b id="l<?php echo intval($id);?>_"><?php echo max(0, intval($likes));?></b>推荐</span>
+        <button type="button" data-reward-action="vote" data-reward-type="recommend" aria-label="投推荐票">
+            <?php echo sh_wap_book_detail_icon('recommend');?><span><b data-reward-count="recommend">—</b>推荐票</span>
         </button>
-        <button type="button" data-book-notice="催更功能暂未开放，敬请期待。" aria-label="催更，暂未开放">
-            <?php echo sh_wap_book_detail_icon('urge');?><span><b>—</b>催更</span>
+        <button type="button" data-reward-action="vote" data-reward-type="urge" aria-label="投催更票">
+            <?php echo sh_wap_book_detail_icon('urge');?><span><b data-reward-count="urge">—</b>催更</span>
         </button>
     </div>
+    <label>打赏金币 <input type="number" min="1" max="1000000" step="1" value="100" inputmode="numeric" data-reward-tip-coins></label>
+    <button type="button" data-book-recommend="<?php echo intval($id);?>" aria-label="为本书点赞">点赞 <b id="l<?php echo intval($id);?>_"><?php echo max(0, intval($likes));?></b></button>
+    <p data-reward-status role="status" aria-live="polite" hidden></p>
 </section>
 
 <section class="book-people" aria-label="作品资料">
@@ -87,16 +82,9 @@
     </a>
 </section>
 
-<section class="book-fans" aria-labelledby="book-fans-title">
-    <div class="book-fans-heading"><h2 id="book-fans-title">粉丝贡献榜</h2><span>暂无贡献记录</span></div>
-    <ol class="book-fans-podium" aria-label="粉丝榜暂未开放，席位虚位以待">
-        <?php foreach (array(2, 1, 3) as $sh_wap_fan_rank) { ?>
-        <li class="book-fan book-fan--<?php echo $sh_wap_fan_rank;?>">
-            <div class="book-fan-avatar"><?php echo sh_wap_book_detail_icon('avatar');?><?php echo sh_wap_book_detail_icon('crown');?></div>
-            <strong>虚位以待</strong><small>暂无贡献</small>
-        </li>
-        <?php } ?>
-    </ol>
+<section class="book-fans" data-reward-widget data-book-id="<?php echo intval($id);?>" data-owner="<?php echo intval(session('pboot_ucode'));?>" aria-labelledby="book-fans-title">
+    <div class="book-fans-heading"><h2 id="book-fans-title">粉丝贡献榜</h2><span>按累计打赏金币排序</span></div>
+    <ol data-reward-fans aria-label="粉丝贡献榜"><li>正在加载</li></ol>
 </section>
 
 <div class="book-redpacket">

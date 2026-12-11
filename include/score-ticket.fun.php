@@ -64,6 +64,37 @@ function sh_score_ticket_book_counts($dsql, $bookId)
     return $count;
 }
 
+function sh_score_ticket_rank_rows($dsql, $type, $period, $limit = 50, $bookScope = '')
+{
+    $ticketTypes = array('vote' => 'recommend', 'urge' => 'urge', 'month' => 'monthly', 'tip' => 'tip');
+    if (!isset($ticketTypes[$type]) || !sh_score_ticket_ready($dsql)) {
+        return array();
+    }
+    $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Shanghai'));
+    $end = $now->modify('tomorrow')->setTime(0, 0);
+    $starts = array(
+        'day' => $now->setTime(0, 0),
+        'week' => $now->modify('monday this week')->setTime(0, 0),
+        'month' => $now->modify('first day of this month')->setTime(0, 0)
+    );
+    $dateFilter = '';
+    if ($period !== 'all') {
+        $start = isset($starts[$period]) ? $starts[$period] : $starts['week'];
+        $dateFilter = " and created_at>='" . $start->format('Y-m-d H:i:s') . "' and created_at<'" . $end->format('Y-m-d H:i:s') . "'";
+    }
+    $ticketType = $ticketTypes[$type];
+    $source = "select book_id,count(*) as rank_metric from ay_score_ticket_event where action='vote' and ticket_type='$ticketType' $dateFilter group by book_id";
+    if ($type === 'tip') {
+        require_once __DIR__ . '/reader-tip.fun.php';
+        if (!sh_reader_tip_ready($dsql)) return array();
+        $source = "select book_id,sum(coins) as rank_metric from ay_reader_tip_event where 1=1 $dateFilter group by book_id";
+    }
+    $limit = max(1, min(100, (int) $limit));
+    return $dsql->all("select b.*,v.rank_metric from ay_content b
+        inner join ($source) v on v.book_id=b.id
+        where b.status=1 $bookScope order by v.rank_metric desc,b.id desc limit $limit", 1);
+}
+
 function sh_score_ticket_wallet($dsql, $ucode)
 {
     $state = sh_score_ticket_state($dsql, $ucode);
@@ -147,11 +178,23 @@ function sh_score_ticket_lock_member($dsql, $ucode)
     return sh_score_ticket_row($dsql, "select ucode from ay_score_ticket_lock where ucode=$ucode for update");
 }
 
+function sh_score_ticket_book_support($dsql, $bookId)
+{
+    $book = sh_score_ticket_ready($dsql) ? sh_score_ticket_book_counts($dsql, $bookId) : array();
+    if ($bookId > 0) {
+        require_once __DIR__ . '/reader-tip.fun.php';
+        if (sh_reader_tip_ready($dsql)) {
+            $book['tips'] = sh_reader_tip_book($dsql, $bookId);
+        }
+    }
+    return $book;
+}
+
 function sh_score_ticket_result($dsql, $ucode, $bookId, $reward = null)
 {
     return array(
         'wallet' => sh_score_ticket_wallet($dsql, $ucode),
-        'book' => sh_score_ticket_book_counts($dsql, $bookId),
+        'book' => sh_score_ticket_book_support($dsql, $bookId),
         'costs' => sh_score_ticket_costs(),
         'reward' => $reward
     );
@@ -305,7 +348,8 @@ function sh_score_ticket_handle_web($dsql)
             }
         }
         $user = sh_score_ticket_web_user($dsql);
-        sh_score_ticket_ok(array('wallet' => $user ? sh_score_ticket_wallet($dsql, (int) $user['ucode']) : null, 'book' => sh_score_ticket_book_counts($dsql, $bookId), 'costs' => sh_score_ticket_costs(), 'reward' => null), 'ok', true);
+        $book = sh_score_ticket_book_support($dsql, $bookId);
+        sh_score_ticket_ok(array('wallet' => $user ? sh_score_ticket_wallet($dsql, (int) $user['ucode']) : null, 'book' => $book, 'costs' => sh_score_ticket_costs(), 'reward' => null), 'ok', true);
     }
     if ($method !== 'POST') {
         sh_score_ticket_web_fail(405, '请使用 GET 或 POST 请求');
@@ -326,5 +370,9 @@ function sh_score_ticket_handle_web($dsql)
     $action = isset($body['action']) && is_string($body['action']) ? $body['action'] : '';
     $type = isset($body['type']) && is_string($body['type']) ? $body['type'] : '';
     $requestId = isset($body['request_id']) && is_string($body['request_id']) ? $body['request_id'] : '';
+    if ($action === 'tip') {
+        require_once __DIR__ . '/reader-tip.fun.php';
+        sh_reader_tip_mutate($dsql, $user, $bookId, $body['coins'] ?? null, $requestId, true);
+    }
     sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestId, true);
 }

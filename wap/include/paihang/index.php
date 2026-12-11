@@ -17,6 +17,7 @@ $sh_wap_rank_types = array(
 	'month' => '月票',
 	'vote' => '推荐',
 	'urge' => '催更',
+	'tip' => '打赏',
 	'fav' => '收藏',
 	'new' => '新书',
 	'update' => '更新'
@@ -53,8 +54,13 @@ $sh_wap_rank_days = intval($sh_wap_rank_periods[$page]['days']);
 $sh_wap_rank_label = $sh_wap_rank_types[$my];
 $sh_wap_rank_note = '';
 
-if ($my === 'month' || $my === 'urge') {
-	$sh_wap_rank_empty = '本站暂未保存月票或催更统计数据';
+if (in_array($my, array('month', 'vote', 'urge', 'tip'), true)) {
+	require_once dirname(__FILE__) . '/../../../include/score-ticket.fun.php';
+	$sh_wap_rank_rows = sh_score_ticket_rank_rows($dsql, $my, $page, 50, $sh_wap_rank_book_scope);
+	$sh_wap_rank_note = '按所选自然日、自然周或自然月内实际投出的票数排序';
+	if ($page === 'all') $sh_wap_rank_note = '按累计实际投出的票数排序';
+	$sh_wap_rank_empty = $sh_wap_rank_rows ? '' : '当前周期暂无支持记录';
+	if ($my === 'tip') $sh_wap_rank_note = $page === 'all' ? '按累计打赏金币排序' : '按所选自然周期内打赏金币排序';
 } else if ($my === 'fav') {
 	$sh_wap_fav_period = $sh_wap_rank_days > 0
 		? " and s.create_time >= date_sub(now(), interval $sh_wap_rank_days day)"
@@ -75,7 +81,6 @@ if ($my === 'month' || $my === 'urge') {
 } else {
 	$sh_wap_rank_order = array(
 		'sale' => 'num_dy desc,visits desc,id desc',
-		'vote' => 'likes desc,id desc',
 		'new' => 'create_time desc,id desc',
 		'update' => 'update_time desc,id desc'
 	);
@@ -99,8 +104,6 @@ if ($my === 'month' || $my === 'urge') {
 		order by {$sh_wap_rank_order[$my]} limit 50",1);
 	if ($my === 'sale' && $sh_wap_rank_days > 0) {
 		$sh_wap_rank_note = $sh_wap_rank_widened ? '近期作品较少，已扩大时间范围，按累计订阅排序' : '周期内更新作品，按累计订阅排序';
-	} else if ($my === 'vote' && $sh_wap_rank_days > 0) {
-		$sh_wap_rank_note = $sh_wap_rank_widened ? '近期作品较少，已扩大时间范围，按累计推荐排序' : '周期内更新作品，按累计推荐排序';
 	} else if ($my === 'new') {
 		$sh_wap_rank_note = $sh_wap_rank_days > 0 ? ($sh_wap_rank_widened ? '近期新书较少，已扩大时间范围' : '按所选周期内上架时间排序') : '按上架时间排序';
 	} else if ($my === 'update') {

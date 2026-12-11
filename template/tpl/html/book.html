@@ -95,7 +95,10 @@ if (!empty($GLOBALS['pay_ready'])) {
 								<button type="button" data-reward-action="vote" data-reward-type="recommend"><span>推荐票</span><b data-reward-count="recommend">—</b></button>
 								<button type="button" data-reward-action="vote" data-reward-type="urge"><span>催更票</span><b data-reward-count="urge">—</b></button>
 								<button type="button" data-reward-action="vote" data-reward-type="monthly"><span>月票</span><b data-reward-count="monthly">—</b></button>
+								<button type="button" data-reward-action="tip"><span>打赏金币</span><b data-reward-tip-total>—</b></button>
 							</div>
+                            <label>打赏金币 <input type="number" min="1" max="1000000" step="1" value="100" data-reward-tip-coins></label>
+                            <details><summary>粉丝贡献榜</summary><ol data-reward-fans><li>正在加载</li></ol></details>
 						</section>
 						<p class="sh-bookhero__latest">
 						最新章节：

@@ -47,7 +47,7 @@ $sh_rows = sh_rank_rows($sh_type, $sh_period, 50);
 				<?php } elseif ($sh_period !== 'all' && $sh_type === 'fav') { ?>
 				<p class="sh-rankhint">按收藏记录的时间筛选。</p>
 				<?php } ?>
-				<?php if (!$sh_rows) { echo sh_empty($sh_type === 'month' || $sh_type === 'urge' ? $sh_type_info['desc'] : '本周期暂无上榜作品'); } ?>
+				<?php if (!$sh_rows) { echo sh_empty('本周期暂无上榜作品'); } ?>
 				<?php
 				$sh_rank_no = 0;
 				foreach ($sh_rows as $sh_b) {

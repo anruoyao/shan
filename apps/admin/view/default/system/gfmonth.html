@@ -15,7 +15,7 @@
         </ul>
         <div class="layui-tab-content gf-monthly">
             <div class="loc">《{$title}》</div>
-            <div class="gf-monthly__note">本站订阅 80% 为统计项，不计入应结金额。本页统计与现有手工稿费单分开保存。</div>
+            <div class="gf-monthly__note">本站订阅稿费按每个有效订阅章节 ¥0.08 统计。本页统计与手工稿费单分别保存。</div>
             <form action="?p=/Sort/gf/id/{$id}&act=auto" method="post" class="layui-form">
                 <input type="hidden" name="formcheck" value="{$formcheck}">
                 <div class="layui-form-item">
@@ -33,10 +33,10 @@
                     <div class="layui-input-inline gf-monthly__amount">
                         <input type="text" value="{$gross_rmb}" class="layui-input" readonly>
                     </div>
-                    <div class="layui-form-mid layui-word-aux">人民币，按订阅金币与购买时汇率折算</div>
+                    <div class="layui-form-mid layui-word-aux">人民币，按有效订阅章节数 × ¥0.10 计算</div>
                 </div>
                 <div class="layui-form-item">
-                    <label class="layui-form-label">订阅统计 80%</label>
+                    <label class="layui-form-label">订阅稿费统计</label>
                     <div class="layui-input-inline gf-monthly__amount">
                         <input type="text" name="dy" value="{$dy}" class="layui-input" required>
                     </div>

@@ -81,6 +81,13 @@ find runtime/complile -type f -name '*.php' -delete
 - 回滚时切回上一版代码并清理模板编译缓存。用 `upgrade/sql/20261208_book_characters_rollback.sql` 核对保留条数。保留角色卡表和 `uploads/thumb/characters/` 文件，重新部署后可以恢复使用。
 - 本地验证使用内存样本执行 `php tests/book-characters.php`，另检查改动的 PHP 和 JavaScript 语法。数据库迁移与线上作者账号尚待在部署环境验证。
 
+## 2026-12-11 作品支持、打赏与打赏稿费
+
+1. 确认已执行 `upgrade/sql/20261210_score_tickets.sql`，再执行 `upgrade/sql/20261211_reader_tips.sql`。打赏扣款依赖 InnoDB 会员表和奖励操作锁。发布后清理模板缓存。
+2. 作品页可投推荐票、催更票和月票。排行榜按北京时间自然日、周一开始的自然周、自然月或累计流水排序。打赏榜与作品粉丝贡献榜按消费金币排序。App 可通过 `POST /api/v1/index.php?r=book/tip` 提交 `book_id`、`coins` 和 32 位小写十六进制 `request_id`，重试同一笔打赏时使用相同请求参数及编号。详情接口在 `support` 返回支持数据。
+3. 每笔打赏保存当时的金币兑换比例和作者 80% 分成，人民币分成四舍五入到分。作者后台查看按月累计和财务结算单。每月结束后可运行 `php scripts/tip-settlement.php --period YYYY-MM --db-config=/path/to/database.php` 核对金额，追加 `--apply` 生成待支付结算单。重复生成保留已存在的结算单。财务完成付款后，用同一命令指定 `--mark-paid=作者编号 --amount-fen=结算单金额分` 登记支付状态，脚本核对金额并保留首次登记时间。
+4. 回退代码时保留打赏流水和结算表，以供核对已扣金币及应付稿费。验证命令为 `php tests/reader-tips.php`、`php tests/score-tickets.php`、`php tests/score-ticket-rank.php` 和 `php tests/tip-settlement.php`。
+
 ## 2026-12-10 签到、票券与积分恢复
 
 1. 在维护窗口先执行 `upgrade/sql/20261210_score_tickets.sql` 和 `upgrade/sql/20261210_score_recovery.sql`，确认会员表、票券表及恢复审计表均为 InnoDB。迁移可重跑，并升级恢复审计状态枚举。

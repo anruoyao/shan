@@ -182,7 +182,7 @@ function app_api_rank()
     require_once ROOT_PATH . '/wap/include/catalog.fun.php';
 
     $type = app_api_str('type', 'sale');
-    if (!in_array($type, array('sale', 'vote', 'fav', 'new', 'update'), true)) {
+    if (!in_array($type, array('sale', 'vote', 'month', 'urge', 'tip', 'fav', 'new', 'update'), true)) {
         $type = 'sale';
     }
     $period = app_api_str('period', 'week');
@@ -212,7 +212,11 @@ function app_api_rank()
 
     $rows = array();
     $note = '';
-    if ($type === 'fav') {
+    if (in_array($type, array('month', 'vote', 'urge', 'tip'), true)) {
+        require_once ROOT_PATH . '/include/score-ticket.fun.php';
+        $rows = sh_score_ticket_rank_rows($dsql, $type, $period, 50, $bookScope);
+        $note = $period === 'all' ? '按累计实际投出的票数排序' : '按所选自然周期内实际投出的票数排序';
+    } else if ($type === 'fav') {
         $periodSql = $days > 0 ? " and s.create_time >= date_sub(now(), interval $days day)" : '';
         $rows = $dsql->all("select b.id,b.scode,b.title,b.author,b.description,b.ico,b.subscode,b.subtitle,b.tags,
                 b.visits,b.num_dy,b.likes,b.update_time,count(distinct s.uid) as rank_metric
@@ -230,7 +234,6 @@ function app_api_rank()
     } else {
         $orders = array(
             'sale' => 'num_dy desc,visits desc,id desc',
-            'vote' => 'likes desc,id desc',
             'new' => 'create_time desc,id desc',
             'update' => 'update_time desc,id desc'
         );
@@ -253,7 +256,13 @@ function app_api_rank()
         'type' => $type,
         'period' => $period,
         'note' => $note,
-        'list' => app_api_book_cards($rows, $categories)
+        'list' => array_map(function ($row) use ($categories, $type) {
+            $card = app_api_book_card($row, $categories);
+            if (in_array($type, array('month', 'vote', 'urge', 'tip', 'fav'), true)) {
+                $card['rank_metric'] = (int) $row['rank_metric'];
+            }
+            return $card;
+        }, (array) $rows)
     ));
 }
 
@@ -369,6 +378,8 @@ function app_api_book()
     $card['bought_full'] = $boughtFull;
     $card['read_chapter_id'] = $readXid;
     $card['collection_count'] = intval($book['score'] ?? 0);
+    require_once ROOT_PATH . '/include/reader-tip.fun.php';
+    $card['support'] = sh_score_ticket_book_support($dsql, $id);
 
     $ownerId = intval($book['uid'] ?? 0);
     $owner = $ownerId ? $dsql->one("select sign from ay_member where ucode=$ownerId limit 1", 1) : null;

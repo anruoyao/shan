@@ -1151,7 +1151,7 @@ class MemberController extends Controller
     public function yc_info()
     {
         global $dsql,$pay_ready,$free_chapter,$title,$score,$num_com,$num_dy,$num_dy_first,$num_zs_month,$num_jd,$num_chapters,$content_update_time,$gf_total,$gf_month,$gf_last_month;
-        global $page;
+        global $page,$support_stats;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -1163,6 +1163,8 @@ class MemberController extends Controller
         $title=$book['title'];
         $score=$book['score'];
         $content_update_time=$book['update_time'];
+        require_once ROOT_PATH . '/include/reader-tip.fun.php';
+        $support_stats=sh_reader_support_stats($dsql,$id);
         $num_dy=$book['num_dy'];
         if($num_dy<0){
             $num_dy=0;
