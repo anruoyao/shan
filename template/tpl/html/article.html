@@ -147,11 +147,17 @@ var xid = "<?php echo $sh_xid;?>";
 			<button class="sh-iconbtn sh-paracomment-close" id="shParagraphCommentClose" type="button" aria-label="关闭段落评论">×</button>
 		</header>
 		<div class="sh-paracomments" id="ccbox" aria-live="polite" tabindex="0" aria-label="评论列表"></div>
-		<?php if ($uid) { ?>
-		<form class="sh-paracomment-form" id="shParagraphCommentForm" method="post" action="ajax.php?my=idxcmt">
+		<?php if ($uid) {
+			require_once ROOT_PATH . '/include/paragraph-comment-web.fun.php';
+		?>
+		<form class="sh-paracomment-form" id="shParagraphCommentForm" method="post" enctype="multipart/form-data" action="ajax.php?my=idxcmt">
 			<input type="hidden" name="idx" id="idx" value="">
+			<input type="hidden" name="paragraph_csrf" value="<?php echo sh_e(sh_paragraph_web_token());?>">
 			<label class="sh-paracomment-label" for="comment">发表段落评论</label>
-			<textarea name="comment" id="comment" maxlength="360" required rows="2" placeholder="说说你对这一段的看法"></textarea>
+			<textarea name="comment" id="comment" maxlength="360" rows="2" placeholder="说说你对这一段的看法"></textarea>
+			<label class="sh-paracomment-label" for="shParagraphImage">图片（选填，JPEG、PNG、WebP，最大 4 MiB，最长边 4096 像素）</label>
+			<input type="file" name="image" id="shParagraphImage" accept="image/jpeg,image/png,image/webp" style="max-width:100%">
+			<div id="shParagraphImageDraft" hidden><span id="shParagraphImageName" style="overflow-wrap:anywhere"></span> <button type="button" id="shParagraphImageRemove">移除图片</button></div>
 			<div class="sh-paracomment-form__foot"><span>剩余 <b id="cgNum">360</b> 字</span><button type="submit">发表评论</button></div>
 			<p id="shParagraphCommentStatus" role="status" hidden></p>
 		</form>

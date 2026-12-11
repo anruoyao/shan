@@ -212,11 +212,13 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                         document.dispatchEvent(new CustomEvent('shbook-reader-body', {detail: {unlocked: true}}));
                     }
                 }
-                if (XID == 'xidcmt') {
-                    $id('ulrec').innerHTML=cDATA;
-                    $id('idx').value=ELSE;
+                if (XID == 'xidcmt' && ELSE === paragraphCommentRequest) {
+                    $id('ulrec').innerHTML = cDATA;
                 }
             } else {
+                if (XID == 'xidcmt' && ELSE === paragraphCommentRequest) {
+                    $id('ulrec').textContent = xmlHttp.status === 403 ? '请先解锁本章后查看段评' : '段评加载失败，请稍后重试';
+                }
                 if (XID == 'chapte4pg') {
                     alert('系统有误，请刷新重试...');
                 }
@@ -661,16 +663,21 @@ function sutodychapter(xid) {
     x_get(url,'','sutodychapter');
 }
 
-var curidx='';
+var paragraphCommentRequest = 0;
 
 function xidcmt(event,xid,idx) {
-    if(typeof(event) == 'undefined'){
-        event='';
-    }
     $id('recomment').style.display='block';
     $id('recomment_bg').style.display='block';
     $id('ulrec').innerHTML='';
-    curidx=idx;
-    url = 'ajax.php?my=xidcmt&xid='+xid+'&idx='+idx;
-    x_get(url, '', 'xidcmt',idx);
+    var form = $id('formcomment');
+    var action = 'ajax.php?my=idxcmt&xid=' + encodeURIComponent(xid);
+    var image = $id('paragraphImage');
+    if (image && (form.getAttribute('action') !== action || $id('idx').value !== String(idx))) {
+        image.value = '';
+        $id('paragraphImageRemove').hidden = true;
+    }
+    form.setAttribute('action', action);
+    $id('idx').value = idx;
+    var url = 'ajax.php?my=xidcmt&xid=' + encodeURIComponent(xid) + '&idx=' + encodeURIComponent(idx);
+    x_get(url, '', 'xidcmt', ++paragraphCommentRequest);
 }

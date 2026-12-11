@@ -2716,6 +2716,12 @@ function yc_add_fun($uid,$book){
         $recordPublication=$status===1 && sh_chapter_publication_ready($dsql);
         $publicationColumn=$recordPublication?',first_published_at':'';
         $publicationValue=$recordPublication?",'$time'":'';
+        require_once __DIR__.'/author-analytics.fun.php';
+        $len=author_chapter_length($content);
+        if(sh_author_writing_ready($dsql)){
+            $publicationColumn.=',writing_submitted_at,writing_words';
+            $publicationValue.=",'$time',$len";
+        }
         $ok=$dsql->amd("insert into ay_article (id,xtitle,content,sorting,status,pmk,wmk,ts,errid,cjid,author_say$publicationColumn)
             select id,$sqlTitle,$sqlContent,255,$status,0,0,0,0,0,$sqlAuthorSay$publicationValue from ay_content where id=$bookId and uid=$uid");
         if(!$ok){
@@ -2732,7 +2738,6 @@ function yc_add_fun($uid,$book){
                 error('预约发布失败，请删除未完成的章节后重试！',-1,3);
             }
         }
-        $len=author_chapter_length($content);
         $monthly=explode(',',(string)($book['num_zs_month'] ?? ''));
         $month=date('Y-m');
         $monthlyTotal=($monthly[1] ?? '')===$month?(int)$monthly[0]+$len:$len;

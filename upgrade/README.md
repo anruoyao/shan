@@ -1,5 +1,18 @@
 # 数据库升级
 
+## 2026-12-11 段评图片与回复
+
+- 发布前执行 `upgrade/sql/20261211_paragraph_comment_media.sql`，再部署代码并清理 `runtime/complile`。迁移可重复执行，新增 `ay_member_xidcmt_media`。主评、回复、段落编号和历史记录沿用原表。
+- 每条正文段评可发一张图片，也可只发图。接受最大 4 MiB、最长边不超过 4096 像素的 JPEG、PNG 和 WebP。PHP 需有支持 WebP 的 GD，上传大小需允许 4 MiB，`post_max_size` 需留出表单开销。服务端重新编码为最长边 1600 像素的 WebP，保存在站点 `/uploads/paragraph-comments/{章节ID}/`。确认 PHP 有写权限、静态服务能返回 `image/webp`，以及图片域名可回源到该目录。
+- App 沿用 `chapter/paragraph-comments`。发布时可用 multipart 字段 `image`，主评新增 `image` 字段，值为 `null` 或 `{url,width,height}`。回复列表用 `GET action=replies`，传 `chapter_id`、正整数 `paragraph`、`hash`、`comment_id` 和可选 `before`，返回 `list,next_before`。回复使用 `POST action=reply`，同样传章、段、hash 和主评 ID，再传 `text` 与可选 `reply_to`，省略或传 `0` 表示直回。
+- 回退时一起恢复两端阅读模板、JS、Ajax 及 App API，保留媒体表和上传目录，可运行 `upgrade/sql/20261211_paragraph_comment_media_rollback.sql` 核对。备份时同时保留数据库与图片目录。软删主评会从段评接口隐藏附件，已知的静态图片地址仍能访问。迁移核对中隐藏的媒体记录也可能来自正常软删。
+
+## 2026-12-11 作者首页码字日历
+
+- 发布前执行 `upgrade/sql/20261211_author_writing_calendar.sql`，部署后清理 `runtime/complile`。迁移为章节表增加两个可空字段，可重复执行。
+- 在作者中心 `/index.php?p=/member/ucenter` 底部按月份查看每日字数。按北京时间统计作者首次提交的新章节正文字数，预约章节按提交日期计入。草稿、改稿与历史缺少记录的章节不计入。作品数据页保留首发统计。
+- 回退代码时保留记录，可执行 `upgrade/sql/20261211_author_writing_calendar_rollback.sql` 核对字段。
+
 ## 2026-12-11 作者分卷管理
 
 - 发布前备份数据库，执行 `upgrade/sql/20261211_author_volume.sql`，再更新 `include/author-volume.fun.php` 与 `include/member/pc/yc_chapter.html` 并清理 `runtime/complile` 模板缓存。WAP 章节管理复用 PC 模板。两张新增 InnoDB 表保存卷名、排序及章节归属，脚本可重复执行；页面请求不创建表、不修改既有表结构。

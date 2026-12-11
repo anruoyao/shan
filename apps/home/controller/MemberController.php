@@ -398,12 +398,15 @@ class MemberController extends Controller
     // 用户中心
     public function ucenter()
     {
-        $uid=session('pboot_ucode');
+        global $dsql,$authorWritingCalendar;
+        $uid=author_object_id(session('pboot_ucode'));
         if(!$uid){
             $x='未登录！';
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
+        require_once ROOT_PATH . '/include/member/include/author-analytics.fun.php';
+        $authorWritingCalendar=sh_author_writing_calendar($dsql,$uid,new \DateTimeImmutable('today',new \DateTimeZone('Asia/Shanghai')),$_GET['month'] ?? null);
         $this->tpl(__FUNCTION__);
     }
 
@@ -1165,7 +1168,7 @@ class MemberController extends Controller
     public function yc_info()
     {
         global $dsql,$pay_ready,$free_chapter,$title,$score,$num_com,$num_dy,$num_dy_first,$num_zs_month,$num_jd,$num_chapters,$content_update_time,$gf_total,$gf_month,$gf_last_month;
-        global $page,$support_stats,$authorActivity,$authorCalendar;
+        global $page,$support_stats,$authorActivity;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -1182,7 +1185,6 @@ class MemberController extends Controller
         require_once ROOT_PATH . '/include/member/include/author-analytics.fun.php';
         $today=new \DateTimeImmutable('today',new \DateTimeZone('Asia/Shanghai'));
         $authorActivity=sh_author_activity_stats($dsql,$id,$today);
-        $authorCalendar=sh_author_publication_calendar($dsql,$id,$today,$_GET['month'] ?? null);
         $num_dy=$book['num_dy'];
         if($num_dy<0){
             $num_dy=0;

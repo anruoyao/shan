@@ -4,6 +4,7 @@ defined('IS_INDEX') || exit('Forbidden');
 
 require_once dirname(__DIR__, 3) . '/include/paragraph-comment.fun.php';
 require_once dirname(__DIR__, 3) . '/include/paragraph-comment-report.fun.php';
+require_once dirname(__DIR__, 3) . '/include/paragraph-comment-write.fun.php';
 
 function app_api_paragraph_hash($text)
 {
@@ -46,7 +47,8 @@ function app_api_paragraph_comment_payload($row, $viewerId)
         'avatar' => $avatar === '' ? '' : app_api_cover($avatar),
         'is_mine' => $viewerId > 0 && $viewerId === intval($row['uid'] ?? 0),
         'text' => html_entity_decode(strip_tags($row['comment']), ENT_QUOTES | ENT_HTML5, 'UTF-8'),
-        'created_at' => $row['update_time']
+        'created_at' => $row['update_time'],
+        'image' => $row['image'] ?? null
     );
 }
 
@@ -115,8 +117,11 @@ function app_api_paragraph_comments()
         app_api_fail(405, '请使用 GET 或 POST 请求');
     }
     $action = app_api_str('action');
-    if ($action === 'report') {
+    if ($action === 'report' || $action === 'reply') {
         app_api_require_post();
+    }
+    if ($action === 'replies' && $method !== 'GET') {
+        app_api_fail(405, '请使用 GET 请求');
     }
     $inputChapter = app_api_input('chapter_id');
     $inputParagraph = app_api_input('paragraph', 0);
@@ -163,6 +168,56 @@ function app_api_paragraph_comments()
         app_api_fail(409, '段落内容已有变化，请重新打开本章');
     }
 
+    if ($action === 'replies' || $action === 'reply') {
+        $id = sh_paragraph_id(app_api_input('comment_id'));
+        $cursor = $action === 'replies'
+            ? sh_paragraph_id(app_api_input('before', 0), 0, 2147483647) : 0;
+        $replyTo = $action === 'reply'
+            ? sh_paragraph_id(app_api_input('reply_to', 0), 0, 2147483647) : 0;
+        if ($id === false || $cursor === false || $replyTo === false) {
+            app_api_fail(400, '段评或回复参数有误');
+        }
+        $target = $dsql->one("select id from ay_member_xidcmt
+            where id=$id and xid=$xid and idx=$idx and $visible limit 1", 1);
+        if (!$target) {
+            app_api_fail(404, '段评不存在或已删除');
+        }
+        try {
+            if ($action === 'reply') {
+                if ($replyTo > 0 && !$dsql->one("select reid from ay_member_xidcmt_re
+                    where reid=$replyTo and id=$id and status=1 limit 1", 1)) {
+                    app_api_fail(404, '回复不存在或已删除');
+                }
+                $text = app_api_input('text');
+                if (!is_string($text)) {
+                    app_api_fail(422, '请输入回复内容');
+                }
+                $replyId = sh_paragraph_reply_save($dsql, $id, $replyTo, $viewerId, $text, $xid, $idx);
+                app_api_ok(array('id' => $replyId, 'comment_id' => $id, 'reply_to' => $replyTo));
+                return;
+            }
+            $rows = sh_paragraph_replies($dsql, $id, $cursor);
+            $page = array();
+            foreach (array_slice($rows, 0, 20) as $row) {
+                $reply = app_api_paragraph_comment_payload(array_merge($row, array('id' => $row['reid'])), $viewerId);
+                $reply['comment_id'] = intval($row['id']);
+                $reply['reply_to'] = intval($row['re_id']);
+                $reply['quote'] = $row['quote_comment'] === null ? null : array(
+                    'author' => app_api_text($row['quote_nickname'] ?? '', 60) ?: '读者',
+                    'text' => html_entity_decode(strip_tags($row['quote_comment']), ENT_QUOTES | ENT_HTML5, 'UTF-8')
+                );
+                $page[] = $reply;
+            }
+            app_api_ok(array(
+                'list' => $page,
+                'next_before' => count($rows) > 20 ? $page[19]['id'] : null
+            ));
+        } catch (ShParagraphCommentException $exception) {
+            app_api_fail($exception->getCode(), $exception->getMessage());
+        }
+        return;
+    }
+
     if ($method === 'POST') {
         if ($action === 'report') {
             app_api_paragraph_comment_report($xid, $idx, $hashes[$idx], $viewerId);
@@ -186,45 +241,30 @@ function app_api_paragraph_comments()
         }
 
         $text = app_api_input('text');
-        if (!is_string($text) || !mb_check_encoding($text, 'UTF-8')) {
+        if (!is_string($text)) {
             app_api_fail(422, '请输入评论内容');
         }
-        $text = trim($text);
-        if (app_api_paragraph_hash($text) === '' || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/', $text)) {
-            app_api_fail(422, '请输入有效的评论内容');
+        $file = null;
+        if (array_key_exists('image', $_FILES)) {
+            $file = $_FILES['image'];
+            if (!is_array($file)
+                || !isset($file['name'], $file['type'], $file['tmp_name'], $file['error'], $file['size'])
+                || !is_string($file['name']) || !is_string($file['type']) || !is_string($file['tmp_name'])
+                || !is_int($file['error']) || !is_int($file['size'])) {
+                app_api_fail(422, '图片上传参数有误');
+            }
         }
-        if (mb_strlen($text, 'UTF-8') > 200) {
-            app_api_fail(422, '评论最多 200 字');
+        try {
+            $saved = sh_paragraph_publish($dsql, $xid, $idx, $viewerId, $text, 200, $file);
+        } catch (ShParagraphCommentException $exception) {
+            app_api_fail($exception->getCode(), $exception->getMessage());
+            return;
         }
-        $encoded = htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
-        // 旧表使用 MySQL utf8，四字节字符以 HTML 实体保存，兼容网页展示。
-        $encoded = preg_replace_callback('/[\x{10000}-\x{10ffff}]/u', function ($match) {
-            return '&#' . mb_ord($match[0], 'UTF-8') . ';';
-        }, $encoded);
-        if (mb_strlen($encoded, 'UTF-8') > 1000) {
-            app_api_fail(422, '评论中的表情或特殊符号过多，请缩短后重试');
-        }
-        $hex = bin2hex($encoded);
-        $now = get_datetime();
-        // 删除后仍按原段落和发布时间限流。
-        $saved = $dsql->amd("insert into ay_member_xidcmt (xid,idx,comment,uid,update_time)
-            select a.xid,$idx,X'$hex',$viewerId,'$now' from ay_article a
-            inner join ay_content b on b.id=a.id and b.status=1
-            where a.xid=$xid and a.status=1 and (select count(*) from ay_member_xidcmt c
-                where c.uid=$viewerId and c.update_time >= date_sub('$now', interval 1 minute)
-                and ((c.xid=$xid and c.idx in ($idx,$deletedIdx) and binary c.comment=X'$hex')
-                    or c.update_time >= date_sub('$now', interval 10 second)))=0");
-        if (!$saved) {
-            app_api_fail(429, '请稍后再试，避免重复发表');
-        }
-        app_api_ok(app_api_paragraph_comment_payload(array(
-            'id' => $dsql->insertId(),
+        app_api_ok(app_api_paragraph_comment_payload(array_merge($saved, array(
             'uid' => $viewerId,
             'nickname' => $user['nickname'] ?? '',
-            'headpic' => $user['headpic'] ?? '',
-            'comment' => $encoded,
-            'update_time' => $now
-        ), $viewerId));
+            'headpic' => $user['headpic'] ?? ''
+        )), $viewerId));
     }
 
     $cursor = max(0, app_api_int('before'));
@@ -234,9 +274,17 @@ function app_api_paragraph_comments()
         from ay_member_xidcmt c left join ay_member m on m.ucode=c.uid
         where c.xid=$xid and c.idx=$idx and $visibleList $older
         order by c.id desc limit 21", 1);
-    $page = array_map(function ($row) use ($viewerId) {
+    $pageRows = array_slice($rows, 0, 20);
+    try {
+        $images = sh_paragraph_images($dsql, array_column($pageRows, 'id'));
+    } catch (ShParagraphCommentException $exception) {
+        app_api_fail($exception->getCode(), $exception->getMessage());
+        return;
+    }
+    $page = array_map(function ($row) use ($viewerId, $images) {
+        $row['image'] = $images[$row['id']] ?? null;
         return app_api_paragraph_comment_payload($row, $viewerId);
-    }, array_slice($rows, 0, 20));
+    }, $pageRows);
     $total = $dsql->one("select count(*) as total from ay_member_xidcmt
         where xid=$xid and idx=$idx and $visible", 1);
     app_api_ok(array(

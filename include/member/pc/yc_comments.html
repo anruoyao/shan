@@ -19,9 +19,9 @@ $commentBase = author_book_url('yc_comments',(int)$page);
 <?php } ?>
 </nav>
 <section class="aw-card aw-section">
-<div class="aw-card__head"><h2 class="aw-card__title"><?php echo $commentLabels[$commentData['type']];?></h2><span class="aw-card__hint">共 <?php echo (int)$commentData['total'];?> 条</span></div>
+<div class="aw-card__head"><h2 class="aw-card__title"><?php echo $commentLabels[ $commentData['type'] ];?></h2><span class="aw-card__hint">共 <?php echo (int)$commentData['total'];?> 条</span></div>
 <p class="aw-help">移除后评论将从读者端隐藏。书评审核由后台处理，未通过审核的书评仅供查看。</p>
-<?php if(!$commentData['rows']){ ?><div class="aw-empty">暂无<?php echo $commentLabels[$commentData['type']];?></div><?php } ?>
+<?php if(!$commentData['rows']){ ?><div class="aw-empty">暂无<?php echo $commentLabels[ $commentData['type'] ];?></div><?php } ?>
 <?php foreach($commentData['rows'] as $commentRow){
 $commentName=trim((string)($commentRow['nickname'] ?? ''));
 if($commentName==='' || filter_var($commentName,FILTER_VALIDATE_EMAIL)){$commentName='读者';}

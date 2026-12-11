@@ -325,11 +325,42 @@
         var paragraphHint = $('shParagraphCommentHint');
         var paragraphForm = $('shParagraphCommentForm');
         var paragraphText = $('comment');
+        var paragraphImage = $('shParagraphImage');
+        var paragraphImageDraft = $('shParagraphImageDraft');
+        var paragraphImageName = $('shParagraphImageName');
         var paragraphStatus = $('shParagraphCommentStatus');
         var paragraphLogin = $('shParagraphCommentLogin');
         var activeParagraph = null;
         var commentRequest = null;
         var commentDrafts = new WeakMap();
+        var commentImages = new WeakMap();
+
+        function showCommentImage(paragraph) {
+            var image = commentImages.get(paragraph);
+            paragraphImageName.textContent = image ? image.name : '';
+            paragraphImageDraft.hidden = !image;
+        }
+
+        async function validateCommentImage(file) {
+            if (file.type ? !/^image\/(jpeg|png|webp)$/.test(file.type) : !/\.(jpe?g|png|webp)$/i.test(file.name)) {
+                throw new Error('请选择 JPEG、PNG 或 WebP 图片。');
+            }
+            if (file.size > 4 * 1024 * 1024) throw new Error('图片大小不能超过 4 MiB。');
+            var url = URL.createObjectURL(file);
+            try {
+                var image = await new Promise(function (resolve, reject) {
+                    var preview = new Image();
+                    preview.onload = function () { resolve(preview); };
+                    preview.onerror = function () { reject(new Error('无法读取所选图片。')); };
+                    preview.src = url;
+                });
+                if (Math.max(image.naturalWidth, image.naturalHeight) > 4096) {
+                    throw new Error('图片最长边不能超过 4096 像素。');
+                }
+            } finally {
+                URL.revokeObjectURL(url);
+            }
+        }
 
         function updateParagraphButton(paragraph, button, count) {
             paragraph.dataset.commentCount = count;
@@ -428,6 +459,8 @@
                 paragraphForm.action = 'ajax.php?my=idxcmt&xid=' + paragraph.dataset.commentChapter;
                 $('idx').value = paragraph.dataset.commentParagraph;
                 paragraphText.value = commentDrafts.get(paragraph) || '';
+                paragraphImage.value = '';
+                showCommentImage(paragraph);
                 paragraphStatus.hidden = true;
                 updateCommentLength();
             }
@@ -493,42 +526,76 @@
                 if (activeParagraph) commentDrafts.set(activeParagraph, paragraphText.value);
                 updateCommentLength();
             });
-            paragraphForm.addEventListener('submit', function (event) {
+            paragraphImage.addEventListener('change', function () {
+                var file = paragraphImage.files[0];
+                if (file && activeParagraph) {
+                    commentImages.set(activeParagraph, file);
+                    showCommentImage(activeParagraph);
+                    paragraphStatus.hidden = true;
+                }
+                paragraphImage.value = '';
+            });
+            $('shParagraphImageRemove').addEventListener('click', function () {
+                commentImages.delete(activeParagraph);
+                paragraphImage.focus();
+                showCommentImage(activeParagraph);
+                paragraphStatus.hidden = true;
+            });
+            paragraphForm.addEventListener('submit', async function (event) {
                 event.preventDefault();
-                if (!activeParagraph || !paragraphText.value.trim() || paragraphSubmit.disabled) return;
+                if (!activeParagraph || paragraphSubmit.disabled) return;
                 var paragraph = activeParagraph;
                 var draft = paragraphText.value;
+                var image = commentImages.get(paragraph);
+                if (!draft.trim() && !image) {
+                    paragraphStatus.textContent = '请输入评论内容或添加图片。';
+                    paragraphStatus.hidden = false;
+                    return;
+                }
+                var action = paragraphForm.action;
+                var body = new FormData(paragraphForm);
+                if (image) body.set('image', image);
+                else body.delete('image');
                 paragraphStatus.hidden = true;
                 paragraphSubmit.disabled = true;
                 var errorMessage = '发表评论失败，请重试。';
-                fetch(paragraphForm.action, {
-                    method: 'POST',
-                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
-                    body: new FormData(paragraphForm)
-                }).then(function (response) {
-                    if (!response.ok) throw new Error(errorMessage);
-                    return response.json();
-                }).then(function (result) {
-                    if (Number(result.code) !== 1) {
+                try {
+                    if (image) {
+                        try {
+                            await validateCommentImage(image);
+                        } catch (error) {
+                            errorMessage = error.message;
+                            throw error;
+                        }
+                    }
+                    var response = await fetch(action, {
+                        method: 'POST',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                        body: body
+                    });
+                    var result = await response.json();
+                    if (!response.ok || Number(result.code) !== 1) {
                         errorMessage = result.data || errorMessage;
                         throw new Error(errorMessage);
                     }
                     if (commentDrafts.get(paragraph) === draft) commentDrafts.delete(paragraph);
+                    if (commentImages.get(paragraph) === image) commentImages.delete(paragraph);
                     if (activeParagraph === paragraph) {
                         paragraphText.value = commentDrafts.get(paragraph) || '';
                         updateCommentLength();
+                        showCommentImage(paragraph);
                         loadParagraphComments(paragraph);
                     } else {
                         updateParagraphButton(paragraph, paragraph.querySelector('.sh-paracomment-btn'), Number(paragraph.dataset.commentCount) + 1);
                     }
-                }).catch(function () {
+                } catch (error) {
                     if (activeParagraph === paragraph) {
                         paragraphStatus.textContent = errorMessage;
                         paragraphStatus.hidden = false;
                     }
-                }).finally(function () {
+                } finally {
                     paragraphSubmit.disabled = false;
-                });
+                }
             });
         }
 

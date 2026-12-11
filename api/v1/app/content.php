@@ -518,7 +518,15 @@ function app_api_chapter_payload($xid, $includeNavigation = true)
     $final = $content;
     $paidBook = intval($book['gid']) > 0 || $vip_all !== '';
     if ($paidBook) {
-        $checked = checkuid($book['mcode'], $bookId, $xid, $content, 'wap');
+        // checklevel() 清理过期会员余额和订阅；API 读请求不得触发这类隐式写入。
+        $expired = false;
+        if ($user) {
+            $member = $dsql->one("select validdate from ay_member where ucode=" . intval($user['ucode']) . " limit 1", 1);
+            $expired = $member && strtotime((string) $member['validdate']) < time();
+        }
+        $checked = $expired
+            ? "vali{697}<p>您的会员已到期，请重新订阅后查看本章。</p>"
+            : checkuid($book['mcode'], $bookId, $xid, $content, 'wap');
         if ($checked !== false) {
             $parts = explode('{697}', $checked, 2);
             $final = $parts[0];

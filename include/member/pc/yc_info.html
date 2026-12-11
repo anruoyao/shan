@@ -1,6 +1,6 @@
 <?php define('AUTHOR_LAYOUT',1);?>
 {include file=../../../include/member/pc/header.html}
-<?php global $title,$score,$num_com,$num_dy,$num_dy_first,$num_zs_month,$num_jd,$num_chapters,$content_update_time,$gf_total,$gf_month,$gf_last_month,$page,$support_stats,$authorActivity,$authorCalendar;?>
+<?php global $title,$score,$num_com,$num_dy,$num_dy_first,$num_zs_month,$num_jd,$num_chapters,$content_update_time,$gf_total,$gf_month,$gf_last_month,$page,$support_stats,$authorActivity;?>
 <div class="aw-page-head">
     <div>
         <p class="aw-eyebrow">Analytics</p>
@@ -46,11 +46,11 @@
         <div class="aw-data-table__head">
             <span>指标</span><span>总计</span><span>今日</span><span>昨日</span><span>本月</span>
         </div>
-        <?php foreach ($authorActivity ?? array() as $activityLabel=>$activityPeriods) { ?>
-        <div class="aw-data-table__row"><span><?php echo $activityLabel;?></span><?php foreach (array('total','today','yesterday','month') as $period) { ?><strong><?php echo aw_num($activityPeriods[$period]);?></strong><?php } ?></div>
+        <?php foreach ((array)($authorActivity ?? array()) as $activityLabel=>$activityPeriods) { $activityTotal=aw_num($activityPeriods['total'] ?? 0); $activityToday=aw_num($activityPeriods['today'] ?? 0); $activityYesterday=aw_num($activityPeriods['yesterday'] ?? 0); $activityMonth=aw_num($activityPeriods['month'] ?? 0); ?>
+        <div class="aw-data-table__row"><span><?php echo $activityLabel;?></span><strong><?php echo $activityTotal;?></strong><strong><?php echo $activityToday;?></strong><strong><?php echo $activityYesterday;?></strong><strong><?php echo $activityMonth;?></strong></div>
         <?php } ?>
-        <?php foreach (array('tip'=>'打赏金币','monthly'=>'月票','urge'=>'催更票','recommend'=>'推荐票') as $support_type=>$support_label) { ?>
-        <div class="aw-data-table__row"><span><?php echo $support_label;?></span><?php foreach (array('total','today','yesterday','month') as $support_period) { ?><strong><?php echo isset($support_stats[$support_type]) ? intval($support_stats[$support_type][$support_period]) : '—';?></strong><?php } ?></div>
+        <?php foreach (array('tip'=>'打赏金币','monthly'=>'月票','urge'=>'催更票','recommend'=>'推荐票') as $support_type=>$support_label) { $supportRow=$support_stats[ $support_type ] ?? array(); $supportTotal=$supportRow['total'] ?? '—'; $supportToday=$supportRow['today'] ?? '—'; $supportYesterday=$supportRow['yesterday'] ?? '—'; $supportMonth=$supportRow['month'] ?? '—'; ?>
+        <div class="aw-data-table__row"><span><?php echo $support_label;?></span><strong><?php echo $supportTotal;?></strong><strong><?php echo $supportToday;?></strong><strong><?php echo $supportYesterday;?></strong><strong><?php echo $supportMonth;?></strong></div>
         <?php } ?>
     </div>
     <p class="aw-help">全本订阅计为一笔订单。收藏以当前记录及其保存时间统计，书评以当前可见记录统计。今日、昨日和本月采用北京时间。</p>
@@ -81,44 +81,6 @@
         </div>
     </section>
 </div>
-
-<?php if (!empty($authorCalendar)) {
-    $month=$authorCalendar['month'];
-    $calendarUrl=author_book_url('yc_info',$page);
-    $calendarUrl.=strpos($calendarUrl,'?')===false?'?':'&';
-?>
-<section class="aw-card aw-section" id="publication-calendar">
-    <div class="aw-card__head">
-        <h2 class="aw-card__title">更新日历 · <?php echo $month->format('Y 年 n 月');?></h2>
-        <nav class="aw-page-actions" aria-label="日历月份">
-            <?php foreach (array('-1 month'=>'上月','+1 month'=>'下月') as $offset=>$label) { ?>
-            <a class="aw-btn" href="<?php echo htmlspecialchars($calendarUrl.'month='.$month->modify($offset)->format('Y-m').'#publication-calendar',ENT_QUOTES,'UTF-8');?>"><?php echo $label;?></a>
-            <?php } ?>
-        </nav>
-    </div>
-    <p>已记录首发 <?php echo $authorCalendar['ready'] ? $authorCalendar['published'] : '—';?> 章 · 预约 <?php echo $authorCalendar['scheduled'];?> 章</p>
-    <table class="aw-publication-calendar" aria-label="每日首发和预约章节数">
-        <thead><tr><?php foreach (array('一','二','三','四','五','六','日') as $weekday) { ?><th scope="col"><?php echo $weekday;?></th><?php } ?></tr></thead>
-        <tbody>
-        <?php $cell=0; $padding=(int)$month->format('N')-1; ?>
-        <tr>
-        <?php for (; $cell<$padding; $cell++) { ?><td></td><?php } ?>
-        <?php foreach ($authorCalendar['days'] as $date=>$counts) {
-            if ($cell>0 && $cell%7===0) { echo '</tr><tr>'; }
-            $cell++;
-        ?>
-            <td><time datetime="<?php echo $date;?>"><?php echo (int)substr($date,-2);?></time>
-                <?php if ($counts['published']) { ?><span>首发 <?php echo $counts['published'];?></span><?php } ?>
-                <?php if ($counts['scheduled']) { ?><span>预约 <?php echo $counts['scheduled'];?></span><?php } ?>
-            </td>
-        <?php } ?>
-        <?php for (; $cell%7!==0; $cell++) { ?><td></td><?php } ?>
-        </tr>
-        </tbody>
-    </table>
-    <p class="aw-help"><?php echo $authorCalendar['ready'] ? '首发按实际公开时间计入，历史缺少时间的章节不计入。预约包含待审、待发布章节。' : '数据库升级后开始记录实际首发时间。当前可查看预约。';?></p>
-</section>
-<?php } ?>
 
 <section class="aw-card aw-section">
     <div class="aw-card__head">
