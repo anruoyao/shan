@@ -17,6 +17,7 @@ function sh_chapter_run_publish_job($dsql, $time)
     $published = array();
     $validTime = sh_chapter_valid_appointment_time_sql();
     $publication = sh_chapter_publication_ready($dsql) ? ",first_published_at=coalesce(first_published_at,'$time')" : '';
+    $updated = sh_article_updated_at_ready($dsql) ? ",updated_at='$time'" : '';
     // 走写库。单章失败后当前轮继续，下一轮仍从库中读取该条记录。
     $rows = $dsql->query("select q.xid,a.status from ay_member_add_update q left join ay_article a on a.xid=q.xid
         where a.status in(1,3) or a.xid is null
@@ -31,7 +32,7 @@ function sh_chapter_run_publish_job($dsql, $time)
     $rows->free();
     foreach ($candidates as $xid => $status) {
         try {
-            if ($status === 3 && $dsql->amd("update ay_article set status=1$publication where xid=$xid and status=3 and (
+            if ($status === 3 && $dsql->amd("update ay_article set status=1$publication$updated where xid=$xid and status=3 and (
                 select max(q.update_time) from ay_member_add_update q where q.xid=$xid
                 having min($validTime)=1
             )<='$time' limit 1")) {

@@ -1882,6 +1882,13 @@
     white-space: nowrap;
 }
 
+.author-v2 .aw-chapter-row__time {
+    flex: none;
+    color: var(--aw-muted);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
 .author-v2 .aw-chapter-row__schedule {
     flex: none;
     color: #a15c00;
@@ -3853,6 +3860,10 @@
 
     .author-v2 .aw-chapter-row__words {
         font-size: 11px;
+    }
+
+    .author-v2 .aw-chapter-row__time {
+        font-size: 10px;
     }
 
     .author-v2 .aw-chapter-row__schedule {

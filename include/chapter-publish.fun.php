@@ -12,6 +12,19 @@ function sh_chapter_publication_ready($dsql)
     return $ready[$key];
 }
 
+// 章节最后更新时间字段由 20261212 迁移增加；旧库未迁移时跳过写入，避免页面报错。
+function sh_article_updated_at_ready($dsql)
+{
+    static $ready = array();
+    $key = spl_object_id($dsql);
+    if (!array_key_exists($key, $ready)) {
+        $result = $dsql->query("show columns from ay_article like 'updated_at'");
+        $ready[$key] = (bool) $result->fetch_assoc();
+        $result->free();
+    }
+    return $ready[$key];
+}
+
 // 章节状态：0 未过审，1 公开，2 待审，3 已审待发布，4 预约未完成。
 function sh_chapter_has_appointment_sql($article = 'ay_article')
 {
@@ -47,7 +60,10 @@ function sh_chapter_approve($dsql, $xid)
     $publication = sh_chapter_publication_ready($dsql)
         ? "first_published_at=case when $future then first_published_at else coalesce(first_published_at,'$now') end,"
         : '';
-    return $dsql->amd("update ay_article set {$publication}status=case when $future then 3 else 1 end
+    $updated = sh_article_updated_at_ready($dsql)
+        ? "updated_at=case when $future then updated_at else '$now' end,"
+        : '';
+    return $dsql->amd("update ay_article set {$publication}{$updated}status=case when $future then 3 else 1 end
         where xid=$xid and status in(0,2,3) and $reviewable limit 1");
 }
 

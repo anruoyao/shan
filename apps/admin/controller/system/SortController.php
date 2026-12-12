@@ -534,14 +534,16 @@ class SortController extends Controller
 			$prepg=$page-1;
 			$nextpg=($page==$pagenum?0:$page+1);
 			$offset=($page-1)*$OnePAGE_NUM;
+			$updatedSelect=sh_article_updated_at_ready($dsql)?',updated_at':'';
 			$dd=$dsql->all("select xid from ay_article where status in(0,1,2,3,4) and id=$id order by xid desc limit $offset,$OnePAGE_NUM",1);
 			foreach($dd as $xx){
 				$xid=$xx[xid];
-				$xx=$dsql->one("select xtitle,sorting,status,$publishFilter as can_preview,(select min(u.update_time) from ay_member_add_update u where u.xid=ay_article.xid) as scheduled_at from ay_article where xid=$xid limit 1",1);
+				$xx=$dsql->one("select xtitle,sorting,status$updatedSelect,$publishFilter as can_preview,(select min(u.update_time) from ay_member_add_update u where u.xid=ay_article.xid) as scheduled_at from ay_article where xid=$xid limit 1",1);
 				$xtitle=$xx[xtitle];
 				$sorting=$xx[sorting];
 				$status=$xx[status];
 				$canPreview=$xx['can_preview'];
+				$updatedAt=(!empty($xx['updated_at']) && $xx['updated_at']!='0000-00-00 00:00:00')?htmlspecialchars($xx['updated_at'],ENT_QUOTES,'UTF-8'):'—';
 				if($status==1){
 					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
 				}else if($status==3){
@@ -563,6 +565,7 @@ class SortController extends Controller
 						<input type="text" lay-ignore="" class="layui-input" name="sorting['.$xid.']" value="'.$sorting.'">
 					</td>
 					<td>'.$status.'</td>
+					<td>'.$updatedAt.'</td>
 					<td>
 						'.($canPreview?'<a href="'.$url.'" class="layui-btn layui-btn-xs layui-btn-primary" target="_blank">预览</a>':'').'
 						<a href="?p=/Sort/del/xid/'.$xid.'" onclick="return confirm(&quot;您确定要删除 “'.$xtitle.'” 吗？&quot;)" class="layui-btn layui-btn-xs layui-btn-danger" title="删除">删除</a>
@@ -585,13 +588,15 @@ class SortController extends Controller
 			$prepg=$page-1;
 			$nextpg=($page==$pagenum?0:$page+1);
 			$offset=($page-1)*$OnePAGE_NUM;
-			$dd=$dsql->all("select xid,id,xtitle,sorting,status,$publishFilter as can_preview from ay_article where status=2 order by xid desc limit $offset,$OnePAGE_NUM",1);
+			$updatedSelect=sh_article_updated_at_ready($dsql)?',updated_at':'';
+			$dd=$dsql->all("select xid,id,xtitle,sorting,status$updatedSelect,$publishFilter as can_preview from ay_article where status=2 order by xid desc limit $offset,$OnePAGE_NUM",1);
 			foreach($dd as $xx){
 				$xid=$xx[xid];
 				$id=$xx[id];
 				$xtitle=$xx[xtitle];
 				$sorting=$xx[sorting];
 				$status=$xx[status];
+				$updatedAt=(!empty($xx['updated_at']) && $xx['updated_at']!='0000-00-00 00:00:00')?htmlspecialchars($xx['updated_at'],ENT_QUOTES,'UTF-8'):'—';
 				if($status==1){
 					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
 	    		}else{
@@ -621,6 +626,7 @@ class SortController extends Controller
 						<input type="text" lay-ignore="" class="layui-input" name="sorting['.$xid.']" value="'.$sorting.'">
 					</td>
 					<td>'.$status.'</td>
+					<td>'.$updatedAt.'</td>
 					<td>
 						'.($xx['can_preview']?'<a href="'.$url.'" class="layui-btn layui-btn-xs layui-btn-primary" target="_blank">预览</a>':'').'
 						<a href="?p=/Sort/del/xid/'.$xid.'" onclick="return del(1)" class="layui-btn layui-btn-xs layui-btn-danger" title="删除">删除</a>
@@ -1260,6 +1266,7 @@ class SortController extends Controller
     }
 	public function edit(){
 		global $dsql;
+		require_once dirname(__DIR__,4).'/include/chapter-publish.fun.php';
 		$id=get('id','int');
 		$xid=get('xid','int');
 		if(!$id && !$xid){
@@ -1471,6 +1478,9 @@ class SortController extends Controller
 	                'xtitle'=>$xtitle,
 	                'content'=>$content
 	            );
+	            if(sh_article_updated_at_ready($dsql)){
+	                $arr['updated_at']=get_datetime();
+	            }
 	            foreach($arr as $k => $v){
 	            	$xxx.="$k='$v',";
 	            }
@@ -1890,6 +1900,9 @@ class SortController extends Controller
 	                'content'=>$content,
 	                'cjid'=>1
 	            );
+	            if(sh_article_updated_at_ready($dsql)){
+	                $arr['updated_at']=get_datetime();
+	            }
 	            foreach($arr as $k => $v){
 	            	$x01.="$k,";
 	            	$x02.="'$v',";

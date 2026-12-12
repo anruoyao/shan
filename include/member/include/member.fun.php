@@ -2125,7 +2125,9 @@ function chalist(){
 	global $dsql,$page;
 	$id=author_object_id($page);
 	$uid=author_object_id(session('pboot_ucode'));
-	$dd=$dsql->query("select a.xid,a.xtitle,a.status,a.content,(select min(u.update_time) from ay_member_add_update u where u.xid=a.xid) as scheduled_at from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2,3,4) and a.id=$id and c.uid=$uid order by a.xid desc");
+	require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
+	$updatedSelect=sh_article_updated_at_ready($dsql)?',a.updated_at':'';
+	$dd=$dsql->query("select a.xid,a.xtitle,a.status,a.content$updatedSelect,(select min(u.update_time) from ay_member_add_update u where u.xid=a.xid) as scheduled_at from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2,3,4) and a.id=$id and c.uid=$uid order by a.xid desc");
 	$rows_aw=$xxx='';
 	$ii=0;
 	$totalWords=0;
@@ -2167,6 +2169,11 @@ function chalist(){
 				$scheduledAt=htmlspecialchars($xx['scheduled_at'],ENT_QUOTES,'UTF-8');
 				$rows_aw.='<span class="aw-chapter-row__schedule" title="预约发布时间">预约发布：'.$scheduledAt.'</span>';
 			}
+			$updatedAt=$xx['updated_at'] ?? '';
+			$updatedStamp=$updatedAt?strtotime($updatedAt):false;
+			$rows_aw.=($updatedStamp
+				?'<span class="aw-chapter-row__time" title="最后更新时间 '.date('Y-m-d H:i:s',$updatedStamp).'">更新 '.date('m-d',$updatedStamp).'</span>'
+				:'<span class="aw-chapter-row__time" title="该章节暂无更新时间记录">更新 —</span>');
 			$rows_aw.='<span class="aw-chapter-row__words">'.($status==4?'—':($chapterWords===null?'待统计':aw_num($chapterWords).' 字')).'</span>';
 			$rows_aw.='<div class="aw-chapter-row__actions">'.$preview.'<a href="'.$url.'">编辑</a></div>';
 			$rows_aw.='</li>';
@@ -2716,6 +2723,10 @@ function yc_add_fun($uid,$book){
         $recordPublication=$status===1 && sh_chapter_publication_ready($dsql);
         $publicationColumn=$recordPublication?',first_published_at':'';
         $publicationValue=$recordPublication?",'$time'":'';
+        if(sh_article_updated_at_ready($dsql)){
+            $publicationColumn.=',updated_at';
+            $publicationValue.=",'$time'";
+        }
         require_once __DIR__.'/author-analytics.fun.php';
         $len=author_chapter_length($content);
         if(sh_author_writing_ready($dsql)){
@@ -2794,10 +2805,10 @@ function yc_edit_fun($uid,$book,$chapter){
         $member=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
         require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
         $guard=sh_chapter_status_change_guard_sql('a');
+        $now=get_datetime();
         // 未完成的预约保持不可发布；签约作者改稿免审，未来预约继续等待到点发布。
         $status="case when a.status=4 then 4 else 2 end";
         if($member['sign']==3){
-            $now=get_datetime();
             $validTime=sh_chapter_valid_appointment_time_sql();
             $status="case when a.status=4 then 4 when exists (
                 select 1 from ay_member_add_update q where q.xid=a.xid and q.update_time>'$now' and ($validTime)=1
@@ -2812,8 +2823,9 @@ function yc_edit_fun($uid,$book,$chapter){
         if($member['sign']==3 && sh_chapter_publication_ready($dsql)){
             $publication="a.first_published_at=case when a.status<>1 and ($status)=1 then coalesce(a.first_published_at,'$now') else a.first_published_at end,";
         }
+        $updated=sh_article_updated_at_ready($dsql)?"a.updated_at='$now',":'';
         $ok=sh_chapter_write_after_appointment_cleanup($dsql,$xid,"update ay_article a inner join ay_content c on c.id=a.id
-            set a.xtitle=$sqlTitle,a.content=$sqlContent,a.author_say=$sqlAuthorSay,{$publication}a.status=$status,a.pmk=0,a.wmk=0,a.ts=0,a.errid=0,a.cjid=0
+            set a.xtitle=$sqlTitle,a.content=$sqlContent,a.author_say=$sqlAuthorSay,{$publication}{$updated}a.status=$status,a.pmk=0,a.wmk=0,a.ts=0,a.errid=0,a.cjid=0
             where $target");
         if(!$ok && !$dsql->query("select a.xid from ay_article a inner join ay_content c on c.id=a.id where $target")->fetch_assoc()){
             $dsql->query('ROLLBACK');
