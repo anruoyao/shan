@@ -8,7 +8,7 @@ function author_fee_points_data($uid = 0)
     $total = $yearTotal = 0;
     $year = date('Y');
     if ($uid) {
-        $rows = $dsql->all("select g.je,g.yf from ay_gf g inner join ay_content c on g.id=c.id where c.uid=$uid", 1);
+        $rows = $dsql->all("select je,yf from ay_gf where author_uid=$uid", 1);
         foreach ((array) $rows as $row) {
             $fen = (int) round((float) str_replace(',', '', $row['je']) * 100);
             $total += $fen;

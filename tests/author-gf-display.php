@@ -78,8 +78,8 @@ $dsql = new class($year) {
     private $year;
     public function __construct($year) { $this->year = $year; }
     public function all($sql, $mode) {
-        check($mode === 1 && strpos($sql, 'from ay_gf g inner join ay_content c on g.id=c.id where c.uid=17') !== false,
-            '稿费分只读当前作者作品的正式稿费');
+        check($mode === 1 && $sql === 'select je,yf from ay_gf where author_uid=17',
+            '稿费分只读取归属于作者的正式稿费，不依赖作品仍存在');
         return [
             ['je' => '4,999.50', 'yf' => $this->year . '年1月'],
             ['je' => '0.50', 'yf' => $this->year . '-02'],

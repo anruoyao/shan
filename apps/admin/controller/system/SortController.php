@@ -2219,13 +2219,14 @@ class SortController extends Controller
     			$backurl='?p=/Sort/index';
     		}
     		if($act=='add'){
-    			$x1="id,yf,mc,je,dy,qd,pt,update_time";
-    			$x2="'$id','$yf','$mc','$je','$dy','$qd','$pt','$update_time'";
-    			$x=$dsql->amd("insert into ay_gf ($x1) values ($x2)");
+				$x1="id,author_uid,yf,mc,je,dy,qd,pt,update_time";
+				$x2="id,uid,'$yf','$mc','$je','$dy','$qd','$pt','$update_time'";
+				// Snapshot the owner in the same statement that creates the royalty record.
+				$x=$dsql->amd("insert into ay_gf ($x1) select $x2 from ay_content where id=$id and uid>0 limit 1");
     			if($x){
     				success('成功添加！',$backurl);
     			}else{
-    				alert_back('添加失败！');
+					alert_back('添加失败，请确认作品存在且已绑定作者！');
     			}
     		}else if($act=='edit'){
     			$idx=gpvar('idx');

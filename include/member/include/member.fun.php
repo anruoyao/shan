@@ -611,7 +611,7 @@ function author_gf_data($uid=0,$bookId=0){
 	}
 	require_once dirname(__DIR__, 2).'/gf/tips.php';
 	$data['tips']=gf_tips_author_data($dsql,$uid,$bookId);
-	$where="c.uid=$uid";
+	$where="g.author_uid=$uid";
 	if($bookId){
 		$where.=" and g.id=$bookId";
 	}
@@ -652,7 +652,7 @@ function author_gf_data($uid=0,$bookId=0){
 		$isSettled=($ym && $ym!=$curYm);
 		$row=array(
 			'yf'=>$yf,
-			'book'=>htmlspecialchars($xx['title'],ENT_QUOTES,'UTF-8'),
+			'book'=>htmlspecialchars($xx['title'] ?? ('已删除作品 #'.(int)$xx['id']),ENT_QUOTES,'UTF-8'),
 			'je'=>$xx['je'],
 			'dy'=>$xx['dy'],
 			'qd'=>$xx['qd'],
