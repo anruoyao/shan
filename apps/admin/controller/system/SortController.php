@@ -1675,6 +1675,7 @@ class SortController extends Controller
     }
 	public function add(){
 		global $dsql,$allletter;
+		require_once dirname(__DIR__,4).'/include/chapter-publish.fun.php';
 		$book=get('book','int');
 		$chapter=get('chapter','int');
 		$content_00=get('content','int');
