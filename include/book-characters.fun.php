@@ -157,6 +157,38 @@ function sh_book_character_upload(int $bookId, $tmp): string
     return $path;
 }
 
+function sh_book_characters_save_new($db, int $bookId, int $ownerId, array $post, array $files): void
+{
+    $post['characters_revision'] = '0';
+    if (!isset($post['character_editor']) || $post['character_editor'] !== '1') {
+        throw new ShBookCharacterEditException('角色卡表单标记无效，请刷新后重试。');
+    }
+    $current = array('revision' => 0, 'cards' => array());
+    $cards = sh_book_characters_form($post, $current);
+    if (!$cards) return;
+    $created = array();
+    try {
+        foreach ($cards as $index => &$card) {
+            $uploadError = $files['error'][$index] ?? UPLOAD_ERR_NO_FILE;
+            if ($uploadError === UPLOAD_ERR_NO_FILE) continue;
+            if ($uploadError !== UPLOAD_ERR_OK) {
+                throw new ShBookCharacterEditException('角色头像上传失败，请检查文件大小后重试。');
+            }
+            $card['avatar'] = sh_book_character_upload($bookId, $files['tmp_name'][$index] ?? null);
+            $created[] = $card['avatar'];
+        }
+        unset($card);
+        $sqlCards = author_sql_text(json_encode(array_values($cards), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+        $changed = $db->amd("insert into ay_book_characters (book_id,cards)
+            select id,$sqlCards from ay_content where id=$bookId and uid=$ownerId and mcode=18
+            on duplicate key update revision=ay_book_characters.revision", null, true);
+        if ($changed !== 1) throw new ShBookCharacterEditException('角色卡保存失败，请重试。');
+    } catch (Throwable $error) {
+        foreach ($created as $path) @unlink(ROOT_PATH . $path);
+        throw $error;
+    }
+}
+
 function sh_book_characters_save($db, int $bookId, int $ownerId, array $post, array $files): void
 {
     $current = sh_book_characters_editor($db, $bookId);

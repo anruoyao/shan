@@ -66,7 +66,7 @@
             </div>
             <?php } ?>
             <?php if ($sh_wap_search_settings['rank_enabled'] === '1') { ?>
-            <a class="search-chip search-rank" href="<?php echo sh_wap_search_e(rtrim(pbcode('paihang', $sh_wap_search_settings['rank_type']), '/') . '/all/'); ?>"><svg aria-hidden="true"><use href="#search-fire"/></svg><span><?php echo sh_wap_search_e($sh_wap_search_settings['rank_label']);?></span></a>
+            <a class="search-chip search-rank" href="<?php echo sh_wap_search_e(rtrim(pbcode('paihang', 'sale'), '/') . '/all/'); ?>"><svg aria-hidden="true"><use href="#search-fire"/></svg><span>畅销榜</span></a>
             <?php } ?>
         </section>
         <?php } ?>

@@ -1,13 +1,17 @@
-<section id="book-characters" class="aw-character-section" aria-labelledby="book-characters-title">
-    <form class="aw-form-card" action="<?php echo sh_book_character_e(author_book_url('yc_characters', $id));?>" method="post" enctype="multipart/form-data" data-character-editor data-limit="<?php echo SH_BOOK_CHARACTER_LIMIT;?>" data-avatar-limit="<?php echo SH_BOOK_CHARACTER_AVATAR_BYTES;?>">
+<section id="book-characters" class="aw-character-section aw-field--full" aria-labelledby="book-characters-title" data-character-editor data-limit="<?php echo SH_BOOK_CHARACTER_LIMIT;?>" data-avatar-limit="<?php echo SH_BOOK_CHARACTER_AVATAR_BYTES;?>">
+    <?php if(empty($newBookCharacters)):?>
+    <form class="aw-form-card" action="<?php echo sh_book_character_e(author_book_url('yc_characters', $id));?>" method="post" enctype="multipart/form-data">
         <input type="hidden" name="author_csrf_token" value="<?php echo sh_book_character_e(author_csrf_token());?>">
         <input type="hidden" name="characters_revision" value="<?php echo (int) $bookCharacterEditor['revision'];?>">
+    <?php else:?>
+        <input type="hidden" name="character_editor" value="1">
+    <?php endif;?>
         <div class="aw-character-heading">
             <h2 id="book-characters-title">角色卡</h2>
             <button type="button" class="aw-btn aw-btn--sm" data-character-add hidden>添加角色</button>
         </div>
-        <p class="aw-help">角色卡单独保存。作品上架后，读者可在 App 和手机网页查看。每部作品最多 <?php echo SH_BOOK_CHARACTER_LIMIT;?> 张。</p>
-        <?php $cardRows = $bookCharacterEditor['cards']; ?>
+        <p class="aw-help"><?php echo empty($newBookCharacters) ? '角色卡单独保存。' : '角色卡随作品一同提交。';?>作品上架后，读者可在 App 和手机网页查看。每部作品最多 <?php echo SH_BOOK_CHARACTER_LIMIT;?> 张。</p>
+        <?php $cardRows = $bookCharacterEditor['cards'] ?? array(); ?>
         <p class="aw-help" data-character-empty<?php echo $cardRows ? ' hidden' : '';?>>还没有角色卡。</p>
         <div class="aw-character-list" data-character-list>
             <?php foreach (array_merge($cardRows, array(array())) as $index => $card) {
@@ -51,8 +55,8 @@
         </div>
         <input type="hidden" name="characters_complete" value="1">
         <div class="aw-form-actions">
-            <button type="submit" class="aw-btn aw-btn--primary">保存角色卡</button>
+            <?php if(empty($newBookCharacters)):?><button type="submit" class="aw-btn aw-btn--primary">保存角色卡</button><?php endif;?>
         </div>
-    </form>
+    <?php if(empty($newBookCharacters)):?></form><?php endif;?>
 </section>
 <script src="include/member/js/book-characters.js?v=20261208" defer></script>

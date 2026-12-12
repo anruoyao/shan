@@ -68,7 +68,7 @@
         </a>
     </div>
     <div class="book-editor-row">
-        <a class="book-editor" href="<?php echo sh_wap_book_detail_e(rtrim(wapbase('all'), '/') . '/?pbcode/profile/' . (!empty($sh_wap_book_detail['editor']) ? 'editor/' . intval($sh_wap_book_detail['editor']['id']) : 'team/0') . '/');?>">
+        <a class="book-editor" href="<?php echo sh_wap_book_detail_e(rtrim(wapbase('all'), '/') . '/?pbcode/profile/' . (!empty($sh_wap_book_detail['editor']['has_profile']) ? 'editor/' . intval($sh_wap_book_detail['editor']['id']) : 'team/0') . '/');?>">
             <span><strong>本书编辑</strong><small><?php echo sh_wap_book_detail_e($sh_wap_book_detail['editor']['name'] ?? '暂无公开资料');?></small></span>
             <?php echo sh_wap_book_detail_icon('avatar');?>
         </a>

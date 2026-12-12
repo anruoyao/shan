@@ -4,7 +4,7 @@
 global $dsql,$xxx_time,$xxx_jinbi,$pay_ka;
 $uid=session('pboot_ucode');
 $home=author_home_data();
-$level=author_level_data($home['score'],$home['sign'],$home['author_title'],$home['author_honor']);
+$level=author_level_data($home['author_points'],$home['sign'],$home['author_title'],$home['author_honor']);
 $hasPayKa=!empty($pay_ka);
 ?>
 <div class="aw-page-head">

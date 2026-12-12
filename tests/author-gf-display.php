@@ -73,5 +73,24 @@ check(
     '作者 ID 已 intval 化'
 );
 
+$year = date('Y');
+$dsql = new class($year) {
+    private $year;
+    public function __construct($year) { $this->year = $year; }
+    public function all($sql, $mode) {
+        check($mode === 1 && strpos($sql, 'from ay_gf g inner join ay_content c on g.id=c.id where c.uid=17') !== false,
+            '稿费分只读当前作者作品的正式稿费');
+        return [
+            ['je' => '4,999.50', 'yf' => $this->year . '年1月'],
+            ['je' => '0.50', 'yf' => $this->year . '-02'],
+            ['je' => '0.99', 'yf' => ((int) $this->year - 1) . '-12'],
+        ];
+    }
+};
+check(author_fee_points_data(17) === ['total' => 5000, 'year' => 5000], '稿费按分累计，最后取整，并区分当年');
+check(author_fee_points_data(0) === ['total' => 0, 'year' => 0], '无作者时稿费分为零');
+check(author_fee_level(4999, 3) === 1 && author_fee_level(5000, 3) === 2 && author_fee_level(50000, 3) === 5
+    && author_fee_level(50000, 2) === 0, '作者等级使用稿费分阈值，未签约时为 Lv0');
+
 echo $fail === 0 ? "\n全部通过\n" : "\n失败 $fail 项\n";
 exit($fail === 0 ? 0 : 1);

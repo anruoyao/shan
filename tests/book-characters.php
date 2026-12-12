@@ -15,6 +15,7 @@ function check($condition, $message)
 function ico($path, $absolute = null) { return 'https://example.test' . $path; }
 function pbcode($section, $action) { return '/index.php?p=/' . $section . '/' . $action; }
 function wapbase($type) { return 'https://example.test/wap/'; }
+function session($key) { return null; } // 匿名访客，不启动会话。
 
 $avatar = '/uploads/thumb/characters/7/' . str_repeat('a', 32) . '.png';
 $name = '林遥 & 旅人';
@@ -40,6 +41,27 @@ foreach ([['characters_revision' => '2'] + $form, ['characters_complete' => '0']
         throw new RuntimeException('应拒绝陈旧、截断或无效的表单');
     } catch (ShBookCharacterEditException $expected) {
     }
+}
+
+function author_sql_text($value) { return "X'" . bin2hex($value) . "'"; }
+
+$newBookDb = new class {
+    public $sql = '';
+    public $affected = 1;
+    public function amd($sql) { $this->sql = $sql; return $this->affected; }
+};
+$newBookForm = ['character_editor' => '1', 'characters_complete' => '1'];
+sh_book_characters_save_new($newBookDb, 7, 24, $newBookForm, []);
+check($newBookDb->sql === '', '无角色卡时不插入空记录');
+$newBookForm['characters'] = [3 => ['name' => '林遥']];
+sh_book_characters_save_new($newBookDb, 7, 24, $newBookForm, []);
+check(strpos($newBookDb->sql, 'id=7 and uid=24 and mcode=18') !== false, '角色卡只能保存到作者自己的新小说');
+check(strpos($newBookDb->sql, bin2hex('林遥')) !== false, '新书应保存角色卡内容');
+$newBookDb->affected = 0;
+try {
+    sh_book_characters_save_new($newBookDb, 7, 24, $newBookForm, []);
+    throw new RuntimeException('写入零行时不应认为角色卡保存成功');
+} catch (ShBookCharacterEditException $expected) {
 }
 
 $db = new class($stored) {
@@ -89,4 +111,43 @@ $sh_wap_book_detail['characters'] = $public;
 $html = render_panels($sh_wap_book_detail, $id, $author, $over, $likes);
 check(strpos($html, '林遥 &amp; 旅人') !== false && strpos($html, $public[0]['avatar']) !== false, '手机网页应安全输出角色资料和头像');
 check(substr_count($html, 'data-book-character>') === 2 && strpos($html, '游历四海。') !== false, '角色列表及完整介绍应由服务端渲染');
-echo "PASS: 角色卡校验、公开数据与 WAP 模板\n";
+// 使用真实目录读取逻辑，但编辑绑定及姓名全部来自内存假数据。
+require_once dirname(__DIR__) . '/wap/include/reader-ui.fun.php';
+$editors = sh_reader_directory()['editors'];
+$editorId = 900001;
+while (isset($editors[$editorId])) $editorId++;
+$dsql = new class($id, $editorId) {
+    private $bookId;
+    private $editorId;
+
+    public function __construct($bookId, $editorId)
+    {
+        $this->bookId = $bookId;
+        $this->editorId = $editorId;
+    }
+
+    public function query($sql, $connection)
+    {
+        check($connection === 'slave' && strpos($sql, 'information_schema.TABLES') !== false, '只探测角色卡表是否存在');
+        return new class {
+            public function fetch_assoc() { return null; }
+            public function free() {}
+        };
+    }
+
+    public function one($sql, $type)
+    {
+        check($type === 1, '详情页应使用读连接');
+        if (strpos($sql, 'from ay_article') !== false) return ['total' => 0];
+        check(strpos($sql, 'select ucode from ay_content') !== false
+            && strpos($sql, "status=1 and id={$this->bookId} limit 1") !== false, '应查询已上架作品绑定编辑');
+        return ['ucode' => $this->editorId];
+    }
+};
+$detail = sh_wap_book_detail_data($id, 0, '');
+check($detail['editor'] === null, '绑定编辑没有公开资料时不应返回个人信息');
+$html = render_panels($detail, $id, '', $over, $likes);
+check(strpos($html, '<strong>本书编辑</strong><small>暂无公开资料</small>') !== false, '应显示无公开资料提示');
+check(strpos($html, '/?pbcode/profile/editor/' . $editorId . '/') === false, '未收录编辑不能链接到不存在的公开主页');
+
+echo "PASS: 角色卡校验、公开数据与 WAP 详情页编辑展示\n";

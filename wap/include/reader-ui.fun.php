@@ -192,13 +192,7 @@ function sh_reader_directory()
     return array('editors' => (array) ($directory['editors'] ?? array()), 'teams' => (array) ($directory['teams'] ?? array()));
 }
 
-function sh_reader_level($score, $sign)
-{
-    // 与现有 author_level_data 的签约条件及阈值保持一致；不读取稿费或改写等级。
-    if (intval($sign) !== 3) return 0;
-    foreach (array(50000 => 5, 30000 => 4, 10000 => 3, 5000 => 2) as $threshold => $level) if (intval($score) >= $threshold) return $level;
-    return 1;
-}
+require_once dirname(__DIR__, 2) . '/include/author-points.fun.php';
 
 function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
 {
@@ -215,7 +209,7 @@ function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
     $data['works_page'] = 1;
     $where = '';
     if ($type === 'user' || $type === 'author') {
-        $fields = 'id,ucode,nickname,headpic,gid,score,sign,register_time';
+        $fields = 'id,ucode,nickname,headpic,gid,sign,register_time';
         foreach (sh_reader_optional_fields() as $field) $fields .= ',' . $field;
         $member = $id ? $dsql->one("select $fields from ay_member where status=1 and ucode=$id limit 1", 1) : array();
         $author_name = trim((string) $author_name);
@@ -241,7 +235,11 @@ function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
             $data['bio'] = sh_reader_text($member['author_bio'] ?? '');
             $data['title'] = sh_reader_text($member['author_title'] ?? '');
             $data['honors'] = array_values(array_filter(array_map('sh_reader_text', explode(',', (string) ($member['author_honor'] ?? '')))));
-            $data['level'] = sh_reader_level($member['score'] ?? 0, $member['sign'] ?? 0);
+            $data['level'] = 0;
+            if (intval($member['sign'] ?? 0) === 3) {
+                $points = author_fee_points_data($data['id']);
+                $data['level'] = author_fee_level($points['total'], $member['sign']);
+            }
             $gid = max(0, intval($member['gid'] ?? 0));
             $group = $gid ? $dsql->one("select gname from ay_member_group where gcode=$gid limit 1", 1) : array();
             $data['group'] = sh_reader_text($group['gname'] ?? '');

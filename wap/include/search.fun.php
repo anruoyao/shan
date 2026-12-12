@@ -13,20 +13,15 @@ function sh_wap_search_text($value, $limit = 60)
     return isset($match[0]) ? $match[0] : '';
 }
 
-function sh_wap_search_rank_types()
-{
-    return array('sale' => '畅销', 'month' => '月票', 'vote' => '推荐', 'urge' => '催更', 'fav' => '收藏', 'new' => '新书', 'update' => '更新');
-}
-
 function sh_wap_search_settings()
 {
     global $dsql;
-    $settings = array('placeholder' => '请输入您想搜索的任何内容', 'hot_enabled' => '1', 'rank_enabled' => '1', 'rank_label' => '推荐榜', 'rank_type' => 'vote', 'history_enabled' => '1', 'history_limit' => '20', 'hotwords' => array(), 'configured' => false);
+    $settings = array('placeholder' => '请输入您想搜索的任何内容', 'hot_enabled' => '1', 'rank_enabled' => '1', 'rank_label' => '畅销榜', 'rank_type' => 'sale', 'history_enabled' => '1', 'history_limit' => '20', 'hotwords' => array(), 'configured' => false);
     $values = array();
     foreach ((array) $dsql->all("select name,value from ay_config where name like 'wap!_search!_%' escape '!'", 1) as $row) {
         $values[$row['name']] = decode_string($row['value']);
     }
-    foreach (array('placeholder' => 40, 'rank_label' => 12) as $key => $limit) {
+    foreach (array('placeholder' => 40) as $key => $limit) {
         if (isset($values['wap_search_' . $key]) && $values['wap_search_' . $key] !== '') {
             $settings[$key] = sh_wap_search_text($values['wap_search_' . $key], $limit);
         }
@@ -36,8 +31,6 @@ function sh_wap_search_settings()
             $settings[$key] = $values['wap_search_' . $key];
         }
     }
-    $types = sh_wap_search_rank_types();
-    if (isset($values['wap_search_rank_type'], $types[$values['wap_search_rank_type']])) $settings['rank_type'] = $values['wap_search_rank_type'];
     if (isset($values['wap_search_history_limit'])) $settings['history_limit'] = (string) max(1, min(30, intval($values['wap_search_history_limit'])));
     $settings['configured'] = array_key_exists('wap_search_hot_count', $values);
     if ($settings['configured']) {
@@ -68,7 +61,7 @@ function sh_wap_search_hotwords($settings)
 function sh_wap_search_config_values($input)
 {
     $values = array();
-    foreach (array('placeholder' => array(40, '搜索框提示'), 'rank_label' => array(12, '榜单入口文字')) as $key => $rule) {
+    foreach (array('placeholder' => array(40, '搜索框提示')) as $key => $rule) {
         $name = 'wap_search_' . $key;
         if (!isset($input[$name]) || !is_string($input[$name])) throw new InvalidArgumentException('请完整填写搜索设置。');
         $text = sh_wap_search_text($input[$name], $rule[0] + 1);
@@ -80,9 +73,6 @@ function sh_wap_search_config_values($input)
         if (!isset($input[$name]) || !in_array($input[$name], array('0', '1'), true)) throw new InvalidArgumentException('请选择有效的显示设置。');
         $values[$name] = $input[$name];
     }
-    $types = sh_wap_search_rank_types();
-    if (!isset($input['wap_search_rank_type']) || !is_string($input['wap_search_rank_type']) || !isset($types[$input['wap_search_rank_type']])) throw new InvalidArgumentException('请选择有效的榜单类型。');
-    $values['wap_search_rank_type'] = $input['wap_search_rank_type'];
     if (!isset($input['wap_search_history_limit']) || !is_string($input['wap_search_history_limit']) || !preg_match('/^(?:[1-9]|[12][0-9]|30)$/', $input['wap_search_history_limit'])) throw new InvalidArgumentException('历史记录条数需为 1–30。');
     $values['wap_search_history_limit'] = $input['wap_search_history_limit'];
     if (!isset($input['wap_search_hotwords']) || !is_string($input['wap_search_hotwords']) || !preg_match('//u', $input['wap_search_hotwords']) || strlen($input['wap_search_hotwords']) > 10000) throw new InvalidArgumentException('请填写有效的热门搜索词，每行一个。');

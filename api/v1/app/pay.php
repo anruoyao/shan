@@ -9,7 +9,7 @@ require_once ROOT_PATH . '/pay/epay/orders.php';
 
 function app_api_pay_options()
 {
-    global $rmb2jinbi, $jinbi2jifen, $chapter_jb, $free_chapter, $ding_xxx, $vip_all;
+    global $rmb2jinbi, $chapter_jb, $free_chapter, $ding_xxx, $vip_all;
 
     $user = app_api_current_user(false);
     $methods = epay_ready() ? array_values(epay_methods()) : array();
@@ -19,7 +19,7 @@ function app_api_pay_options()
         // 会员卡购买暂未开放；pay_ka 配置后可通过后续版本追加
         'cards' => array(),
         'rmb_to_jinbi' => floatval($rmb2jinbi),
-        'jinbi_to_score' => floatval($jinbi2jifen),
+        'jinbi_to_score' => 0.0, // Deprecated; coin-to-score conversion is disabled.
         'chapter_price' => intval($chapter_jb),
         'free_chapters' => intval($free_chapter),
         'subscribe_mode' => intval($ding_xxx),

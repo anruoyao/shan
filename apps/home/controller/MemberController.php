@@ -420,14 +420,10 @@ class MemberController extends Controller
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
-        $x=$dsql->one("select nickname,headpic,score,sign,author_title,author_honor from ay_member where ucode=$uid limit 1",1);
-        $author_level=author_level_data($x['score'],$x['sign'],$x['author_title'],$x['author_honor']);
-        $author_year_points=0;
-        $year=date('Y').'年';
-        $dd=$dsql->all("select g.je from ay_gf g left join ay_content c on g.id=c.id where c.uid=$uid and g.yf like '$year%'",1);
-        foreach($dd as $xx){
-            $author_year_points+=intval(str_replace(',','',$xx['je']));
-        }
+        $x=$dsql->one("select nickname,headpic,sign,author_title,author_honor from ay_member where ucode=$uid limit 1",1);
+        $feePoints=author_fee_points_data($uid);
+        $author_level=author_level_data($feePoints['total'],$x['sign'],$x['author_title'],$x['author_honor']);
+        $author_year_points=$feePoints['year'];
         $this->tpl(__FUNCTION__);
     }
 
@@ -749,7 +745,7 @@ class MemberController extends Controller
     public function yc_add()
     {
         global $dsql,$page,$id,$article,$scode,$title,$content,$author_say,$draftId,$chapterDraftTitle,
-            $draftSavedAt,$draftPickerRows,$draftCreateKey;
+            $draftSavedAt,$draftPickerRows,$draftCreateKey,$newBookCharacters;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -758,6 +754,14 @@ class MemberController extends Controller
         }
         $isPost=($_SERVER['REQUEST_METHOD'] ?? '')==='POST';
         if($isPost){
+            $limit=trim((string)ini_get('post_max_size'));
+            if(!$_POST && preg_match('/\A(\d+)([KMG]?)\z/i',$limit,$size)){
+                $units=array(''=>1,'K'=>1024,'M'=>1048576,'G'=>1073741824);
+                $maxBytes=(int)$size[1]*$units[strtoupper($size[2])];
+                if($maxBytes>0 && (int)($_SERVER['CONTENT_LENGTH'] ?? 0)>$maxBytes){
+                    error('提交的内容和图片总大小超过站点限制，请缩小封面或角色头像后重试。',-1,3);
+                }
+            }
             author_require_csrf();
             $x=$dsql->one("select autologin from ay_member where ucode=$uid limit 1",1);
             if(!empty($x['autologin'])){
@@ -766,6 +770,11 @@ class MemberController extends Controller
                 error($x,$url,3);
             }
             $dsql->query('START TRANSACTION');
+        }
+        $newBookCharacters=false;
+        if(!$page && ycvar('ycbook')){
+            require_once ROOT_PATH.'/include/book-characters.fun.php';
+            $newBookCharacters=sh_book_characters_ready($dsql);
         }
         $book=null;
         if($page!==''){
@@ -1024,7 +1033,7 @@ class MemberController extends Controller
     public function vip()
     {
         global $QUERY_STRING_ARR,$pay_ready;
-        global $dsql,$score,$scoreall,$jinbi2jifen,$pay_,$js;
+        global $dsql,$score,$scoreall,$pay_,$js;
         $uid=session('pboot_ucode');
         if (!$uid) {
             $x='未登录！';
@@ -1037,6 +1046,9 @@ class MemberController extends Controller
             error($x,$url,3);
         }
         $pay_=$QUERY_STRING_ARR[1];
+        if($pay_==='jb2jf'){
+            success('金币兑换积分功能已关闭。',pbcode('member','vip','','all'),3);
+        }
         vip_fun();
         $this->tpl(__FUNCTION__);
     }
@@ -1070,7 +1082,7 @@ class MemberController extends Controller
     public function pay()
     {
         global $QUERY_STRING_ARR,$pay_ready;
-        global $dsql,$HTTP_HOST,$pay_,$ding_,$id,$js,$pay_appid,$pay_appsecret,$pay_fn,$pay_xxx,$dingyue,$dy,$rmb2jinbi,$jinbi2jifen;
+        global $dsql,$HTTP_HOST,$pay_,$ding_,$id,$js,$pay_appid,$pay_appsecret,$pay_fn,$pay_xxx,$dingyue,$dy,$rmb2jinbi;
         $uid=session('pboot_ucode');
         $gcode=session('pboot_gcode');
         if (!$uid) {

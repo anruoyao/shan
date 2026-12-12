@@ -28,19 +28,8 @@
         </div>
     </div>
     <div class="layui-form-item">
-        <label class="layui-form-label" for="wap-search-rank-label">入口文字</label>
-        <div class="layui-input-block"><input id="wap-search-rank-label" type="text" name="wap_search_rank_label" value="<?php echo sh_wap_search_e($wapSearch['rank_label']);?>" maxlength="12" required lay-verify="required" class="layui-input"></div>
-    </div>
-    <div class="layui-form-item">
-        <label class="layui-form-label" for="wap-search-rank-type">跳转榜单</label>
-        <div class="layui-input-block">
-            <select name="wap_search_rank_type" id="wap-search-rank-type">
-                <?php foreach ($this->vars['wap_search_rank_types'] as $rankType => $rankLabel) { ?>
-                <option value="<?php echo $rankType;?>"<?php echo $wapSearch['rank_type'] === $rankType ? ' selected' : '';?>><?php echo $rankLabel;?>榜</option>
-                <?php } ?>
-            </select>
-            <div class="layui-form-mid layui-word-aux">进入所选榜单的总榜，可继续切换日、周、月榜；榜单使用站内已有统计。</div>
-        </div>
+        <label class="layui-form-label">跳转榜单</label>
+        <div class="layui-input-block"><div class="layui-form-mid layui-word-aux">固定进入畅销总榜，可切换日、周、月榜。</div></div>
     </div>
     <div class="layui-form-item">
         <label class="layui-form-label">历史搜索</label>

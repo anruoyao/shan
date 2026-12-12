@@ -460,6 +460,8 @@ function author_book_word_totals($uid){
 	return $totals;
 }
 
+require_once dirname(__DIR__, 2).'/author-points.fun.php';
+
 // 作者端首页数据：创作天数、累计字数、作品粉丝等
 function author_home_data(){
 	global $dsql;
@@ -475,7 +477,7 @@ function author_home_data(){
 		'fans'=>0,
 		'works'=>0,
 		'jinbi'=>0,
-		'score'=>0,
+		'author_points'=>0,
 		'author_title'=>'',
 		'author_honor'=>'',
 		'author_bio'=>'',
@@ -485,7 +487,7 @@ function author_home_data(){
 	if(!$uid){
 		return $data;
 	}
-	$m=$dsql->one("select username,nickname,headpic,sign,gid,register_time,jinbi,score,author_title,author_honor,author_bio,idcard from ay_member where ucode=$uid limit 1",1);
+	$m=$dsql->one("select username,nickname,headpic,sign,gid,register_time,jinbi,author_title,author_honor,author_bio,idcard from ay_member where ucode=$uid limit 1",1);
 	if(!$m){
 		return $data;
 	}
@@ -493,7 +495,8 @@ function author_home_data(){
 	$data['headpic']=ico($m['headpic']);
 	$data['sign']=(int)$m['sign'];
 	$data['jinbi']=(int)$m['jinbi'];
-	$data['score']=(int)$m['score'];
+	$feePoints=author_fee_points_data($uid);
+	$data['author_points']=$feePoints['total'];
 	$data['author_title']=htmlspecialchars($m['author_title'],ENT_QUOTES,'UTF-8');
 	$data['author_honor']=htmlspecialchars($m['author_honor'],ENT_QUOTES,'UTF-8');
 	$data['author_bio']=htmlspecialchars($m['author_bio'],ENT_QUOTES,'UTF-8');
@@ -554,17 +557,7 @@ function author_level_data($score=0,$sign=0,$title='',$honor=''){
 		$progress=0;
 		$need=5000;
 	}else{
-		if($score>=50000){
-			$level=5;
-		}else if($score>=30000){
-			$level=4;
-		}else if($score>=10000){
-			$level=3;
-		}else if($score>=5000){
-			$level=2;
-		}else{
-			$level=1;
-		}
+		$level=author_fee_level($score,$sign);
 		$label=$levels[$level]['name'];
 		$min=$levels[$level]['min'];
 		$next=$levels[$level]['next'];
@@ -918,7 +911,7 @@ function hb($my=1){
 		$nickname=$x[nickname];
 		$headpic=$x[headpic];
 		$headpic=ico($headpic);
-		$score=$x[score];
+		$score=$x['score'];
 		$jinbi=$x[jinbi];
 		$register_time=$x[register_time];
 		$last_login_time=$x[last_login_time];
@@ -947,7 +940,8 @@ function hb($my=1){
 	}
 	// 作者端工作台：新版侧栏用户卡
 	if(defined('AUTHOR_LAYOUT')){
-		membergid($score);
+		if($uid) membergid($score); // 只维护读者等级，不用于作者级别或展示。
+		$authorPoints=author_fee_points_data($uid);
 		$nickname=$nickname?:$username;
 		$nickname_aw=htmlspecialchars($nickname,ENT_QUOTES,'UTF-8');
 		$role='';
@@ -969,7 +963,7 @@ function hb($my=1){
 		$card.='<div class="aw-profile-name">'.$nickname_aw.'</div>';
 		$card.='<div class="aw-profile-roles">'.$role.'</div>';
 		$card.='<div class="aw-profile-stats">';
-		$card.='<div class="aw-profile-stat"><span>积分</span><strong><a href="'.pbcode('member','vip').'">'.$score.'</a></strong></div>';
+		$card.='<div class="aw-profile-stat"><span>稿费分</span><strong>'.$authorPoints['total'].'</strong></div>';
 		$card.='<div class="aw-profile-stat"><span>金币</span><strong><a href="'.pbcode('member','pay').'">'.$jinbi.'</a></strong></div>';
 		$card.='</div>';
 		if($uid){
@@ -2766,6 +2760,14 @@ function yc_add_fun($uid,$book){
         $sqlDescription=author_sql_text(trim(str_replace('</p>',PHP_EOL,$description)));
         $sqlContent=author_sql_text($mcode===18?'':$content);
         $sqlSubtitle=author_sql_text(author_post_text('ycsubtitle'));
+        $tags=trim(strip_tags(author_post_text('tags')));
+        $tags=str_replace(array("'",'"'),'',str_replace('，',',',$tags));
+        $tags=implode(',',array_filter(array_map('trim',explode(',',$tags)),'strlen'));
+        if(mb_strlen($tags,'UTF-8')>500){
+            $dsql->query('ROLLBACK');
+            error('作品标签最多填写 500 字！',-1,3);
+        }
+        $sqlTags=author_sql_text($tags);
         $sqlNickname=author_sql_text($member['nickname'] ?? '');
         require_once(ROOT_PATH.'/include/py.php');
         $filename=py($title);
@@ -2773,13 +2775,28 @@ function yc_add_fun($uid,$book){
         if($dsql->one("select id from ay_content where filename=$sqlFilename limit 1",1)){
             $sqlFilename=author_sql_text($filename.rand(1000,9999));
         }
-        $ok=$dsql->amd("insert into ay_content (acode,scode,title,titlecolor,author,source,date,content,description,sorting,status,create_time,update_time,gtype,uid,mcode,subtitle,filename)
-            values ('cn',$scode,$sqlTitle,'#333333',$sqlNickname,'','$time',$sqlContent,$sqlDescription,255,2,'$time','$time',4,$uid,$mcode,$sqlSubtitle,$sqlFilename)");
+        $ok=$dsql->amd("insert into ay_content (acode,scode,title,titlecolor,author,source,date,content,description,sorting,status,create_time,update_time,gtype,uid,mcode,subtitle,filename,tags)
+            values ('cn',$scode,$sqlTitle,'#333333',$sqlNickname,'','$time',$sqlContent,$sqlDescription,255,2,'$time','$time',4,$uid,$mcode,$sqlSubtitle,$sqlFilename,$sqlTags)");
         if(!$ok){
             $dsql->query('ROLLBACK');
             error('发布失败！',-1,3);
         }
-        uf($_FILES['ycico'] ?? null,$scode,$dsql->insertId());
+        $newBookId=(int)$dsql->insertId();
+        if($mcode===18 && isset($_POST['character_editor'])){
+            require_once ROOT_PATH.'/include/book-characters.fun.php';
+            try {
+                if(!sh_book_characters_ready($dsql)){
+                    throw new ShBookCharacterEditException('角色卡暂不可用，请刷新页面后重试。');
+                }
+                sh_book_characters_save_new($dsql,$newBookId,$uid,$_POST,$_FILES['character_avatar'] ?? array());
+            } catch (Throwable $exception) {
+                $dsql->query('ROLLBACK');
+                // 兼容不能回滚 INSERT 的旧版作品表，只清理本次新增的待审核作品。
+                $dsql->amd("delete from ay_content where id=$newBookId and uid=$uid and status=2 limit 1");
+                error($exception instanceof ShBookCharacterEditException ? $exception->getMessage() : '角色卡保存失败，请稍后重试。',-1,3);
+            }
+        }
+        uf($_FILES['ycico'] ?? null,$scode,$newBookId);
         $url=pbcode('member','yc');
     }
     $dsql->amd("update ay_member set sign=1 where ucode=$uid and sign=0 limit 1");
@@ -2856,78 +2873,20 @@ function yc_edit_fun($uid,$book,$chapter){
     success('修改成功！',$url,3);
 }
 function vip_fun(){
-    global $dsql,$score,$scoreall,$jinbi2jifen,$pay_,$js,$pay_ready;
+    global $dsql,$score,$scoreall,$pay_,$pay_ready;
+    if($pay_==='jb2jf'){
+        $url=pbcode('member','vip');
+        success('金币兑换积分功能已关闭。',$url,3);
+    }
     if(!strstr($pay_ready,'__697code.com')){
         $x='暂未'.'开'.'启'.'VI'.'P等'.'级'.'和'.'充'.'值提'.'现功能'.'<br>';
         $url=pbcode('member','ucenter','','all');
         error($x,$url,3);
     }
     $uid=session('pboot_ucode');
-    if($_POST){
-        $jb=$_POST['jb'];
-        $jf=$_POST['jf'];
-        if (is_string($jb) && ctype_digit($jb) && (int) $jb > 0) {
-            $x=$dsql->one("select jinbi,score from ay_member where status=1 and ucode=$uid limit 1",1);
-            $jinbi=$x[jinbi];
-            $score=$x[score];
-            if(!$jinbi || $jb>$jinbi){
-                $x='数据有误！';
-                $url=pbcode('member','vip');
-                error($x,$url,3);
-            }
-        }else{
-            $x='数据有误！';
-            $url=pbcode('member','vip');
-            error($x,$url,3);
-        }
-        $jf=$jb*$jinbi2jifen;
-        $o=$dsql->amd("update ay_member set jinbi=jinbi-$jb,score=score+$jf where ucode=$uid and status=1 and jinbi>=$jb limit 1");
-        if($o){
-            $create_time=get_datetime();
-            $x1="uid,status,je,jb,lx,create_time";
-            $x2="'$uid','1','$jb','$jf','3','$create_time'";
-            $o=$dsql->amd("insert into ay_member_money ($x1) values ($x2)");
-            if($o){
-                $x='兑换成功！';
-                $url=pbcode('member','vip');
-                success($x,$url,3);
-            }else{
-                $dsql->amd("update ay_member set jinbi=jinbi+$jb,score=score-$jf where ucode=$uid limit 1");
-                $x='系统有误，请稍后重试！';
-                $url=pbcode('member','vip');
-                error($x,$url,3);
-            }
-        }else{
-            $x='系统有误，请稍后重试！';
-            $url=pbcode('member','vip');
-            error($x,$url,3);
-        }
-    }
-    if($pay_=='jb2jf'){
-        $x=$dsql->one("select jinbi from ay_member where ucode=$uid limit 1",1);
-        $jinbi=$x[jinbi];
-        if(!$jinbi){
-            $x='您暂无金币，请充值！';
-            $url=pbcode('member','pay');
-            error($x,$url,3);
-        }
-        $jifen=$jinbi*$jinbi2jifen;
-        $js='
-        <script>
-        var jinbi2jifen="'.$jinbi2jifen.'";
-        $id("s1").innerHTML="金币：'.$jinbi.'<span>(积分'.$jifen.')</span>";
-        var payje=$id("payje");
-        payje.setAttribute("jb",'.$jinbi.');
-        payje.setAttribute("jf",'.$jifen.');
-        $id("p1").innerHTML="<span>拥有金币：</span><font id=\"max\">'.$jinbi.'</font>";
-        $id("p2").innerHTML="<span>可换积分：</span>'.$jifen.'";
-        $id("p3").innerHTML="<span>规则：</span>1金币='.$jinbi2jifen.'积分";
-        </script>';
-    }else{
-        $x=$dsql->one("select score from ay_member where ucode=$uid limit 1",1);
-        $score=$x[score];
-        $scoreall=membergid($score,'jf');
-    }
+    $x=$dsql->one("select score from ay_member where ucode=$uid limit 1",1);
+    $score=$x[score];
+    $scoreall=membergid($score,'jf');
 }
 function money_fun(){
     global $dsql,$pay_,$idx,$jb,$jball,$tx,$js,$rmb2jinbi,$tx2rmb,$tx2sxf,$pay_ready;
@@ -3161,7 +3120,7 @@ function money_fun(){
     }
 }
 function pay_fun(){
-    global $dsql,$HTTP_HOST,$pay_,$ding_,$id,$js,$pay_appid,$pay_appsecret,$pay_fn,$pay_xxx,$dingyue,$dy,$rmb2jinbi,$jinbi2jifen,$pay_ready,$pay_je,$pay_btn,$pay_ka;
+    global $dsql,$HTTP_HOST,$pay_,$ding_,$id,$js,$pay_appid,$pay_appsecret,$pay_fn,$pay_xxx,$dingyue,$dy,$rmb2jinbi,$pay_ready,$pay_je,$pay_btn,$pay_ka;
     if(!strstr($pay_ready,'_'.''.'_6'.'9'.''.'7'.'c'.'o'.''.'d'.''.'e'.'.c'.'o'.'m')){
         $x=''.'暂'.''.'未开'.'启'.'V'.'I'.'P等'.'级'.''.'和'.'充'.'值提'.'现功'.'能<b'.'r>';
         $url=pbcode('member','ucenter','','all');
@@ -3496,25 +3455,9 @@ function pay_fun(){
                 $dy='jb';
             }else{
                 $dy='je';
-                $x=$jifen-$jifen_uid;
-                if($x){
-                    $money1=ceil($x/$jinbi2jifen/$rmb2jinbi);
-                }
-                $x=$jinbi-$jinbi_uid;
-                if($x){
-                    $money2=ceil($x/$rmb2jinbi);
-                }
-                if($money1==$money2){
-                    $money=$money1;
-                }else if($money1<$money2 && $money1){
-                    $money=$money1;
-                }else if($money2<$money1 && $money2){
-                    $money=$money2;
-                }
-                if($money){
-                    $js='<script>$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
-                    $money='<p>最低需要充值 <span style="font-size:24px">'.$money.'</span> 元</p>';
-                }
+                $money=ceil(($jinbi-$jinbi_uid)/$rmb2jinbi);
+                $js='<script>$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
+                $money='<p>金币订阅最低需要充值 <span style="font-size:24px">'.$money.'</span> 元</p>';
             }
 
 
@@ -3532,17 +3475,9 @@ function pay_fun(){
             if($jifen_uid>=$jifen){
                 $dy='jf';
             }else{
-                $dy='je';
-                $x=$jifen-$jifen_uid;
-                if($x){
-                    $money=ceil($x/$jinbi2jifen/$rmb2jinbi);
-                }
-                if($money){
-                    $js='<script>$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
-                    $money='<p>最低需要充值 <span style="font-size:24px">'.$money.'</span> 元</p>';
-                }
+                $dy='blocked';
             }
-            $jf='<p><span>用积分订阅：</span>需要消耗积分'.$jifen.'个</p>';
+            $jf='<p><span>用积分订阅：</span>需要消耗积分'.$jifen.'个</p>'.($dy === 'blocked' ? '<p class="tip">您的积分余额不足，充值金币不会增加积分。</p>' : '');
             $p='您当前有积分'.$jifen_uid.'个';
         }else if(!$jifen && $jinbi){
             if($jinbi_uid>=$jinbi){
@@ -3565,11 +3500,10 @@ function pay_fun(){
         }
         if($dy=='je'){
             $tip='
-            <p class="tip">您的积分或金币余额不足，请在下方充值！</p>
+            <p class="tip">您的积分或金币余额不足；金币充值不会增加积分。</p>
 
 
 
-            <p class="mt5">1元='.$rmb2jinbi.'金币。</p>
             <p>有些内容任何人都可以阅览；有些内容只有特定会员等级才可以阅览。</p>
             <p>有些内容只能用金币订阅。</p>
 
@@ -3612,25 +3546,9 @@ function pay_fun(){
                     $score=$x[score];
                     $scoreall=membergid($score,'jf');
                     if($gtype==5){
-                        $x=$uscorecur-$scoreall+1;
                         $score_=$uscorecur+1;
-                        $gname_='大于';
                     }else{
-                        $x=$lscorecur-$scoreall;
                         $score_=$lscorecur;
-                        $gname_='大于或等于';
-                    }
-                    $money=ceil($x/$jinbi2jifen/$rmb2jinbi);
-                    $gname_.=$gnamecur;
-                    if($money<=0){
-                        $x='数据有误，正在返回内容页！';
-						$x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';
-						if(file_exists($x)){
-						    $url=pbcode('book',$id);
-						}else{
-						    $url=pbcode('content',$id);
-						}
-                        error($x,$url,3);
                     }
                 }
             }
@@ -3639,12 +3557,10 @@ function pay_fun(){
             '.$dj.'
             <p class="tip">您当前的会员权限为'.$gname.'</p>
             <p class="tip">'.$tip.'</p>
-            <p class="mt5"><b>充值规则：</b></p>
-            <p>1元='.$rmb2jinbi.'金币，1金币='.$jinbi2jifen.'积分</p>
-            <p>历史积分'.$scoreall.'，需要达到积分'.$score_.'</p>
-            <p class="red">需要充值<span style="font-size:24px">'.$money.'</span> 元，才可升级为'.$gname_.'</p>';
-            $js='<script>$id("om").value="'.$money.'";chje();window.scrollTo(0,0);</script>';
-            $dy='je';
+            <p>金币充值不会增加积分，也不会提升会员等级。</p>
+            <p>历史积分'.$scoreall.'，所需积分'.$score_.'</p>';
+            $js='';
+            $dy='blocked';
             $jf='';
             $jb='';
             $p='';

@@ -1191,7 +1191,6 @@ function checkuid($mcode=null,$id=null,$xid=null,$content=null,$wap=null){
 
 						global $chapter_jb,$free_chapter,$firstid;
 						if($chapter_jb){
-							$tip=preg_replace('/，1金币=(.*?)积分/','',$tip);
 							$tip=preg_replace('/积分(.*?)\//','',$tip);
 							$x=$dsql->one("select count(*) from ay_article where status=1 and id=$id",1);
 							$count=$x['count(*)'];
@@ -1244,7 +1243,7 @@ function checkuid($mcode=null,$id=null,$xid=null,$content=null,$wap=null){
 	return $content;
 }
 function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,$jf=null){
-	global $dsql,$rmb2jinbi,$jinbi2jifen,$pay_ready,$paydx;
+	global $dsql,$rmb2jinbi,$pay_ready,$paydx;
 	$uid=session('pboot_ucode');
 	$gcode=session('pboot_gcode');
 	$x=md5(1).'_'.'_'.''.'6'.''.'9'.''.''.''.'7'.'co'.'d'.''.'e.'.'co'.''.'m';
@@ -1289,7 +1288,7 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 			<p>您需要登录并订阅！</p>
 			<!--697-->
 			<p class="f12">游客有积分0/金币0，订阅需消耗{jifen}{jinbi}</p>
-			<p class="f12">1元='.$rmb2jinbi.'金币，1金币='.$jinbi2jifen.'积分</p>
+			<p class="f12">1元='.$rmb2jinbi.'金币</p>
 			<p>
 				<a class="npr" href="'.pbcode('member','login','','all').$bu.'" target="_blank">立即登录</a>
 				<a href="'.pbcode('member','register','','all').$bu.'" target="_blank">快速注册</a>
@@ -1410,7 +1409,7 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 					<p>游客需要登录才可阅览！</p>
 					<!--697-->
 					<p class="f12">游客有积分0/金币0，订阅需消耗{jifen}{jinbi}</p>
-					<p class="f12">1元='.$rmb2jinbi.'金币，1金币='.$jinbi2jifen.'积分</p>
+					<p class="f12">1元='.$rmb2jinbi.'金币</p>
 					<p>
 						<a class="npr" href="'.pbcode('member','login','','all').$bu.'" target="_blank">立即登录</a>
 						<a href="'.pbcode('member','register','','all').$bu.'" target="_blank">快速注册</a>
@@ -1461,7 +1460,7 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 									<p>充值订阅才可阅览！</p>
 									<!--697-->
 									<p class="f12">您有积分'.$score.'/金币'.$jinbi.'，订阅需消耗{jifen}{jinbi}</p>
-									<p class="f12">1元='.$rmb2jinbi.'金币，1金币='.$jinbi2jifen.'积分</p>
+									<p class="f12">1元='.$rmb2jinbi.'金币</p>
 									<p>
 										<a class="np" href="'.pbcode('member','pay','content_'.$id,'all').'" target="_blank">立即订阅</a>
 									</p>';
@@ -1475,7 +1474,7 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 								<p>充值订阅才可阅览！</p>
 								<!--697-->
 								<p class="f12">您有积分'.$score.'/金币'.$jinbi.'，订阅需消耗{jifen}{jinbi}</p>
-								<p class="f12">1元='.$rmb2jinbi.'金币，1金币='.$jinbi2jifen.'积分</p>
+								<p class="f12">1元='.$rmb2jinbi.'金币</p>
 								<p>
 									<a class="np" href="'.pbcode('member','pay','content_'.$id,'all').'" target="_blank">立即订阅</a>
 								</p>';
@@ -1492,7 +1491,7 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 					<p>充值订阅才可阅览！</p>
 					<!--697-->
 					<p class="f12">您有积分'.$score.'/金币'.$jinbi.'，订阅需消耗{jifen}{jinbi}</p>
-					<p class="f12">1元='.$rmb2jinbi.'金币，1金币='.$jinbi2jifen.'积分</p>
+					<p class="f12">1元='.$rmb2jinbi.'金币</p>
 					<p>
 						<a class="np" href="'.pbcode('member','pay','content_'.$id,'all').'" target="_blank">立即订阅</a>
 					</p>';

@@ -126,7 +126,6 @@ class ConfigController extends Controller
         $wapSearch = sh_wap_search_settings();
         $wapSearch['hotwords'] = sh_wap_search_hotwords(array_merge($wapSearch, array('hot_enabled' => '1')));
         $this->assign('wap_search', $wapSearch);
-        $this->assign('wap_search_rank_types', sh_wap_search_rank_types());
         
         $this->assign('groups', model('admin.member.MemberGroup')->getSelect());
         

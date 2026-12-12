@@ -1,6 +1,6 @@
 <?php define('AUTHOR_LAYOUT',1);?>
 {include file=../../../include/member/pc/header.html}
-<?php global $scode,$id,$article,$title,$content,$author_say,$draftId,$chapterDraftTitle,$draftSavedAt,$draftPickerRows,$draftCreateKey;
+<?php global $scode,$id,$article,$title,$content,$author_say,$draftId,$chapterDraftTitle,$draftSavedAt,$draftPickerRows,$draftCreateKey,$newBookCharacters;
 $draftStateText=$draftSavedAt?'已保存 '.substr($draftSavedAt,11,5):'填写标题和正文后自动保存';
 ?>
 <div class="aw-page-head">
@@ -188,6 +188,17 @@ $draftStateText=$draftSavedAt?'已保存 '.substr($draftSavedAt,11,5):'填写标
                     </div>
                 </div>
             </div>
+        <?php endif;?>
+        <?php if(!$article && ycvar('ycbook')):?>
+            <div class="aw-field aw-field--full">
+                <label for="tags">作品标签</label>
+                <input class="aw-input" type="text" name="tags" id="tags" maxlength="500" value="" placeholder="多个标签用英文逗号分隔，如：玄幻,热血,升级流">
+                <p class="aw-help">标签用于作品分类与推荐，最多 500 字。</p>
+            </div>
+            <?php if(!empty($newBookCharacters)):
+                $bookCharacterEditor=array('revision'=>0,'cards'=>array());
+                require ROOT_PATH.'/include/member/pc/book-characters.html';
+            endif;?>
         <?php endif;?>
 
         <div class="aw-field aw-field--full">

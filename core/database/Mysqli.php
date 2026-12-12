@@ -81,7 +81,7 @@ class Mysqli implements Builder
     }
 
     // 执行SQL语句,接受完整SQL语句，返回结果集对象
-    public function query($sql, $type = 'master', $dbname = null)
+    public function query($sql, $type = 'master', $dbname = null, $throwOnWriteError = false)
     {
         $x=session('dbname');
         if($x){
@@ -105,7 +105,11 @@ class Mysqli implements Builder
                 if (Config::get('database.transaction') && ! $this->begin) { // 根据配置开启mysql事务，注意需要是InnoDB引擎
                     $this->begin();
                 }
-                $result = $this->master->query($sql) or $this->error($sql, 'master');
+                $result = $this->master->query($sql);
+                if ($result === false) {
+                    if ($throwOnWriteError) throw new \RuntimeException('Database write failed.');
+                    $this->error($sql, 'master');
+                }
                 break;
             case 'slave':
                 if (!$this->slave || $dbname) {
@@ -232,9 +236,9 @@ class Mysqli implements Builder
     }
 
     // 数据增、删、改模型，接受完整SQL语句，返回影响的行数的int数据
-    public function amd($sql, $dbname = null)
+    public function amd($sql, $dbname = null, $throwOnWriteError = false)
     {
-        $result = $this->query($sql, 'master', $dbname);
+        $result = $this->query($sql, 'master', $dbname, $throwOnWriteError);
         $num = $this->master->affected_rows;
         if ($num > 0) {
             return $num;

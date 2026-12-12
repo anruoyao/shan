@@ -86,7 +86,11 @@ namespace {
     check_search(strpos($url, '&q=A%26B%20%2F%20%2B%20') !== false && strpos($url, '&pg=2') !== false, '搜索链接必须正确编码特殊字符和页码');
     check_search(!sh_wap_search_settings()['configured'] && count(sh_wap_search_hotwords(sh_wap_search_settings())) > 0, '未设置时应展示本站热门在架作品');
 
-    $defaults = array('wap_search_placeholder'=>'搜索书名或作者','wap_search_rank_label'=>'推荐榜','wap_search_hot_enabled'=>'1','wap_search_rank_enabled'=>'1','wap_search_rank_type'=>'vote','wap_search_history_enabled'=>'1','wap_search_history_limit'=>'20','wap_search_hotwords'=>"北齐\n山海夜行录\n北齐\nO'Reilly / A&B");
+    $pdo->exec("insert into ay_config (name,value) values ('wap_search_rank_type','vote'),('wap_search_rank_label','推荐榜')");
+    $ranking = sh_wap_search_settings();
+    check_search($ranking['rank_type'] === 'sale' && $ranking['rank_label'] === '畅销榜', '旧配置不可覆盖畅销榜入口');
+
+    $defaults = array('wap_search_placeholder'=>'搜索书名或作者','wap_search_hot_enabled'=>'1','wap_search_rank_enabled'=>'1','wap_search_history_enabled'=>'1','wap_search_history_limit'=>'20','wap_search_hotwords'=>"北齐\n山海夜行录\n北齐\nO'Reilly / A&B");
     function save_search($overrides = array()) {
         global $defaults;
         $_GET = array('action'=>'wapsearch');
@@ -99,7 +103,7 @@ namespace {
     check_search(sh_wap_search_hotwords(sh_wap_search_settings()) === array('北齐','山海夜行录',"O'Reilly / A&B"), '手动热词应保留顺序、去重并正确还原引号');
     check_search(strpos(save_search(), 'saved:') === 0, '重复保存无变更值应成功');
     $before = $pdo->query('select name,value from ay_config order by name')->fetchAll(PDO::FETCH_ASSOC);
-    foreach (array(array('wap_search_hotwords'=>str_repeat('词',31)),array('wap_search_hotwords'=>implode("\n",range(1,21))),array('wap_search_hotwords'=>array('北齐')),array('wap_search_hotwords'=>'<script>alert(1)</script>'),array('wap_search_history_limit'=>'0'),array('wap_search_history_limit'=>'31'),array('wap_search_rank_type'=>'unknown'),array('wap_search_hot_enabled'=>array('1')),array('wap_search_placeholder'=>'')) as $invalid) {
+    foreach (array(array('wap_search_hotwords'=>str_repeat('词',31)),array('wap_search_hotwords'=>implode("\n",range(1,21))),array('wap_search_hotwords'=>array('北齐')),array('wap_search_hotwords'=>'<script>alert(1)</script>'),array('wap_search_history_limit'=>'0'),array('wap_search_history_limit'=>'31'),array('wap_search_hot_enabled'=>array('1')),array('wap_search_placeholder'=>'')) as $invalid) {
         check_search(strpos(save_search($invalid), 'invalid:') === 0, '无效配置应在写入前被拒绝');
         check_search($pdo->query('select name,value from ay_config order by name')->fetchAll(PDO::FETCH_ASSOC) === $before, '错误配置不得部分写入');
     }
