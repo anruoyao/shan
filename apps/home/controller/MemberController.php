@@ -1047,7 +1047,7 @@ class MemberController extends Controller
         }
         $pay_=$QUERY_STRING_ARR[1];
         if($pay_==='jb2jf'){
-            success('金币兑换积分功能已关闭。',pbcode('member','vip','','all'),3);
+            success('金币兑换积分功能已关闭。',pbcode('member','ucenter','','all'),3);
         }
         vip_fun();
         $this->tpl(__FUNCTION__);

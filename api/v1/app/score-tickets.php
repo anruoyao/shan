@@ -16,7 +16,8 @@ function app_api_score_tickets_mutation($action)
     }
     $type = isset($body['type']) && is_string($body['type']) ? $body['type'] : '';
     $requestId = isset($body['request_id']) && is_string($body['request_id']) ? $body['request_id'] : '';
-    sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestId);
+    $currency = isset($body['currency']) && is_string($body['currency']) ? $body['currency'] : '';
+    sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestId, false, $currency);
 }
 
 function app_api_score_wallet()

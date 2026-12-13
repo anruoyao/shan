@@ -15,7 +15,7 @@
         </ul>
         <div class="layui-tab-content gf-monthly">
             <div class="loc">《{$title}》</div>
-            <div class="gf-monthly__note">本站订阅稿费按每个有效订阅章节 ¥0.08 统计。本页统计与手工稿费单分别保存。</div>
+            <div class="gf-monthly__note">本站自动稿费＝订阅总流水 × 80%＋打赏总流水 × 80%＋当月新增月票投票数 × ¥4。本页统计与手工稿费单分别保存。</div>
             <form action="?p=/Sort/gf/id/{$id}&act=auto" method="post" class="layui-form">
                 <input type="hidden" name="formcheck" value="{$formcheck}">
                 <div class="layui-form-item">
@@ -33,10 +33,10 @@
                     <div class="layui-input-inline gf-monthly__amount">
                         <input type="text" value="{$gross_rmb}" class="layui-input" readonly>
                     </div>
-                    <div class="layui-form-mid layui-word-aux">人民币，按有效订阅章节数 × ¥0.10 计算</div>
+                    <div class="layui-form-mid layui-word-aux">人民币，按订阅流水统计，不含打赏</div>
                 </div>
                 <div class="layui-form-item">
-                    <label class="layui-form-label">订阅稿费统计</label>
+                    <label class="layui-form-label">本站稿费统计</label>
                     <div class="layui-input-inline gf-monthly__amount">
                         <input type="text" name="dy" value="{$dy}" class="layui-input" required>
                     </div>
@@ -53,13 +53,13 @@
                     <div class="layui-input-block gf-monthly__actions">
                         <button class="layui-btn" name="stat_action" value="save">保存修改</button>
                         <button class="layui-btn layui-btn-primary" name="stat_action" value="save_qd">只保存渠道账单</button>
-                        <button class="layui-btn layui-btn-primary" name="stat_action" value="reset_dy">恢复订阅自动值</button>
+                        <button class="layui-btn layui-btn-primary" name="stat_action" value="reset_dy">恢复本站稿费自动值</button>
                         <a href="?p=/Sort/gf/id/{$id}&act=add" class="layui-btn layui-btn-primary">手工稿费录入</a>
                     </div>
                 </div>
                 {else}
                 <div class="layui-form-item">
-                    <div class="layui-input-block gf-monthly__meta">该月份尚无统计记录。点击“重新统计”生成当前作品的订阅统计。</div>
+                    <div class="layui-input-block gf-monthly__meta">该月份尚无统计记录。点击“重新统计”生成当前作品的本站稿费统计。</div>
                 </div>
                 {/if}
             </form>

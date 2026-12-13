@@ -25,7 +25,7 @@
         </ul>
         <div class="layui-tab-content">
             <div class="gf-note">
-                本站订阅按每个有效订阅章节 ¥0.10 统计金额，自动稿费为每章 ¥0.08。统计结果与手工稿费单分别保存。<br>
+                本站自动稿费＝订阅总流水 × 80%＋打赏总流水 × 80%＋当月新增月票投票数 × ¥4。 已单独结算的打赏请勿重复支付。统计结果与手工稿费单分别保存。<br>
                 渠道账单需人工填写：有渠道授权的作品显示“待填写”，填写并保存后才会参与渠道收入核算；未授权的作品渠道金额按 0 计。
             </div>
             <div class="gf-bar">
@@ -41,7 +41,7 @@
                 <div class="gf-sum__item"><span>统计月份</span><strong>{$period}</strong></div>
                 <div class="gf-sum__item"><span>作品数</span><strong>{$count_all}</strong></div>
                 <div class="gf-sum__item"><span>订阅总额</span><strong>¥{$total_gross}</strong></div>
-                <div class="gf-sum__item"><span>应结订阅稿费</span><strong>¥{$total_dy}</strong></div>
+                <div class="gf-sum__item"><span>本站稿费统计</span><strong>¥{$total_dy}</strong></div>
                 <div class="gf-sum__item"><span>渠道待填写</span><strong class="is-pending">{$pending_qd}</strong></div>
                 <div class="gf-sum__item"><span>渠道已填写</span><strong class="is-done">{$filled_qd}</strong></div>
                 <div class="gf-sum__item"><span>渠道合计</span><strong>¥{$total_qd}</strong></div>

@@ -688,19 +688,19 @@ function author_gf_summary_html($data){
 	$xxx.='<div class="aw-gf-summary__item"><span>上月稿费</span><strong>¥'.number_format($data['last_month'],2).'</strong></div>';
 	$xxx.='</div>';
 	
-	// 本站订阅收入（自动统计，待结算）
+	// 本站稿费（自动统计，待结算）
 	if($data['auto_this_month']>0 || $data['auto_last_month']>0){
 		$xxx.='<div class="aw-gf-auto aw-section">';
-		$xxx.='<div class="aw-gf-auto__head">'.aw_icon('chart').'<span>本站订阅收入</span></div>';
+		$xxx.='<div class="aw-gf-auto__head">'.aw_icon('chart').'<span>本站稿费统计</span></div>';
 		$xxx.='<div class="aw-gf-auto__body">';
 		if($data['auto_last_month']>0){
-			$xxx.='<div class="aw-gf-auto__item"><span>上月订阅</span><strong>¥'.number_format($data['auto_last_month'],2).'</strong><em>待结算</em></div>';
+			$xxx.='<div class="aw-gf-auto__item"><span>上月稿费</span><strong>¥'.number_format($data['auto_last_month'],2).'</strong><em>待结算</em></div>';
 		}
 		if($data['auto_this_month']>0){
-			$xxx.='<div class="aw-gf-auto__item"><span>本月订阅</span><strong>¥'.number_format($data['auto_this_month'],2).'</strong><em>进行中</em></div>';
+			$xxx.='<div class="aw-gf-auto__item"><span>本月稿费</span><strong>¥'.number_format($data['auto_this_month'],2).'</strong><em>进行中</em></div>';
 		}
 		$xxx.='</div>';
-		$xxx.='<div class="aw-gf-auto__foot"><span>说明：本站订阅稿费按每个有效订阅章节 ¥0.08 统计。上月为已结束月份的待结算金额，需财务审核后生成正式结算单；本月为进行中数据，仅供参考。渠道收入不在其中，需单独核算。</span></div>';
+		$xxx.='<div class="aw-gf-auto__foot"><span>说明：本站自动稿费＝订阅总流水 × 80%＋打赏总流水 × 80%＋当月新增月票投票数 × ¥4。上月为已结束月份的待结算金额，需财务审核后生成正式结算单；本月为进行中数据，仅供参考。渠道收入不在其中，需单独核算。下方打赏明细不是额外应付金额。</span></div>';
 		$xxx.='</div>';
 	}
 	
@@ -2875,7 +2875,7 @@ function yc_edit_fun($uid,$book,$chapter){
 function vip_fun(){
     global $dsql,$score,$scoreall,$pay_,$pay_ready;
     if($pay_==='jb2jf'){
-        $url=pbcode('member','vip');
+        $url=pbcode('member','ucenter');
         success('金币兑换积分功能已关闭。',$url,3);
     }
     if(!strstr($pay_ready,'__697code.com')){

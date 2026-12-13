@@ -33,18 +33,18 @@ $base = array(
     'auto_this_month'=>0, 'auto_last_month'=>0,
 );
 $html = author_gf_summary_html($base);
-check(strpos($html, 'aw-gf-auto') === false, '无订阅收入时不显示自动统计区块');
+check(strpos($html, 'aw-gf-auto') === false, '无本站稿费时不显示自动统计区块');
 
 // 3) 有自动收入时渲染，且金额格式正确
 $withAuto = $base;
 $withAuto['auto_this_month'] = 23.00;
 $withAuto['auto_last_month'] = 15.50;
 $html = author_gf_summary_html($withAuto);
-check(strpos($html, 'aw-gf-auto') !== false, '有订阅收入时显示自动统计区块');
-check(strpos($html, '¥23.00') !== false, '本月订阅金额显示为 ¥23.00');
-check(strpos($html, '¥15.50') !== false, '上月订阅金额显示为 ¥15.50');
-check(strpos($html, '上月订阅</span><strong>¥15.50</strong><em>待结算</em>') !== false, '上月标为待结算（权威金额）');
-check(strpos($html, '本月订阅</span><strong>¥23.00</strong><em>进行中</em>') !== false, '本月明确标为进行中，不当作最终收入');
+check(strpos($html, 'aw-gf-auto') !== false, '有本站稿费时显示自动统计区块');
+check(strpos($html, '¥23.00') !== false, '本月稿费金额显示为 ¥23.00');
+check(strpos($html, '¥15.50') !== false, '上月稿费金额显示为 ¥15.50');
+check(strpos($html, '上月稿费</span><strong>¥15.50</strong><em>待结算</em>') !== false, '上月标为待结算（权威金额）');
+check(strpos($html, '本月稿费</span><strong>¥23.00</strong><em>进行中</em>') !== false, '本月明确标为进行中，不当作最终收入');
 check(strpos($html, '仅供参考') !== false, '注明本月数据仅供参考');
 check(strpos($html, '渠道收入不在其中') !== false, '注明渠道收入单独核算');
 check(substr_count($html, 'aw-gf-auto__item') === 2, '两个月份各一条记录');

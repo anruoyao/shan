@@ -2112,7 +2112,7 @@ class SortController extends Controller
 				$statAction=isset($_POST['stat_action']) && is_string($_POST['stat_action'])?$_POST['stat_action']:'';
 				if($statAction=='calculate'){
 					gf_monthly_generate($dsql,$period,$rmb2jinbi,$id);
-					success('本站订阅统计已重新计算！',$autoUrl);
+					success('本站稿费统计已重新计算！',$autoUrl);
 					return;
 				}else if($statAction=='save'){
 					$dyFen=gf_monthly_parse_money_fen(isset($_POST['dy'])?$_POST['dy']:'');
@@ -2144,7 +2144,7 @@ class SortController extends Controller
 					return;
 				}else if($statAction=='reset_dy'){
 					gf_monthly_reset_dy($dsql,$id,$period,session('username'));
-					success('订阅统计已恢复自动计算值！',$autoUrl);
+					success('本站稿费统计已恢复自动计算值！',$autoUrl);
 					return;
 				}else{
 					error('操作类型无效！',-1);

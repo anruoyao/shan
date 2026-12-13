@@ -10,6 +10,11 @@ function sh_score_ticket_costs()
     return array('recommend' => 10, 'urge' => 100, 'monthly' => 500);
 }
 
+function sh_score_ticket_cost_currencies()
+{
+    return array('recommend' => 'score', 'urge' => 'score', 'monthly' => 'coins');
+}
+
 function sh_score_ticket_row($dsql, $sql)
 {
     $result = $dsql->query($sql, 'master');
@@ -26,12 +31,13 @@ function sh_score_ticket_state($dsql, $ucode)
     sh_score_ticket_require_ready($dsql);
     $ucode = (int) $ucode;
     if ($ucode <= 0) {
-        return array('score' => 0, 'tickets' => array('recommend' => 0, 'urge' => 0, 'monthly' => 0), 'checked_in' => false);
+        return array('score' => 0, 'coins' => 0, 'tickets' => array('recommend' => 0, 'urge' => 0, 'monthly' => 0), 'checked_in' => false);
     }
-    $member = sh_score_ticket_row($dsql, "select score from ay_member where ucode=$ucode limit 1");
+    $member = sh_score_ticket_row($dsql, "select score,jinbi from ay_member where ucode=$ucode limit 1");
     $ticket = sh_score_ticket_row($dsql, "select tickets_recommend,tickets_urge,tickets_monthly,checked_in_date from ay_score_ticket_member where ucode=$ucode limit 1");
     return array(
         'score' => $member ? (int) $member['score'] : 0,
+        'coins' => $member ? (int) $member['jinbi'] : 0,
         'tickets' => array(
             'recommend' => $ticket ? (int) $ticket['tickets_recommend'] : 0,
             'urge' => $ticket ? (int) $ticket['tickets_urge'] : 0,
@@ -97,8 +103,7 @@ function sh_score_ticket_rank_rows($dsql, $type, $period, $limit = 50, $bookScop
 
 function sh_score_ticket_wallet($dsql, $ucode)
 {
-    $state = sh_score_ticket_state($dsql, $ucode);
-    return array('score' => $state['score'], 'tickets' => $state['tickets'], 'checked_in' => $state['checked_in']);
+    return sh_score_ticket_state($dsql, $ucode);
 }
 
 function sh_score_ticket_web_user($dsql)
@@ -137,12 +142,14 @@ function sh_score_ticket_require_ready($dsql, $web = false)
     }
 }
 
-function sh_score_ticket_write_event($dsql, $ucode, $requestId, $action, $type, $bookId, $scoreDelta, $ticketDelta, $payloadHash)
+function sh_score_ticket_write_event($dsql, $ucode, $requestId, $action, $type, $bookId, $scoreDelta, $ticketDelta, $payloadHash, $coinDelta = 0)
 {
     $created = sh_score_ticket_now('Y-m-d H:i:s');
-    return $dsql->amd("insert into ay_score_ticket_event (ucode,request_id,action,payload_hash,ticket_type,book_id,score_delta,ticket_delta,created_at) values (" .
+    $coinColumn = $coinDelta ? ',coin_delta' : '';
+    $coinValue = $coinDelta ? ',' . (int) $coinDelta : '';
+    return $dsql->amd("insert into ay_score_ticket_event (ucode,request_id,action,payload_hash,ticket_type,book_id,score_delta,ticket_delta,created_at$coinColumn) values (" .
         (int) $ucode . ", '" . addslashes($requestId) . "', '" . addslashes($action) . "', '" . addslashes($payloadHash) . "', '" . addslashes($type) . "', " .
-        (int) $bookId . ", " . (int) $scoreDelta . ", " . (int) $ticketDelta . ", '$created')");
+        (int) $bookId . ", " . (int) $scoreDelta . ", " . (int) $ticketDelta . ", '$created'$coinValue)", null, true);
 }
 
 function sh_score_ticket_begin($dsql)
@@ -196,6 +203,7 @@ function sh_score_ticket_result($dsql, $ucode, $bookId, $reward = null)
         'wallet' => sh_score_ticket_wallet($dsql, $ucode),
         'book' => sh_score_ticket_book_support($dsql, $bookId),
         'costs' => sh_score_ticket_costs(),
+        'cost_currencies' => sh_score_ticket_cost_currencies(),
         'reward' => $reward
     );
 }
@@ -237,7 +245,7 @@ function sh_score_ticket_login_claim($dsql, $ucode, $memberId, $score)
     return $inserted > 0;
 }
 
-function sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestId, $web = false)
+function sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestId, $web = false, $currency = '')
 {
     sh_score_ticket_require_ready($dsql, $web);
     if ($web && (!headers_sent())) {
@@ -262,7 +270,13 @@ function sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestI
         app_api_fail(404, '作品不存在');
     }
     $transaction = sh_score_ticket_begin($dsql);
-    sh_score_ticket_lock_member($dsql, $ucode);
+    if (!sh_score_ticket_lock_member($dsql, $ucode)) {
+        sh_score_ticket_rollback($dsql, $transaction);
+        if ($web) {
+            sh_score_ticket_web_fail(503, '奖励操作暂时失败，请重试');
+        }
+        app_api_fail(503, '奖励操作暂时失败，请重试');
+    }
     $payloadHash = hash('sha256', json_encode(array($action, $type, (int) $bookId), JSON_UNESCAPED_SLASHES));
     $reward = null;
     if ($action === 'checkin') {
@@ -297,21 +311,49 @@ function sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestI
             sh_score_ticket_ok(sh_score_ticket_result($dsql, $ucode, $action === 'vote' ? $bookId : 0), '操作已处理', $web);
         }
         $column = 'tickets_' . $type;
-        $dsql->amd("insert into ay_score_ticket_member (ucode,updated_at) values ($ucode,'" . sh_score_ticket_now('Y-m-d H:i:s') . "') on duplicate key update updated_at=values(updated_at)");
         if ($action === 'exchange') {
             $cost = $costs[$type];
-            if (!$dsql->amd("update ay_member set score=score-$cost where id=$memberId and ucode=$ucode and status=1 and score>=$cost limit 1")) {
+            $expectedCurrency = sh_score_ticket_cost_currencies()[$type];
+            $usesCoins = $expectedCurrency === 'coins';
+            // Require opt-in for coin spending; older points clients can still redeem other tickets.
+            if ($currency !== $expectedCurrency && ($usesCoins || $currency !== '')) {
                 sh_score_ticket_rollback($dsql, $transaction);
                 $data = sh_score_ticket_result($dsql, $ucode, 0);
+                $message = $usesCoins ? '月票兑换现需使用 500 金币，请更新页面或客户端后重试' : '兑换币种有误';
                 if ($web) {
-                    sh_score_ticket_web_fail(409, '积分不足', $data);
+                    sh_score_ticket_web_fail(409, $message, $data);
                 }
-                app_api_fail(409, '积分不足', $data);
+                app_api_fail(409, $message, $data);
             }
-            $dsql->amd("update ay_score_ticket_member set `$column`=`$column`+1,updated_at='" . sh_score_ticket_now('Y-m-d H:i:s') . "' where ucode=$ucode limit 1");
-            sh_score_ticket_write_event($dsql, $ucode, $requestId, 'exchange', $type, 0, -$cost, 1, $payloadHash);
-            $reward = array('action' => 'exchange', 'type' => $type, 'tickets' => 1, 'score' => -$cost);
+            $balance = $usesCoins ? 'jinbi' : 'score';
+            try {
+                $debited = $dsql->amd("update ay_member set $balance=$balance-$cost where id=$memberId and ucode=$ucode and status=1 and $balance>=$cost limit 1", null, true);
+                if ($debited) {
+                    $now = sh_score_ticket_now('Y-m-d H:i:s');
+                    $credited = $dsql->amd("insert into ay_score_ticket_member (ucode,`$column`,updated_at) values ($ucode,1,'$now') on duplicate key update `$column`=`$column`+1,updated_at=values(updated_at)", null, true);
+                    if (!$credited || !sh_score_ticket_write_event($dsql, $ucode, $requestId, 'exchange', $type, 0, $usesCoins ? 0 : -$cost, 1, $payloadHash, $usesCoins ? -$cost : 0)) {
+                        throw new RuntimeException('Ticket exchange could not be recorded');
+                    }
+                }
+            } catch (Throwable $error) {
+                sh_score_ticket_rollback($dsql, $transaction);
+                if ($web) {
+                    sh_score_ticket_web_fail(503, '兑换暂时失败，请重试');
+                }
+                app_api_fail(503, '兑换暂时失败，请重试');
+            }
+            if (!$debited) {
+                sh_score_ticket_rollback($dsql, $transaction);
+                $data = sh_score_ticket_result($dsql, $ucode, 0);
+                $message = $usesCoins ? '金币不足，请先充值' : '积分不足';
+                if ($web) {
+                    sh_score_ticket_web_fail(409, $message, $data);
+                }
+                app_api_fail(409, $message, $data);
+            }
+            $reward = array('action' => 'exchange', 'type' => $type, 'tickets' => 1, $expectedCurrency => -$cost);
         } else {
+            $dsql->amd("insert into ay_score_ticket_member (ucode,updated_at) values ($ucode,'" . sh_score_ticket_now('Y-m-d H:i:s') . "') on duplicate key update updated_at=values(updated_at)");
             $inventory = sh_score_ticket_row($dsql, "select `$column` as quantity from ay_score_ticket_member where ucode=$ucode for update");
             if (!$inventory || (int) $inventory['quantity'] < 1) {
                 sh_score_ticket_commit($dsql, $transaction);
@@ -321,8 +363,18 @@ function sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestI
                 }
                 app_api_fail(409, '票券不足', $data);
             }
-            $dsql->amd("update ay_score_ticket_member set `$column`=`$column`-1,updated_at='" . sh_score_ticket_now('Y-m-d H:i:s') . "' where ucode=$ucode and `$column`>0 limit 1");
-            sh_score_ticket_write_event($dsql, $ucode, $requestId, 'vote', $type, $bookId, 0, -1, $payloadHash);
+            try {
+                $consumed = $dsql->amd("update ay_score_ticket_member set `$column`=`$column`-1,updated_at='" . sh_score_ticket_now('Y-m-d H:i:s') . "' where ucode=$ucode and `$column`>0 limit 1", null, true);
+                if (!$consumed || !sh_score_ticket_write_event($dsql, $ucode, $requestId, 'vote', $type, $bookId, 0, -1, $payloadHash)) {
+                    throw new RuntimeException('Ticket vote could not be recorded');
+                }
+            } catch (Throwable $error) {
+                sh_score_ticket_rollback($dsql, $transaction);
+                if ($web) {
+                    sh_score_ticket_web_fail(503, '投票暂时失败，请重试');
+                }
+                app_api_fail(503, '投票暂时失败，请重试');
+            }
             $reward = array('action' => 'vote', 'type' => $type, 'tickets' => -1, 'book_id' => (int) $bookId);
         }
     }
@@ -349,7 +401,7 @@ function sh_score_ticket_handle_web($dsql)
         }
         $user = sh_score_ticket_web_user($dsql);
         $book = sh_score_ticket_book_support($dsql, $bookId);
-        sh_score_ticket_ok(array('wallet' => $user ? sh_score_ticket_wallet($dsql, (int) $user['ucode']) : null, 'book' => $book, 'costs' => sh_score_ticket_costs(), 'reward' => null), 'ok', true);
+        sh_score_ticket_ok(array('wallet' => $user ? sh_score_ticket_wallet($dsql, (int) $user['ucode']) : null, 'book' => $book, 'costs' => sh_score_ticket_costs(), 'cost_currencies' => sh_score_ticket_cost_currencies(), 'reward' => null), 'ok', true);
     }
     if ($method !== 'POST') {
         sh_score_ticket_web_fail(405, '请使用 GET 或 POST 请求');
@@ -374,5 +426,6 @@ function sh_score_ticket_handle_web($dsql)
         require_once __DIR__ . '/reader-tip.fun.php';
         sh_reader_tip_mutate($dsql, $user, $bookId, $body['coins'] ?? null, $requestId, true);
     }
-    sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestId, true);
+    $currency = isset($body['currency']) && is_string($body['currency']) ? $body['currency'] : '';
+    sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestId, true, $currency);
 }

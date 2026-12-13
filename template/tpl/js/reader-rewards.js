@@ -74,6 +74,7 @@
         var body = { action: actionName, type: type || 'recommend', book_id: id };
         if (actionName === 'exchange' || actionName === 'vote' || actionName === 'tip') body.request_id = getRequestKey(key);
         if (actionName === 'tip') body.coins = coins;
+        if (actionName === 'exchange') body.currency = type === 'monthly' ? 'coins' : 'score';
         pending[key] = api({ method: 'POST', body: body }).then(function (data) {
             memory[endpoint + (id > 0 ? '?book_id=' + id : '')] = data;
             delete requestKeys[key];
@@ -127,6 +128,7 @@
         }
         if (wallet) {
             setText(widget, '[data-reward-score]', wallet.score);
+            setText(widget, '[data-reward-coins]', wallet.coins);
             setText(widget, '[data-reward-ticket="recommend"]', wallet.tickets && wallet.tickets.recommend);
             setText(widget, '[data-reward-ticket="urge"]', wallet.tickets && wallet.tickets.urge);
             setText(widget, '[data-reward-ticket="monthly"]', wallet.tickets && wallet.tickets.monthly);
@@ -140,6 +142,7 @@
     }
 
     function refreshWidgets(source, data) {
+        if (data.wallet) setText(document, '#jbnum', data.wallet.coins);
         document.querySelectorAll('[data-reward-widget], [data-reward-center]').forEach(function (widget) {
             if (widget === source) updateWidget(widget, data);
             else {

@@ -122,6 +122,13 @@ find runtime/complile -type f -name '*.php' -delete
 - 回滚时切回上一版代码并清理模板编译缓存。用 `upgrade/sql/20261208_book_characters_rollback.sql` 核对保留条数。保留角色卡表和 `uploads/thumb/characters/` 文件，重新部署后可以恢复使用。
 - 本地验证使用内存样本执行 `php tests/book-characters.php`，另检查改动的 PHP 和 JavaScript 语法。数据库迁移与线上作者账号尚待在部署环境验证。
 
+## 2026-12-13 金币兑换月票与月度稿费公式
+
+1. 部署前确认已执行 `sql/20261129_gf_monthly.sql`、`upgrade/sql/20261210_score_tickets.sql` 和 `upgrade/sql/20261211_reader_tips.sql`，再执行可重跑的 `upgrade/sql/20261213_score_ticket_coin_delta.sql`。发布后清理模板编译缓存。回退代码时保留金币扣款流水。
+2. App 通过 `POST /api/v1/index.php?r=wallet/exchange`，传 `type: "monthly"`、`currency: "coins"` 和 32 位小写十六进制 `request_id`；重试同一笔交易时复用请求编号。每张扣 500 金币；未明确传金币币种的月票请求不会扣款。钱包返回 `wallet.coins` 与 `cost_currencies`；推荐票和催更票仍使用积分。
+3. 通过后台“重新统计”或 `php cron/monthly-gf.php --month=YYYY-MM` 按北京时间自然月重算。新公式按订阅和打赏总流水各取 80%，每张实际投出的月票加 4 元；仅兑换未投出的月票不计。没有作者快照的投票按重算时的作品作者归属。
+4. 自动统计不创建付款单，也不修改已存的人工金额或正式稿费单。新统计已包含打赏分成；财务按该统计生成正式稿费单前，须核对独立打赏结算单，不要为同一批打赏重复发放。不要把旧的打赏结算步骤与新的合并口径同时用于付款。
+
 ## 2026-12-11 作品支持、打赏与打赏稿费
 
 1. 确认已执行 `upgrade/sql/20261210_score_tickets.sql`，再执行 `upgrade/sql/20261211_reader_tips.sql`。打赏扣款依赖 InnoDB 会员表和奖励操作锁。发布后清理模板缓存。

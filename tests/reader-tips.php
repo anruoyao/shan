@@ -95,8 +95,8 @@ final class ReaderTipDatabase
             $this->requireLock();
             return new ReaderTipResult(isset($this->books[$m[1]]) ? array('id' => $m[1], 'uid' => $this->books[$m[1]]) : null);
         }
-        if ($sql === 'select score from ay_member where ucode=101 limit 1') {
-            return new ReaderTipResult(array('score' => $this->member['score']));
+        if ($sql === 'select score,jinbi from ay_member where ucode=101 limit 1') {
+            return new ReaderTipResult(array('score' => $this->member['score'], 'jinbi' => $this->member['jinbi']));
         }
         if ($sql === 'select tickets_recommend,tickets_urge,tickets_monthly,checked_in_date from ay_score_ticket_member where ucode=101 limit 1') {
             return new ReaderTipResult(null);
