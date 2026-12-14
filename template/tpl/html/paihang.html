@@ -12,6 +12,7 @@ if (!is_string($sh_period) || !array_key_exists($sh_period, $sh_periods)) {
 }
 $sh_type_info = sh_rank_type_info($sh_type);
 $sh_rows = sh_rank_rows($sh_type, $sh_period, 50);
+$sh_rank_route = '/?pbcode/paihang/';
 ?>
 <main class="sh-main">
 	<div class="sh-container">
@@ -24,7 +25,7 @@ $sh_rows = sh_rank_rows($sh_type, $sh_period, 50);
 				<h1>排行榜</h1>
 				<nav class="sh-ranktabs" aria-label="榜单类型">
 					<?php foreach ($sh_types as $sh_tk => $sh_tv) { ?>
-					<a href="/paihang/?type=<?php echo sh_e($sh_tk);?>&amp;period=<?php echo sh_e($sh_period);?>" <?php if ($sh_type === $sh_tk) echo 'class="is-active" aria-current="page"';?>><?php echo sh_e($sh_tv['label']);?></a>
+					<a href="<?php echo sh_e($sh_rank_route . '&type=' . rawurlencode($sh_tk) . '&period=' . rawurlencode($sh_period));?>" <?php if ($sh_type === $sh_tk) echo 'class="is-active" aria-current="page"';?>><?php echo sh_e($sh_tv['label']);?></a>
 					<?php } ?>
 				</nav>
 				<a class="sh-rankrail__more" href="<?php echo sh_e(pbcode('shuku'));?>#categories">按分类找书 ›</a>
@@ -38,7 +39,7 @@ $sh_rows = sh_rank_rows($sh_type, $sh_period, 50);
 					</div>
 					<nav class="sh-rankperiod" aria-label="榜单周期">
 						<?php foreach ($sh_periods as $sh_pk => $sh_pv) { ?>
-						<a href="/paihang/?type=<?php echo sh_e($sh_type);?>&amp;period=<?php echo sh_e($sh_pk);?>" <?php if ($sh_period === $sh_pk) echo 'class="is-active" aria-current="page"';?>><?php echo sh_e($sh_pv['label']);?></a>
+						<a href="<?php echo sh_e($sh_rank_route . '&type=' . rawurlencode($sh_type) . '&period=' . rawurlencode($sh_pk));?>" <?php if ($sh_period === $sh_pk) echo 'class="is-active" aria-current="page"';?>><?php echo sh_e($sh_pv['label']);?></a>
 						<?php } ?>
 					</nav>
 				</div>
