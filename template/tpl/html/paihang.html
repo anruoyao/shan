@@ -42,10 +42,12 @@ $sh_rows = sh_rank_rows($sh_type, $sh_period, 50);
 						<?php } ?>
 					</nav>
 				</div>
-				<?php if ($sh_period !== 'all' && $sh_type_info['order'] !== '') { ?>
-				<p class="sh-rankhint"><?php echo $sh_type === 'new' ? '按上架时间筛选' : '按作品更新时间筛选';?>，近期作品较少时会扩大范围。</p>
+				<?php if ($sh_period !== 'all' && $sh_type === 'sale') { ?>
+				<p class="sh-rankhint">按北京时间所选自然周期内的订阅订单数排序。</p>
 				<?php } elseif ($sh_period !== 'all' && $sh_type === 'fav') { ?>
-				<p class="sh-rankhint">按收藏记录的时间筛选。</p>
+				<p class="sh-rankhint">按北京时间所选自然周期内的新增收藏人数排序。</p>
+				<?php } elseif ($sh_period !== 'all' && $sh_type_info['order'] !== '') { ?>
+				<p class="sh-rankhint"><?php echo $sh_type === 'new' ? '按上架时间筛选' : '按作品更新时间筛选';?>，近期作品较少时会扩大范围。</p>
 				<?php } ?>
 				<?php if (!$sh_rows) { echo sh_empty('本周期暂无上榜作品'); } ?>
 				<?php

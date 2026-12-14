@@ -1,5 +1,13 @@
 # 数据库升级
 
+## 2026-12-14 排行榜日/周/月/总榜
+
+- 发布前备份 `ay_member_buy` 和 `ay_member_stow`，再执行 `upgrade/sql/20261214_rank_periods.sql`。脚本可重复执行，只增加周期榜查询索引，不修改订单、收藏或作品数据。
+- 日榜按北京时间当天统计，周榜从周一开始，月榜从当月 1 日开始，周期均截至次日零点。畅销周期榜按金币订阅订单数排序，总榜沿用作品累计订阅数；收藏周期榜按周期内收藏人数排序，总榜按当前收藏人数排序。无周期记录时返回空榜。
+- 索引分别为 `ay_member_buy(lx, create_time, id)` 和 `ay_member_stow(create_time, id, uid)`。核对方式为 `SHOW INDEX FROM ay_member_buy` 和 `SHOW INDEX FROM ay_member_stow`，确认索引名分别为 `idx_rank_sale_period`、`idx_rank_favorite_period`。新增索引期间数据库会重建对应表。
+- 部署 PC、WAP 与 App API 代码后清理 `runtime/complile` 中的 PHP 模板缓存。验证收藏榜和畅销榜的日、周、月、总榜，并检查 App 排行榜接口返回的 `rank_metric`。
+- 回滚时先恢复代码并清理模板缓存，再执行 `upgrade/sql/20261214_rank_periods_rollback.sql` 删除新增索引。该操作不影响订单、收藏及作品数据。
+
 ## 2026-12-12 正式稿费的作者归属
 
 - 发布前备份 `ay_gf`，暂停正式稿费写入和作品删除、改归属等操作。先在站点数据库执行 `upgrade/sql/20261212_ay_gf_author.sql`，核对结果，再部署 PHP 并恢复写入。脚本包含一次性 `ALTER TABLE`；若中途失败，先检查列和索引是否已创建，不要直接重跑完整脚本。

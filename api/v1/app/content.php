@@ -180,6 +180,7 @@ function app_api_rank()
 {
     global $dsql;
     require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+    require_once ROOT_PATH . '/include/rank.fun.php';
 
     $type = app_api_str('type', 'sale');
     if (!in_array($type, array('sale', 'vote', 'month', 'urge', 'tip', 'fav', 'new', 'update'), true)) {
@@ -187,7 +188,10 @@ function app_api_rank()
     }
     $period = app_api_str('period', 'week');
     $periods = array('day' => 1, 'week' => 7, 'month' => 30, 'all' => 0);
-    $days = isset($periods[$period]) ? $periods[$period] : 7;
+    if (!isset($periods[$period])) {
+        $period = 'week';
+    }
+    $days = $periods[$period];
 
     $channel = app_api_str('channel', '');
     if (!in_array($channel, array('boy', 'girl'), true)) {
@@ -217,23 +221,13 @@ function app_api_rank()
         $rows = sh_score_ticket_rank_rows($dsql, $type, $period, 50, $bookScope);
         $note = $period === 'all' ? '按累计实际投出的票数排序' : '按所选自然周期内实际投出的票数排序';
     } else if ($type === 'fav') {
-        $periodSql = $days > 0 ? " and s.create_time >= date_sub(now(), interval $days day)" : '';
-        $rows = $dsql->all("select b.id,b.scode,b.title,b.author,b.description,b.ico,b.subscode,b.subtitle,b.tags,
-                b.visits,b.num_dy,b.likes,b.update_time,count(distinct s.uid) as rank_metric
-            from ay_member_stow s inner join ay_content b on b.id=s.id
-            where b.status=1 $bookScope $periodSql
-            group by b.id order by rank_metric desc,b.id desc limit 50", 1);
-        if (!$rows && $days > 0) {
-            $rows = $dsql->all("select b.id,b.scode,b.title,b.author,b.description,b.ico,b.subscode,b.subtitle,b.tags,
-                    b.visits,b.num_dy,b.likes,b.update_time,count(distinct s.uid) as rank_metric
-                from ay_member_stow s inner join ay_content b on b.id=s.id
-                where b.status=1 $bookScope
-                group by b.id order by rank_metric desc,b.id desc limit 50", 1);
-            $note = '所选周期暂无新增收藏，已显示累计收藏榜';
-        }
+        $rows = sh_rank_favorite_rows($dsql, $period, $bookScope, 'b.id,b.scode,b.title,b.author,b.description,b.ico,b.subscode,b.subtitle,b.tags,b.visits,b.num_dy,b.likes,b.update_time', 50);
+        $note = $period === 'all' ? '按累计收藏人数排序' : '按北京时间所选自然周期内新增收藏人数排序';
+    } else if ($type === 'sale') {
+        $rows = sh_rank_sale_rows($dsql, $period, $bookScope, 'b.id,b.scode,b.title,b.author,b.description,b.ico,b.subscode,b.subtitle,b.tags,b.visits,b.num_dy,b.likes,b.update_time', 50);
+        $note = $period === 'all' ? '按累计订阅排序' : '按北京时间所选自然周期内订阅订单数排序';
     } else {
         $orders = array(
-            'sale' => 'num_dy desc,visits desc,id desc',
             'new' => 'create_time desc,id desc',
             'update' => 'update_time desc,id desc'
         );
@@ -258,7 +252,7 @@ function app_api_rank()
         'note' => $note,
         'list' => array_map(function ($row) use ($categories, $type) {
             $card = app_api_book_card($row, $categories);
-            if (in_array($type, array('month', 'vote', 'urge', 'tip', 'fav'), true)) {
+            if (in_array($type, array('sale', 'month', 'vote', 'urge', 'tip', 'fav'), true)) {
                 $card['rank_metric'] = (int) $row['rank_metric'];
             }
             return $card;

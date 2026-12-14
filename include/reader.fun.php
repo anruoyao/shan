@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/rank.fun.php';
+
 if (!function_exists('sh_author_is_private')) {
     function sh_author_is_private($author) { return false; }
 }
@@ -413,12 +415,12 @@ function sh_home_top($num = 8, $sex = '')
 function sh_rank_types()
 {
     return array(
-        'sale' => array('label' => '畅销榜', 'desc' => '按累计订阅章节数排序', 'order' => 'num_dy desc,visits desc,id desc', 'field' => 'num_dy', 'unit' => '累计订阅'),
+        'sale' => array('label' => '畅销榜', 'desc' => '按所选周期订阅订单数排序，总榜按累计订阅排序', 'order' => 'num_dy desc,visits desc,id desc', 'field' => 'rank_metric', 'unit' => '订阅'),
         'month' => array('label' => '月票榜', 'desc' => '按所选周期实际投出的月票排序', 'order' => '', 'field' => 'rank_metric', 'unit' => '月票'),
         'vote' => array('label' => '推荐榜', 'desc' => '按所选周期实际投出的推荐票排序', 'order' => '', 'field' => 'rank_metric', 'unit' => '推荐票'),
         'urge' => array('label' => '催更榜', 'desc' => '按所选周期实际投出的催更票排序', 'order' => '', 'field' => 'rank_metric', 'unit' => '催更票'),
         'tip' => array('label' => '打赏榜', 'desc' => '按所选周期实际打赏金币排序', 'order' => '', 'field' => 'rank_metric', 'unit' => '金币'),
-        'fav' => array('label' => '收藏榜', 'desc' => '按收藏作品的读者人数排序', 'order' => '', 'field' => 'fav_count', 'unit' => '收藏'),
+        'fav' => array('label' => '收藏榜', 'desc' => '按所选周期新增收藏人数排序，总榜按累计收藏排序', 'order' => '', 'field' => 'rank_metric', 'unit' => '收藏'),
         'new' => array('label' => '新书榜', 'desc' => '最近上架的新作品', 'order' => 'create_time desc,id desc', 'field' => 'subscode', 'unit' => ''),
         'update' => array('label' => '更新榜', 'desc' => '最近更新的作品', 'order' => 'update_time desc', 'field' => 'visits', 'unit' => '阅读'),
     );
@@ -496,15 +498,13 @@ function sh_rank_rows($type = 'sale', $period = 'week', $limit = 50)
         require_once __DIR__ . '/score-ticket.fun.php';
         return sh_score_ticket_rank_rows($dsql, $type, $period, $limit);
     }
-    if ($type === 'fav') {
+    if ($type === 'sale' || $type === 'fav') {
         global $dsql;
-        $date_filter = $days > 0 ? " where s.create_time >= date_sub(now(), interval $days day)" : '';
-        return $dsql->all(
-            "select b.id,b.scode,b.title,b.author,b.subtitle,b.subscode,b.description,b.ico,f.fav_count
-             from ay_content b
-             join (select s.id,count(distinct s.uid) as fav_count from ay_member_stow s$date_filter group by s.id) f on b.id=f.id
-             where b.status=1 order by f.fav_count desc,b.id desc limit $limit", 1
-        );
+        $fields = 'b.id,b.scode,b.title,b.author,b.subtitle,b.subscode,b.description,b.ico,b.visits,b.num_dy,b.likes,b.update_time,b.create_time';
+        if ($type === 'sale') {
+            return sh_rank_sale_rows($dsql, $period, '', $fields, $limit);
+        }
+        return sh_rank_favorite_rows($dsql, $period, '', $fields, $limit);
     }
     if ($order === '') {
         return array();

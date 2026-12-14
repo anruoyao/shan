@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__FILE__) . '/../catalog.fun.php';
+require_once dirname(__FILE__) . '/../../../include/rank.fun.php';
 $sh_wap_rank_channel = $_GET['channel'] ?? '';
 if (!in_array($sh_wap_rank_channel, array('boy', 'girl'), true)) $sh_wap_rank_channel = '';
 $sh_wap_rank_category = isset($_GET['category']) && is_scalar($_GET['category']) ? intval($_GET['category']) : 0;
@@ -62,25 +63,13 @@ if (in_array($my, array('month', 'vote', 'urge', 'tip'), true)) {
 	$sh_wap_rank_empty = $sh_wap_rank_rows ? '' : '当前周期暂无支持记录';
 	if ($my === 'tip') $sh_wap_rank_note = $page === 'all' ? '按累计打赏金币排序' : '按所选自然周期内打赏金币排序';
 } else if ($my === 'fav') {
-	$sh_wap_fav_period = $sh_wap_rank_days > 0
-		? " and s.create_time >= date_sub(now(), interval $sh_wap_rank_days day)"
-		: '';
-	$sh_wap_rank_rows = $dsql->all("select b.id,b.title,b.author,b.description,b.ico,b.update_time,count(distinct s.uid) as rank_metric
-		from ay_member_stow s inner join ay_content b on b.id=s.id
-		where b.status=1 $sh_wap_rank_book_scope $sh_wap_fav_period
-		group by b.id order by rank_metric desc,b.id desc limit 50",1);
-	if (!$sh_wap_rank_rows && $sh_wap_rank_days > 0) {
-		$sh_wap_rank_rows = $dsql->all("select b.id,b.title,b.author,b.description,b.ico,b.update_time,count(distinct s.uid) as rank_metric
-			from ay_member_stow s inner join ay_content b on b.id=s.id
-			where b.status=1 $sh_wap_rank_book_scope
-			group by b.id order by rank_metric desc,b.id desc limit 50",1);
-		$sh_wap_rank_note = '所选周期暂无新增收藏，已显示累计收藏榜';
-	} else {
-		$sh_wap_rank_note = $sh_wap_rank_days > 0 ? '按所选周期内新增收藏人数排序' : '按累计收藏人数排序';
-	}
+	$sh_wap_rank_rows = sh_rank_favorite_rows($dsql, $page, $sh_wap_rank_book_scope, 'b.id,b.title,b.author,b.description,b.ico,b.update_time,b.num_dy,b.likes,b.subscode', 50);
+	$sh_wap_rank_note = $page === 'all' ? '按累计收藏人数排序' : '按北京时间所选自然周期内新增收藏人数排序';
+} else if ($my === 'sale') {
+	$sh_wap_rank_rows = sh_rank_sale_rows($dsql, $page, $sh_wap_rank_book_scope, 'b.id,b.title,b.author,b.description,b.ico,b.update_time,b.num_dy,b.likes,b.subscode,b.visits', 50);
+	$sh_wap_rank_note = $page === 'all' ? '按累计订阅排序' : '按北京时间所选自然周期内订阅订单数排序';
 } else {
 	$sh_wap_rank_order = array(
-		'sale' => 'num_dy desc,visits desc,id desc',
 		'new' => 'create_time desc,id desc',
 		'update' => 'update_time desc,id desc'
 	);
@@ -102,9 +91,7 @@ if (in_array($my, array('month', 'vote', 'urge', 'tip'), true)) {
 	$sh_wap_rank_rows = $dsql->all("select id,title,author,description,ico,update_time,create_time,num_dy,likes,subscode
 		from ay_content where status=1 $sh_wap_rank_scope $sh_wap_rank_filter
 		order by {$sh_wap_rank_order[$my]} limit 50",1);
-	if ($my === 'sale' && $sh_wap_rank_days > 0) {
-		$sh_wap_rank_note = $sh_wap_rank_widened ? '近期作品较少，已扩大时间范围，按累计订阅排序' : '周期内更新作品，按累计订阅排序';
-	} else if ($my === 'new') {
+	if ($my === 'new') {
 		$sh_wap_rank_note = $sh_wap_rank_days > 0 ? ($sh_wap_rank_widened ? '近期新书较少，已扩大时间范围' : '按所选周期内上架时间排序') : '按上架时间排序';
 	} else if ($my === 'update') {
 		$sh_wap_rank_note = $sh_wap_rank_days > 0 ? ($sh_wap_rank_widened ? '近期更新较少，已扩大时间范围' : '按所选周期内更新时间排序') : '按更新时间排序';
