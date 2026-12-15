@@ -110,47 +110,6 @@ body.chapter-directory-page {
 	background: var(--chapter-red);
 }
 
-.chapter-directory-current {
-	display: flex;
-	width: 100px;
-	height: 86px;
-	flex: 0 0 100px;
-	align-items: center;
-	justify-content: center;
-	flex-direction: column;
-	gap: 4px;
-	color: #343537;
-	font-size: 16px;
-	white-space: nowrap;
-}
-
-.chapter-directory-current__icon {
-	position: relative;
-	display: block;
-	width: 27px;
-	height: 27px;
-	border: 3px solid #27282a;
-	border-radius: 50%;
-	box-sizing: border-box;
-	background: radial-gradient(circle at center, #fff 0 5px, transparent 5.5px);
-}
-
-.chapter-directory-current__icon::before,
-.chapter-directory-current__icon::after {
-	position: absolute;
-	top: 50%;
-	left: 50%;
-	width: 35px;
-	height: 3px;
-	background: #27282a;
-	content: "";
-	transform: translate(-50%, -50%);
-}
-
-.chapter-directory-current__icon::after {
-	transform: translate(-50%, -50%) rotate(90deg);
-}
-
 .chapter-directory {
 	background: #fff;
 }
@@ -207,7 +166,7 @@ body.chapter-directory-page {
 .chapter-directory-row {
 	position: relative;
 	display: flex;
-	min-height: 126px;
+	min-height: 104px;
 	box-sizing: border-box;
 	justify-content: center;
 	flex-direction: column;
@@ -332,26 +291,6 @@ body.chapter-directory-page {
 		height: 8px;
 	}
 
-	.chapter-directory-current {
-		width: 56px;
-		height: 64px;
-		flex-basis: 56px;
-		font-size: 11px;
-	}
-
-	.chapter-directory-current__icon {
-		width: 20px;
-		height: 20px;
-		border-width: 2px;
-		background: radial-gradient(circle at center, #fff 0 3px, transparent 3.5px);
-	}
-
-	.chapter-directory-current__icon::before,
-	.chapter-directory-current__icon::after {
-		width: 25px;
-		height: 2px;
-	}
-
 	.chapter-directory-book {
 		height: 72px;
 		padding-right: 15px;
@@ -368,8 +307,8 @@ body.chapter-directory-page {
 	}
 
 	.chapter-directory-row {
-		min-height: 82px;
-		padding: 10px 58px 9px 10px;
+		min-height: 68px;
+		padding: 8px 48px 7px 14px;
 	}
 
 	.chapter-directory-row__title {
@@ -384,7 +323,7 @@ body.chapter-directory-page {
 	}
 
 	.chapter-directory-row__lock {
-		right: 30px;
+		right: 18px;
 		width: 14px;
 		height: 14px;
 		border-width: 2px;
