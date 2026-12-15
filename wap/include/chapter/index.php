@@ -70,15 +70,37 @@ $sh_wap_chapter_fields = 'xid as chapter_xid,xtitle as chapter_title,content as 
 if ($sh_wap_chapter_updated_at) {
 	$sh_wap_chapter_fields .= ',updated_at as chapter_updated_at';
 }
-$sh_wap_chapter_rows = $dsql->all(
+$sh_wap_chapter_rows = array();
+$sh_wap_chapter_result = $dsql->query(
 	"select $sh_wap_chapter_fields from ay_article where status=1 and id=$id order by xid " . ($orderby ? 'desc' : 'asc'),
-	1
+	'slave'
 );
+while ($sh_wap_chapter_result && ($sh_wap_chapter_row = $sh_wap_chapter_result->fetch_assoc())) {
+	$sh_wap_chapter_rows[] = $sh_wap_chapter_row;
+}
+if ($sh_wap_chapter_result) {
+	$sh_wap_chapter_result->free();
+}
 $sh_wap_chapter_free = max(0, intval($GLOBALS['free_chapter'] ?? 0));
 $sh_wap_chapter_paid = !empty($tip_);
 $sh_wap_chapter_number = 0;
 $sh_wap_chapter_total = count((array) $sh_wap_chapter_rows);
 foreach ((array) $sh_wap_chapter_rows as &$sh_wap_chapter_row) {
+	if (is_object($sh_wap_chapter_row)) {
+		$sh_wap_chapter_row = get_object_vars($sh_wap_chapter_row);
+	}
+	if (!isset($sh_wap_chapter_row['chapter_xid'])) {
+		$sh_wap_chapter_row['chapter_xid'] = $sh_wap_chapter_row['xid'] ?? $sh_wap_chapter_row[0] ?? 0;
+	}
+	if (!isset($sh_wap_chapter_row['chapter_title'])) {
+		$sh_wap_chapter_row['chapter_title'] = $sh_wap_chapter_row['xtitle'] ?? $sh_wap_chapter_row[1] ?? '';
+	}
+	if (!isset($sh_wap_chapter_row['chapter_content'])) {
+		$sh_wap_chapter_row['chapter_content'] = $sh_wap_chapter_row['content'] ?? $sh_wap_chapter_row[2] ?? '';
+	}
+	if (!isset($sh_wap_chapter_row['chapter_updated_at'])) {
+		$sh_wap_chapter_row['chapter_updated_at'] = $sh_wap_chapter_row['updated_at'] ?? $sh_wap_chapter_row[3] ?? '';
+	}
 	$sh_wap_chapter_number++;
 	$sh_wap_chapter_row['number'] = $orderby ? ($sh_wap_chapter_total - $sh_wap_chapter_number + 1) : $sh_wap_chapter_number;
 	$sh_wap_chapter_row['title'] = decode_string($sh_wap_chapter_row['chapter_title'] ?? '');
