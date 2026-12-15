@@ -97,7 +97,11 @@ if ($sh_wap_chapter_result) {
 	$sh_wap_chapter_result->free();
 }
 $sh_wap_chapter_free = max(0, intval($GLOBALS['free_chapter'] ?? 0));
-$sh_wap_chapter_paid = !empty($tip_);
+$sh_wap_chapter_price = max(0, intval($GLOBALS['chapter_jb'] ?? 0));
+$sh_wap_chapter_access = $dsql->one("select jinbi,jifen from ay_content where id=$id limit 1", 1);
+$sh_wap_chapter_paid = $sh_wap_chapter_price > 0
+	&& intval($sh_wap_chapter_access['jinbi'] ?? 0) > 0
+	&& intval($sh_wap_chapter_access['jifen'] ?? 0) <= 0;
 $sh_wap_chapter_number = 0;
 $sh_wap_chapter_total = count((array) $sh_wap_chapter_rows);
 foreach ($sh_wap_chapter_rows as &$sh_wap_chapter_row) {
