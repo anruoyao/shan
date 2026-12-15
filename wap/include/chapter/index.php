@@ -85,7 +85,7 @@ $sh_wap_chapter_free = max(0, intval($GLOBALS['free_chapter'] ?? 0));
 $sh_wap_chapter_paid = !empty($tip_);
 $sh_wap_chapter_number = 0;
 $sh_wap_chapter_total = count((array) $sh_wap_chapter_rows);
-foreach ((array) $sh_wap_chapter_rows as &$sh_wap_chapter_row) {
+foreach ($sh_wap_chapter_rows as &$sh_wap_chapter_row) {
 	if (is_object($sh_wap_chapter_row)) {
 		$sh_wap_chapter_row = get_object_vars($sh_wap_chapter_row);
 	}
