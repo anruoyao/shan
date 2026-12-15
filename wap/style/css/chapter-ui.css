@@ -220,13 +220,14 @@ body.chapter-directory-page {
 .chapter-directory-row__lock::before {
 	position: absolute;
 	top: -14px;
-	left: 2px;
+	left: 50%;
 	width: 11px;
 	height: 14px;
 	border: 3px solid #dedfe1;
 	border-bottom: 0;
 	border-radius: 10px 10px 0 0;
 	content: "";
+	transform: translateX(-50%);
 }
 
 .chapter-directory-tip {
@@ -331,7 +332,6 @@ body.chapter-directory-page {
 
 	.chapter-directory-row__lock::before {
 		top: -9px;
-		left: 1px;
 		width: 8px;
 		height: 9px;
 		border-width: 2px;
