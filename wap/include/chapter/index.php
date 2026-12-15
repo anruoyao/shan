@@ -1,6 +1,5 @@
 <?php
 require_once(dirname(__DIR__).'/catalog.fun.php');
-require_once dirname(__DIR__, 3) . '/include/chapter-publish.fun.php';
 require_once dirname(__DIR__, 3) . '/include/reading-progress.fun.php';
 $pbstr='template,scode,name,id,page,title,status,likes,oppose,author,ico,visits,update_time,subtitle,subscode,keywords,description,over,$orderby,zd,zdurl,mcode,tip_';
 $pbstr=explode(',',$pbstr);
@@ -65,10 +64,26 @@ $name=$x[name];
 
 // 起点风格目录需要章节元信息。旧库没有 updated_at 时仍可正常展示，
 // 更新时间回退到作品更新时间，避免目录页因迁移未执行而报错。
-$sh_wap_chapter_updated_at = sh_article_updated_at_ready($dsql);
+$sh_wap_chapter_date_fields = array();
+$sh_wap_chapter_date_result = $dsql->query(
+	"show columns from ay_article where Field in ('updated_at','first_published_at','writing_submitted_at')",
+	'slave'
+);
+while ($sh_wap_chapter_date_result && ($sh_wap_chapter_date_column = $sh_wap_chapter_date_result->fetch_assoc())) {
+	$sh_wap_chapter_date_fields[$sh_wap_chapter_date_column['Field']] = true;
+}
+if ($sh_wap_chapter_date_result) {
+	$sh_wap_chapter_date_result->free();
+}
 $sh_wap_chapter_fields = 'xid as chapter_xid,xtitle as chapter_title,content as chapter_content';
-if ($sh_wap_chapter_updated_at) {
-	$sh_wap_chapter_fields .= ',updated_at as chapter_updated_at';
+foreach (array(
+	'updated_at' => 'chapter_updated_at',
+	'first_published_at' => 'chapter_first_published_at',
+	'writing_submitted_at' => 'chapter_writing_submitted_at'
+) as $sh_wap_chapter_date_column => $sh_wap_chapter_alias) {
+	if (isset($sh_wap_chapter_date_fields[$sh_wap_chapter_date_column])) {
+		$sh_wap_chapter_fields .= ',' . $sh_wap_chapter_date_column . ' as ' . $sh_wap_chapter_alias;
+	}
 }
 $sh_wap_chapter_rows = array();
 $sh_wap_chapter_result = $dsql->query(
@@ -109,9 +124,16 @@ foreach ($sh_wap_chapter_rows as &$sh_wap_chapter_row) {
 	$sh_wap_chapter_row['words'] = function_exists('mb_strlen')
 		? mb_strlen($sh_wap_chapter_text, 'UTF-8')
 		: strlen($sh_wap_chapter_text);
-	$sh_wap_chapter_updated_value = $sh_wap_chapter_updated_at && !empty($sh_wap_chapter_row['chapter_updated_at'])
-		? $sh_wap_chapter_row['chapter_updated_at']
-		: $update_time;
+	$sh_wap_chapter_updated_value = '';
+	foreach (array('chapter_updated_at', 'chapter_first_published_at', 'chapter_writing_submitted_at') as $sh_wap_chapter_date_key) {
+		if (!empty($sh_wap_chapter_row[$sh_wap_chapter_date_key])) {
+			$sh_wap_chapter_updated_value = $sh_wap_chapter_row[$sh_wap_chapter_date_key];
+			break;
+		}
+	}
+	if ($sh_wap_chapter_updated_value === '') {
+		$sh_wap_chapter_updated_value = $update_time;
+	}
 	$sh_wap_chapter_row['updated_at'] = strtotime($sh_wap_chapter_updated_value) ? $sh_wap_chapter_updated_value : '';
 	$sh_wap_chapter_row['paid'] = $sh_wap_chapter_paid && $sh_wap_chapter_row['number'] > $sh_wap_chapter_free;
 	$sh_wap_chapter_row['url'] = pbcode('article', $sh_wap_chapter_row['chapter_xid']);
