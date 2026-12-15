@@ -1,5 +1,7 @@
 <?php
 require_once(dirname(__DIR__).'/catalog.fun.php');
+require_once dirname(__DIR__, 3) . '/include/chapter-publish.fun.php';
+require_once dirname(__DIR__, 3) . '/include/reading-progress.fun.php';
 $pbstr='template,scode,name,id,page,title,status,likes,oppose,author,ico,visits,update_time,subtitle,subscode,keywords,description,over,$orderby,zd,zdurl,mcode,tip_';
 $pbstr=explode(',',$pbstr);
 foreach($pbstr as $v){
@@ -60,6 +62,69 @@ $x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid
 $lastid=$x[xid];
 $x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
 $name=$x[name];
+
+// 起点风格目录需要章节元信息。旧库没有 updated_at 时仍可正常展示，
+// 更新时间回退到作品更新时间，避免目录页因迁移未执行而报错。
+$sh_wap_chapter_updated_at = sh_article_updated_at_ready($dsql);
+$sh_wap_chapter_fields = 'xid,xtitle,content';
+if ($sh_wap_chapter_updated_at) {
+	$sh_wap_chapter_fields .= ',updated_at';
+}
+$sh_wap_chapter_rows = $dsql->all(
+	"select $sh_wap_chapter_fields from ay_article where status=1 and id=$id order by xid " . ($orderby ? 'desc' : 'asc'),
+	1
+);
+$sh_wap_chapter_free = max(0, intval($GLOBALS['free_chapter'] ?? 0));
+$sh_wap_chapter_paid = !empty($tip_);
+$sh_wap_chapter_number = 0;
+$sh_wap_chapter_total = count((array) $sh_wap_chapter_rows);
+foreach ((array) $sh_wap_chapter_rows as &$sh_wap_chapter_row) {
+	$sh_wap_chapter_number++;
+	$sh_wap_chapter_row['number'] = $orderby ? ($sh_wap_chapter_total - $sh_wap_chapter_number + 1) : $sh_wap_chapter_number;
+	$sh_wap_chapter_row['title'] = decode_string($sh_wap_chapter_row['xtitle']);
+	$sh_wap_chapter_text = html_entity_decode(strip_tags((string) ($sh_wap_chapter_row['content'] ?? '')), ENT_QUOTES, 'UTF-8');
+	$sh_wap_chapter_text = preg_replace('/\s+/u', '', $sh_wap_chapter_text);
+	$sh_wap_chapter_row['words'] = function_exists('mb_strlen')
+		? mb_strlen($sh_wap_chapter_text, 'UTF-8')
+		: strlen($sh_wap_chapter_text);
+	$sh_wap_chapter_updated_value = $sh_wap_chapter_updated_at && !empty($sh_wap_chapter_row['updated_at'])
+		? $sh_wap_chapter_row['updated_at']
+		: $update_time;
+	$sh_wap_chapter_row['updated_at'] = strtotime($sh_wap_chapter_updated_value) ? $sh_wap_chapter_updated_value : '';
+	$sh_wap_chapter_row['paid'] = $sh_wap_chapter_paid && $sh_wap_chapter_row['number'] > $sh_wap_chapter_free;
+	$sh_wap_chapter_row['url'] = pbcode('article', $sh_wap_chapter_row['xid']);
+}
+unset($sh_wap_chapter_row);
+
+$sh_wap_chapter_current_xid = 0;
+$sh_wap_chapter_uid = intval(session('pboot_ucode'));
+if ($sh_wap_chapter_uid) {
+	if (sh_reading_progress_ready($dsql)) {
+		$sh_wap_chapter_progress = sh_reading_progress_get($dsql, $sh_wap_chapter_uid, intval($id));
+		if (!empty($sh_wap_chapter_progress['progress']['chapter_id'])) {
+			$sh_wap_chapter_current_xid = intval($sh_wap_chapter_progress['progress']['chapter_id']);
+		}
+	} else {
+		$sh_wap_chapter_legacy = sh_reading_progress_legacy($dsql, $sh_wap_chapter_uid);
+		$sh_wap_chapter_current_xid = intval($sh_wap_chapter_legacy[intval($id)] ?? 0);
+	}
+}
+if ($sh_wap_chapter_current_xid) {
+	$sh_wap_chapter_progress_check = $dsql->one("select xid from ay_article where status=1 and id=$id and xid=$sh_wap_chapter_current_xid limit 1", 1);
+	if (!$sh_wap_chapter_progress_check) {
+		$sh_wap_chapter_current_xid = 0;
+	}
+}
+if (!$sh_wap_chapter_current_xid && !empty($_COOKIE['Readed']) && is_string($_COOKIE['Readed'])) {
+	if (preg_match('/(?:^|,)' . preg_quote((string) $id, '/') . '-([1-9][0-9]*)/', $_COOKIE['Readed'], $sh_wap_chapter_match)) {
+		$sh_wap_chapter_candidate = intval($sh_wap_chapter_match[1]);
+		$sh_wap_chapter_check = $dsql->one("select xid from ay_article where status=1 and id=$id and xid=$sh_wap_chapter_candidate limit 1", 1);
+		if ($sh_wap_chapter_check) {
+			$sh_wap_chapter_current_xid = $sh_wap_chapter_candidate;
+		}
+	}
+}
+
 $template='chapter.html';
 require_once(dirname(__FILE__)."/../../template/".$template);
 ?>
