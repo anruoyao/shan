@@ -1409,6 +1409,7 @@ class MemberController extends Controller
             }
 
             $xingming=post('xingming');
+            $email=isset($_POST['email'])&&is_string($_POST['email'])?trim(strip_tags($_POST['email'])):'';
             $usermobile=post('usermobile');
             $yh_ka=post('yh_ka');
             $yh_ming=post('yh_ming');
@@ -1433,6 +1434,9 @@ class MemberController extends Controller
             $idcard=str_replace(array("'",'"'),'',$idcard);
             if(!$nickname){
                 alert_back('请输入笔名！');
+            }
+            if(!$email || mb_strlen($email,'UTF-8')>100 || !preg_match('/^[A-Z0-9.!#$%&*+\/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+$/i',$email) || filter_var($email,FILTER_VALIDATE_EMAIL)===false){
+                alert_back('请输入有效的电子邮箱！');
             }
             if(preg_match('/^1[0-9]{10}$/',$nickname)){
                 alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
@@ -1482,7 +1486,8 @@ class MemberController extends Controller
                 $sql.="$k='$v',";
             }
             $sql=trim($sql,',');
-            $dsql->amd("update ay_member set $sql where ucode=$uid limit 1");
+            $sqlEmail=author_sql_text($email);
+            $dsql->amd("update ay_member set $sql,email=$sqlEmail where ucode=$uid limit 1");
             $sqlNickname=author_sql_text($nickname);
             $dsql->amd("update ay_content set author=$sqlNickname where uid=$uid");
             uf_($wximg,$uid);
@@ -1490,13 +1495,14 @@ class MemberController extends Controller
             $x='修改成功！';
             success($x,-1,3);
         } else {
-            global $xingming,$usermobile,$yh_ka,$yh_ming,$yh_hang,$wximg,$qq,$nickname,$author_bio,$idcard,$headpic;
+            global $xingming,$email,$usermobile,$yh_ka,$yh_ming,$yh_hang,$wximg,$qq,$nickname,$author_bio,$idcard,$headpic;
             $x=$dsql->one("select * from ay_member where ucode=$uid limit 1",1);
             $nickname=$x['nickname'];
             $author_bio=$x['author_bio'];
             $idcard=$x['idcard'];
             $headpic=$x['headpic'];
             $xingming=$x['xingming'];
+            $email=$x['email'];
             $usermobile=$x['usermobile'];
             $yh_ka=$x['yh_ka'];
             $yh_ming=$x['yh_ming'];

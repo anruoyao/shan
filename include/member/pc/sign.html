@@ -29,7 +29,7 @@ $missingProfile=(array)($selected['missing_profile'] ?? array());
     </div>
     <div class="aw-agreement">
         <p>签约作品为《山海书盟作品全版权非独家授权协议》所列作品。作者保留著作财产权，并可继续向其他组织或个人作非独家授权。</p>
-        <p>签约编号、签约日期、作品名称和作品 ID 由系统生成。作者真实姓名、笔名、手机号、QQ 号及账号名从作者资料带入；请先核对资料，缺项请到作者资料页补全。</p>
+        <p>签约编号、签约日期、作品名称和作品 ID 由系统生成。作者真实姓名、笔名、手机号、QQ 号及账号名从作者资料带入；邮箱为签约必填资料。请先核对资料，缺项请到作者资料页补全。</p>
         <p>合同将在作者与编辑双方确认后自动生成，并可在“我的合同”中下载。</p>
     </div>
     <div class="aw-form-actions">
@@ -59,6 +59,7 @@ $missingProfile=(array)($selected['missing_profile'] ?? array());
             $bookStatus=(int)($book['status'] ?? 0);
             $bookId=(int)($book['id'] ?? 0);
             $bookTitle=htmlspecialchars((string)($book['title'] ?? ''),ENT_QUOTES,'UTF-8');
+            $bookCover=htmlspecialchars((string)ico((string)($book['ico'] ?? '')),ENT_QUOTES,'UTF-8');
             $statusText='未签约';
             if($contractStatus==='pending_editor'){$statusText='等待编辑确认';}
             elseif($contractStatus==='pending_author'){$statusText='等待你确认';}
@@ -68,10 +69,13 @@ $missingProfile=(array)($selected['missing_profile'] ?? array());
             elseif($bookStatus!==1){$statusText=$bookStatus===2?'作品待审核':'作品未审核';}
         ?>
         <article class="aw-contract-book">
-            <div class="aw-contract-book__main">
-                <strong><?php echo $bookTitle;?></strong>
-                <span>作品 ID：<?php echo $bookId;?> · <?php echo number_format((int)($book['words'] ?? 0));?> 字</span>
-                <em><?php echo htmlspecialchars($statusText,ENT_QUOTES,'UTF-8');?></em>
+            <div class="aw-contract-book__identity">
+                <img class="aw-contract-book__cover" src="<?php echo $bookCover;?>" alt="<?php echo $bookTitle;?>封面" loading="lazy" onerror="this.onerror=null;this.src='uploads/empty.jpg';">
+                <div class="aw-contract-book__main">
+                    <strong><?php echo $bookTitle;?></strong>
+                    <span>作品 ID：<?php echo $bookId;?> · <?php echo number_format((int)($book['words'] ?? 0));?> 字</span>
+                    <em><?php echo htmlspecialchars($statusText,ENT_QUOTES,'UTF-8');?></em>
+                </div>
             </div>
             <div class="aw-contract-book__actions">
                 <?php if($bookStatus===1):?>
@@ -144,7 +148,7 @@ $missingProfile=(array)($selected['missing_profile'] ?? array());
 <?php endif;?>
 
 <style>
-.aw-contract-book-list{display:grid;gap:10px}.aw-contract-book{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px;border:1px solid #e7eaf0;border-radius:12px;background:#fff}.aw-contract-book__main{display:grid;gap:5px}.aw-contract-book__main strong{font-size:16px}.aw-contract-book__main span,.aw-contract-book__main em{font-size:13px;color:#758096;font-style:normal}.aw-contract-book__actions{display:flex;flex-wrap:wrap;gap:8px}.aw-contract-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-top:18px}.aw-contract-preview{max-height:75vh;overflow:auto;padding:18px;background:#f5f6f8;border-radius:12px}.aw-contract-sheet{max-width:780px;margin:0 auto;padding:48px 56px;background:#fff;color:#252525;box-shadow:0 4px 24px rgba(20,30,50,.08);font-family:"Songti SC",SimSun,serif;font-size:15px;line-height:1.9}.aw-contract-sheet p{margin:0 0 8px}.aw-contract-sheet .contract-table{width:100%;border-collapse:collapse}.aw-contract-sheet td{border:1px solid #d9dce3;padding:6px;vertical-align:top}.aw-contract-sheet td p{margin:0}.aw-form-note--warning{color:#9b5b00;background:#fff8e8;border-radius:10px;padding:12px 14px}.aw-form-note--warning a{margin-left:8px}
+.aw-contract-book-list{display:grid;gap:10px}.aw-contract-book{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid #e7eaf0;border-radius:12px;background:#fff;transition:border-color .18s ease,box-shadow .18s ease}.aw-contract-book:hover{border-color:#cbd8ec;box-shadow:0 6px 18px rgba(35,62,103,.07)}.aw-contract-book__identity{display:flex;align-items:center;gap:14px;min-width:0;flex:1}.aw-contract-book__cover{display:block;width:54px;height:74px;flex:none;object-fit:cover;border-radius:6px;background:#f0f2f6;box-shadow:0 3px 9px rgba(30,45,70,.15)}.aw-contract-book__main{display:grid;gap:5px;min-width:0}.aw-contract-book__main strong{font-size:16px;overflow-wrap:anywhere}.aw-contract-book__main span,.aw-contract-book__main em{font-size:13px;color:#758096;font-style:normal}.aw-contract-book__main em{color:#4b6b99}.aw-contract-book__actions{display:flex;flex-wrap:wrap;gap:8px}.aw-contract-confirm{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-top:18px}.aw-contract-preview{max-height:75vh;overflow:auto;padding:18px;background:#f5f6f8;border-radius:12px}.aw-contract-sheet{max-width:780px;margin:0 auto;padding:48px 56px;background:#fff;color:#252525;box-shadow:0 4px 24px rgba(20,30,50,.08);font-family:"Songti SC",SimSun,serif;font-size:15px;line-height:1.9}.aw-contract-sheet p{margin:0 0 8px}.aw-contract-sheet .contract-table{width:100%;border-collapse:collapse}.aw-contract-sheet td{border:1px solid #d9dce3;padding:6px;vertical-align:top}.aw-contract-sheet td p{margin:0}.aw-form-note--warning{color:#9b5b00;background:#fff8e8;border-radius:10px;padding:12px 14px}.aw-form-note--warning a{margin-left:8px}
 @media(max-width:700px){.aw-contract-book{align-items:flex-start;flex-direction:column}.aw-contract-sheet{padding:24px 18px;font-size:14px}}
 </style>
 {include file=../../../include/member/pc/footer.html}

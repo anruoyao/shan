@@ -7,7 +7,7 @@ function book_contract_profile($uid)
     if (!$uid) {
         return array();
     }
-    $row = $dsql->one("select ucode,username,nickname,usermobile,qq,xingming,sign from ay_member where ucode=$uid limit 1", 1);
+    $row = $dsql->one("select ucode,username,email,nickname,usermobile,qq,xingming,sign from ay_member where ucode=$uid limit 1", 1);
     return is_array($row) ? $row : array();
 }
 
@@ -36,6 +36,16 @@ function book_contract_profile_missing($profile)
         if (trim((string) ($profile[$field] ?? '')) === '') {
             $missing[] = $label;
         }
+    }
+    return $missing;
+}
+
+function book_contract_profile_required_missing($profile)
+{
+    $missing = book_contract_profile_missing($profile);
+    $email = trim((string) ($profile['email'] ?? ''));
+    if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+        $missing[] = '邮箱';
     }
     return $missing;
 }
@@ -909,7 +919,7 @@ function book_contract_start($bookId, $actorType, $actorUid)
             return array('ok' => false, 'message' => '只能为自己的作品申请签约');
         }
         $profile = book_contract_profile($actorUid);
-        $missing = book_contract_profile_missing($profile);
+        $missing = book_contract_profile_required_missing($profile);
         if ($missing) {
             $dsql->query('ROLLBACK');
             return array('ok' => false, 'message' => '请先到作者资料补全：' . implode('、', $missing));
@@ -991,7 +1001,7 @@ function book_contract_agree($contractId, $side, $actorUid)
     }
     $book = book_contract_book((int) $record['book_id']);
     $profile = book_contract_profile((int) $record['author_uid']);
-    $missing = book_contract_profile_missing($profile);
+    $missing = book_contract_profile_required_missing($profile);
     if ($missing) {
         $dsql->query('ROLLBACK');
         return array('ok' => false, 'message' => '作者资料缺少：' . implode('、', $missing) . '，请补全后重新确认');
@@ -1120,7 +1130,7 @@ function book_contract_author_books($authorUid)
         return array();
     }
     $profile = book_contract_profile($authorUid);
-    $missingProfile = book_contract_profile_missing($profile);
+    $missingProfile = book_contract_profile_required_missing($profile);
     $wordTotals = author_book_word_totals($authorUid);
     $books = (array) $dsql->all("select id,title,status,gtype,subscode,ico,description from ay_content where uid=$authorUid and status in(0,1,2) order by id desc", 1);
     foreach ($books as &$book) {

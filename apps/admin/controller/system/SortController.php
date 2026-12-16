@@ -42,13 +42,21 @@ class SortController extends Controller
     	}
     	$force='';
     	$mode=gpvar('mode');
-    	$key=gpvar('key');
+		if(isset($_GET['key'])&&is_string($_GET['key'])){
+			$rawKey=trim(strip_tags($_GET['key']));
+			$rawKey=preg_replace('/[\x00-\x1F\x7F]/u','',$rawKey);
+			$rawKey=mb_substr(is_string($rawKey)?$rawKey:'',0,100,'UTF-8');
+			$key=addslashes($rawKey);
+		}else{
+			$rawKey='';
+			$key=gpvar('key');
+		}
     	if($pan){
 
     	}else{
 	    	if($key){
 	    		$OnePAGE_NUM=400;
-	    		$keysql="where title like '%$key%'";
+			$keysql=$mode==5?"and title like '%$key%'":"where title like '%$key%'";
 	    	}
 	    	if($mode==1){
 	    		$modesql='where status in(0,1) and istop=1';
@@ -287,7 +295,7 @@ class SortController extends Controller
 				</tr>';
 	    	}
 	    	if($mode){
-	    		$pageurl='?p=/Sort/index/mode/'.$mode.'&page=';
+			$pageurl='?p=/Sort/index/mode/'.$mode.($mode==5&&$rawKey!==''?'&key='.rawurlencode($rawKey):'').'&page=';
 	    	}else{
 	    		$pageurl='?p=/Sort/index/&page=';
 	    	}
@@ -580,7 +588,14 @@ class SortController extends Controller
 	    }else if($mode==6){
 			require_once dirname(__DIR__,4).'/include/chapter-publish.fun.php';
 			$publishFilter=sh_chapter_not_awaiting_publication_sql();
-			$x=$dsql->one("select count(*) from ay_article where status=2",1);
+			$updatedSelect=sh_article_updated_at_ready($dsql)?',ay_article.updated_at as updated_at':'';
+			$chapterSearchJoin='';
+			$chapterSearchWhere='';
+			if($key!==''){
+				$chapterSearchJoin=' inner join ay_content c on c.id=ay_article.id';
+				$chapterSearchWhere=" and c.title like '%$key%'";
+			}
+			$x=$dsql->one("select count(*) from ay_article$chapterSearchJoin where ay_article.status=2$chapterSearchWhere",1);
 			$total=$x["count(*)"];
 			$pagenum=ceil($total/$OnePAGE_NUM);
 			$page?'':$page='1';
@@ -588,8 +603,7 @@ class SortController extends Controller
 			$prepg=$page-1;
 			$nextpg=($page==$pagenum?0:$page+1);
 			$offset=($page-1)*$OnePAGE_NUM;
-			$updatedSelect=sh_article_updated_at_ready($dsql)?',updated_at':'';
-			$dd=$dsql->all("select xid,id,xtitle,sorting,status$updatedSelect,$publishFilter as can_preview from ay_article where status=2 order by xid desc limit $offset,$OnePAGE_NUM",1);
+			$dd=$dsql->all("select ay_article.xid,ay_article.id,ay_article.xtitle,ay_article.sorting,ay_article.status$updatedSelect,$publishFilter as can_preview from ay_article$chapterSearchJoin where ay_article.status=2$chapterSearchWhere order by ay_article.xid desc limit $offset,$OnePAGE_NUM",1);
 			foreach($dd as $xx){
 				$xid=$xx[xid];
 				$id=$xx[id];
@@ -634,7 +648,7 @@ class SortController extends Controller
 					</td>
 				</tr>';
 	    	}
-	    	$pageurl='?p=/Sort/index/mode/6&page=';
+			$pageurl='?p=/Sort/index/mode/6'.($rawKey!==''?'&key='.rawurlencode($rawKey):'').'&page=';
 	    	if(!$total){
 	    		$xid=669977;
 	    	}
