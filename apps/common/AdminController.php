@@ -158,7 +158,8 @@ class AdminController extends Controller
             $URL_='';
         }
         
-        if (session('id') == 1 || in_array(URL, $levals) || in_array($path2, $levals) || in_array($path1, $public_path) || in_array($path2, $public_path) || $URL_) {
+        $book_contract_access = $path2 === '/admin/BookContract/index' && in_array('/BookContract/index', $levals);
+        if (session('id') == 1 || in_array(URL, $levals) || in_array($path2, $levals) || in_array($path1, $public_path) || in_array($path2, $public_path) || $URL_ || $book_contract_access) {
             return true;
         } else {
             error('您的账号权限不足，您无法执行该操作！');

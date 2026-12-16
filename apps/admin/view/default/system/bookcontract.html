@@ -1,0 +1,49 @@
+{include file='common/head.html'}
+<div class="layui-body">
+    <div class="layui-tab layui-tab-brief">
+        <ul class="layui-tab-title">
+            {$contract_tabs}
+        </ul>
+        <div class="layui-tab-content">
+            <div class="loc">内容管理&nbsp;&gt;&nbsp;签约工作台</div>
+            <?php if($contract_type==='unsigned'):?>
+            <div class="layui-text" style="margin:12px 0 18px;color:#777">编辑可为负责的已审核作品发起签约。发起后作者必须在作者后台确认，双方同意后系统才生成合同。</div>
+            <?php elseif($contract_type==='apply'):?>
+            <div class="layui-text" style="margin:12px 0 18px;color:#777">作者申请由编辑确认；编辑发起的申请需要作者在作者后台确认。合同在双方都同意后自动生成。</div>
+            <?php else:?>
+            <div class="layui-text" style="margin:12px 0 18px;color:#777">当前及历史签约记录。只有总管理员（ucode 10001）可以将有效合同设为“已取消”。</div>
+            <?php endif;?>
+
+            <table class="layui-table">
+                <thead>
+                    <tr>
+                        <th>作品 ID</th>
+                        <th>作品名称</th>
+                        <th>作者</th>
+                        <th>签约状态</th>
+                        <th>合同编号</th>
+                        <th>申请时间</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>{$contract_rows}</tbody>
+            </table>
+            <div class="layui-text" style="margin:8px 0;color:#777">共 {$contract_total} 条记录</div>
+            {$contract_pager}
+
+            <?php if($this->getVar('contract_preview_html')):?>
+            <section class="book-contract-preview-panel">
+                <h2>合同预览</h2>
+                <div class="book-contract-preview"><?php echo $this->getVar('contract_preview_html');?></div>
+            </section>
+            <?php endif;?>
+            <?php if($contract_manual_form):?>
+            {$contract_manual_form}
+            <?php endif;?>
+        </div>
+    </div>
+</div>
+<style>
+.book-contract-action{display:inline-block;margin:2px 3px 2px 0}.book-contract-pager{display:flex;gap:6px;margin:18px 0}.book-contract-pager a{padding:5px 9px;border:1px solid #e5e7eb;border-radius:4px;color:#333}.book-contract-pager a.active{background:#1e9fff;color:#fff;border-color:#1e9fff}.book-contract-preview-panel{margin:26px 0}.book-contract-preview-panel h2{font-size:18px;margin-bottom:12px}.book-contract-preview{max-height:75vh;overflow:auto;padding:18px;background:#f5f6f8}.aw-contract-sheet{max-width:780px;margin:0 auto;padding:48px 56px;background:#fff;color:#252525;box-shadow:0 4px 24px rgba(20,30,50,.08);font-family:"Songti SC",SimSun,serif;font-size:15px;line-height:1.9}.aw-contract-sheet p{margin:0 0 8px}.aw-contract-sheet .contract-table{width:100%;border-collapse:collapse}.aw-contract-sheet td{border:1px solid #d9dce3;padding:6px;vertical-align:top}.book-contract-manual{margin:26px 0;padding:18px;border:1px solid #e5e7eb;border-radius:8px;background:#fff}.book-contract-manual h2{font-size:18px}.book-contract-manual p{color:#777}.book-contract-manual-grid{display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));gap:14px;margin:16px 0}.book-contract-manual-grid label{display:grid;gap:6px}.book-contract-manual-grid label span{font-weight:600}@media(max-width:700px){.book-contract-manual-grid{grid-template-columns:1fr}}
+</style>
+{include file='common/foot.html'}

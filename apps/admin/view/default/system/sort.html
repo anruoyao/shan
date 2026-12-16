@@ -3,6 +3,11 @@
     <div class="layui-tab layui-tab-brief">
         <ul class="layui-tab-title">
             <li class="layui-this"><a href="?p=/Sort/index">内容管理</a></li>
+            <li><a href="?p=/BookContract/index&type=signed">签约</a></li>
+            <li><a href="?p=/BookContract/index&type=apply">申请签约</a></li>
+            <li><a href="?p=/BookContract/index&type=unsigned">未签约</a></li>
+            <li{if([$pbarr.mode]==5)} class="layui-this"{/if}><a href="?p=/Sort/index/mode/5">未审核</a></li>
+            <li{if([$pbarr.mode]==6)} class="layui-this"{/if}><a href="?p=/Sort/index/mode/6">待审章节</a></li>
             {if(![$pbarr.xid])}
             <li><a href="?p=/Sort/gfmonth">月度稿费汇总</a></li>
             {/if}

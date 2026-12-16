@@ -1,5 +1,14 @@
 # 数据库升级
 
+## 2026-12-16 作品签约与合同生成
+
+- 本地或目标环境先备份数据库，再执行 `upgrade/sql/20261216_book_contract.sql`。脚本新增 `ay_book_contract`，把现有签约作者名下已审核的作品按历史已签约记录导入；不会改写 `ay_member.sign`、作品归属或渠道字段。脚本可重复执行。
+- 部署代码和 `include/member/contracts/template.docx` 后，在 PHP 7.4+、ZipArchive 与 SimpleXML 可用且 `uploads` 可写的环境执行 `php upgrade/tools/20261216_book_contract_backfill.php`，为导入的历史签约记录生成合同文件。缺少的作者资料会在合同中标为“请人工填写”，不伪造身份信息。文件保存在受限访问的 `uploads/contracts/`，只能通过登录后的作者/编辑合同页下载。
+- Apache 环境由程序写入目录级拒绝规则。若目标环境使用 Nginx，还需在站点 `server` 配置中加入 `location ^~ /uploads/contracts/ { deny all; }`，防止绕过登录下载路由直取文件。
+- 作者申请入口为 `/index.php?p=/member/sign`，合同记录为 `/index.php?p=/member/contracts`；编辑入口为 `/admin.php?p=/BookContract/index`。编辑发起后作者需确认；作者发起后编辑需确认。双方确认成功后保存资料快照并自动生成合同。历史合同缺少的作者红字资料可由有权编辑在“签约”栏目补填并重新生成。只有 `ucode=10001` 能取消有效签约状态。
+- 后台权限随现有 `/Sort/index` 角色权限增补，只显示给已有内容管理权限的角色。`未审核` 和 `待审章节` 两栏沿用现有后台书籍/章节审核入口。
+- 回滚前先恢复代码，再执行 `upgrade/sql/20261216_book_contract_rollback.sql`，撤销新增菜单和角色入口。为保留合同及签约状态，回滚不会删除 `ay_book_contract` 或已生成文件；确认备份后如需彻底清理，应单独归档并人工删除该表和 `uploads/contracts/`。
+
 ## 2026-12-14 排行榜日/周/月/总榜
 
 - 发布前备份 `ay_member_buy` 和 `ay_member_stow`，再执行 `upgrade/sql/20261214_rank_periods.sql`。脚本可重复执行，只增加周期榜查询索引，不修改订单、收藏或作品数据。

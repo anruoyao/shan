@@ -14,6 +14,7 @@ use core\basic\Url;
 
 $x=ROOT_PATH.'/i'.'nc'.'l'.'ud'.'e/me'.'m'.'ber/inc'.'lude/m'.'e'.'mbe'.'r.f'.'u'.'n.php';
 require_once($x);
+require_once ROOT_PATH . '/include/member/include/book-contract.fun.php';
 
 class MemberController extends Controller
 {
@@ -1291,8 +1292,100 @@ class MemberController extends Controller
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+            author_require_csrf();
+            $action = post('contract_action');
+            if ($action === 'request') {
+                if ((int) post('terms_agreed', 'int') !== 1) {
+                    error('请先确认并同意作品非独家授权协议！', pbcode('member', 'sign'), 3);
+                }
+                $result = book_contract_start(post('book_id', 'int'), 'author', $uid);
+            } elseif ($action === 'agree' || $action === 'reject') {
+                if ($action === 'agree' && (int) post('terms_agreed', 'int') !== 1) {
+                    error('请先确认并同意作品非独家授权协议！', pbcode('member', 'sign'), 3);
+                }
+                $contractId = post('contract_id', 'int');
+                $result = $action === 'agree'
+                    ? book_contract_agree($contractId, 'author', $uid)
+                    : book_contract_reject($contractId, 'author', $uid);
+            } else {
+                $result = array('ok' => false, 'message' => '操作无效');
+            }
+            if (empty($result['ok'])) {
+                error($result['message'] ?? '操作失败', pbcode('member', 'sign'), 3);
+            }
+            success(!empty($result['signed']) ? '双方已确认，合同已生成！' : '操作成功！', pbcode('member', 'sign'), 3);
+        }
         $sign_conditions=author_sign_conditions($uid);
+        $sign_conditions['books'] = book_contract_author_books((int) $uid);
+        $sign_conditions['contracts'] = book_contract_record_list((int) $uid);
+        $sign_conditions['pending'] = array();
+        foreach ($sign_conditions['contracts'] as $contract) {
+            if ((string) $contract['status'] === 'pending_author') {
+                $sign_conditions['pending'][] = $contract;
+            }
+        }
+        $selectedBookId = isset($_GET['book_id']) ? author_object_id($_GET['book_id']) : 0;
+        $sign_conditions['selected_book'] = array();
+        $sign_conditions['preview_html'] = '';
+        $sign_conditions['csrf_token'] = author_csrf_token();
+        if ($selectedBookId) {
+            foreach ($sign_conditions['books'] as $book) {
+                if ((int) $book['id'] === $selectedBookId) {
+                    $sign_conditions['selected_book'] = $book;
+                    $profile = book_contract_profile((int) $uid);
+                    $date = date('Y-m-d');
+                    $contractNo = $selectedBookId . '-' . date('Ymd');
+                    $snapshot = book_contract_snapshot($book, $profile, $contractNo, $date);
+                    $sign_conditions['preview_html'] = book_contract_preview_html($snapshot);
+                    break;
+                }
+            }
+        }
         $this->tpl(__FUNCTION__);
+    }
+
+    public function contracts()
+    {
+        global $author_contracts;
+        $uid = session('pboot_ucode');
+        if (!$uid) {
+            error('未登录！', pbcode('member', 'login'), 3);
+        }
+        $author_contracts = book_contract_record_list((int) $uid, 500);
+        $this->tpl(__FUNCTION__);
+    }
+
+    public function hetongqianshu()
+    {
+        if (!session('pboot_ucode')) {
+            error('未登录！', pbcode('member', 'login'), 3);
+        }
+        location('?p=/member/contracts');
+    }
+
+    public function contract_file()
+    {
+        $uid = session('pboot_ucode');
+        if (!$uid) {
+            error('未登录！', pbcode('member', 'login'), 3);
+        }
+        $contractId = isset($_GET['contract_id']) ? author_object_id($_GET['contract_id']) : 0;
+        $record = $contractId ? $this->bookContractRecord($contractId, (int) $uid, 'author') : array();
+        if (!$record || !in_array((string) $record['status'], array('signed', 'cancelled'), true)) {
+            http_response_code(404);
+            exit('合同不存在或无权访问');
+        }
+        book_contract_stream_file((string) $record['contract_file']);
+    }
+
+    private function bookContractRecord($contractId, $actorUid, $side)
+    {
+        global $dsql;
+        $contractId = (int) $contractId;
+        $actorUid = (int) $actorUid;
+        $side = $side === 'author' ? 'author_uid' : 'editor_ucode';
+        return $dsql->one("select * from ay_book_contract where id=$contractId and $side=$actorUid limit 1", 1);
     }
 
     public function info()
@@ -1422,7 +1515,7 @@ class MemberController extends Controller
     {
         $template=$tpl.'.html';
         // 作者中心已改版为响应式工作台，移动端同样使用 PC 模板，避免刷新后回退到旧版 WAP 页面
-        $authorTpls=array('ucenter','yc','yc_add','yc_edit','yc_chapter','yc_comments','yc_gf','yc_info','info','author_level','gf','sign','drafts');
+        $authorTpls=array('ucenter','yc','yc_add','yc_edit','yc_chapter','yc_comments','yc_gf','yc_info','info','author_level','gf','sign','contracts','drafts');
         $tplName=basename($template,'.html');
         if(is_mobile() && ($forceWap || !in_array($tplName,$authorTpls,true))){
             $pw='wap';

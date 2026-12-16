@@ -371,12 +371,13 @@ function author_topbar($mode='author'){
 	$xxx.='<a href="'.$base.'">首页</a>';
 	if($isMember){
 		$xxx.='<a href="'.pbcode('member','ucenter').'">作者中心</a>';
+		$xxx.='<a href="'.pbcode('member','contracts').'">我的合同</a>';
 		$xxx.='<a href="'.$base.'jieshao.html">作家福利</a>';
 		$xxx.='<a href="'.$base.'connect.html">联系编辑</a>';
 	}else{
 		$xxx.='<a href="'.$base.'jieshao.html">作家福利</a>';
 		$xxx.='<a href="'.pbcode('member','yc').'">作品管理</a>';
-		$xxx.='<a href="'.pbcode('member','index').'">个人中心</a>';
+		$xxx.='<a href="'.pbcode('member','sign').'">作品签约</a>';
 		$xxx.='<a href="'.$base.'connect.html">联系编辑</a>';
 	}
 	$xxx.='</nav>';
@@ -1083,6 +1084,8 @@ function lnav(){
 			'gf'=>($my=='gf' || $my=='yc_gf'),
 			'yc_add'=>($my=='yc_add'),
 			'drafts'=>($my=='drafts'),
+			'sign'=>($my=='sign'),
+			'contracts'=>($my=='contracts' || $my=='contract_file'),
 			'look'=>($my=='look'),
 			'fav'=>($my=='fav'),
 			'good'=>($my=='good'),
@@ -1114,11 +1117,14 @@ function lnav(){
 		}
 		$xxx.=$item('gf',$needLogin?$loginUrl:pbcode('member','gf'),'wallet','稿费收入',$needLogin);
 		$xxx.='</ul>';
+		$xxx.='<p class="aw-nav__label">签约服务</p><ul>';
+		$xxx.=$item('sign',$needLogin?$loginUrl:pbcode('member','sign'),'star','申请签约',$needLogin);
+		$xxx.=$item('contracts',$needLogin?$loginUrl:pbcode('member','contracts'),'book','我的合同',$needLogin);
+		$xxx.='</ul>';
 		$xxx.='<p class="aw-nav__label">作者设置</p><ul>';
 		$xxx.=$item('author_level',$needLogin?$loginUrl:pbcode('member','author_level'),'star','作家等级',$needLogin);
 		$xxx.=$item('info',$needLogin?$loginUrl:pbcode('member','info'),'user','作者资料',$needLogin);
 		$xxx.='</ul>';
-		$xxx.='<div class="aw-nav__cross"><a href="'.($needLogin?$loginUrl:pbcode('member','index')).'">'.aw_icon('user').'<span>个人中心</span>'.aw_icon('arrow').'</a></div>';
 		if($uid){
 			$xxx.='<div class="aw-nav__logout"><ul>'.$item('logout',pbcode('member','logout'),'logout','安全退出').'</ul></div>';
 		}else{
@@ -1179,7 +1185,8 @@ function member_lnav(){
 		'money'=>($my=='money' || $my=='pay'),
 		'vip'=>($my=='vip'),
 		'tg'=>($my=='tg'),
-		'umodify'=>($my=='umodify')
+		'umodify'=>($my=='umodify'),
+		'contracts'=>($my=='contracts' || $my=='contract_file')
 	);
 	$item=function($key,$href,$icon,$label,$lock=false) use ($isActive){
 		$cls=!empty($isActive[$key])?' class="is-active"':'';
@@ -1206,6 +1213,7 @@ function member_lnav(){
 	$xxx.=$item('vip',$vipUrl,'spark','VIP专区',$needLogin || $payoff);
 	$xxx.=$item('tg',$needLogin?$loginUrl:pbcode('member','tg'),'bell','通知公告',$needLogin);
 	$xxx.=$item('umodify',$needLogin?$loginUrl:pbcode('member','umodify'),'edit','修改资料',$needLogin);
+	$xxx.=$item('contracts',$needLogin?$loginUrl:pbcode('member','contracts'),'book','我的合同',$needLogin);
 	$xxx.='</ul>';
 	$xxx.='<div class="aw-nav__cross"><a href="'.($needLogin?$loginUrl:pbcode('member','ucenter')).'">'.aw_icon('book').'<span>作者中心</span>'.aw_icon('arrow').'</a></div>';
 	if($uid){
