@@ -25,6 +25,7 @@ class BookContractController extends Controller
         $keywordSql = addslashes($keyword);
         $titleFilter = $keyword !== '' ? " AND c.title LIKE '%$keywordSql%'" : '';
         $csrf = $this->csrfToken();
+        $formcheck = (string) session('formcheck');
 
         if (isset($_GET['download'])) {
             $contractId = isset($_GET['contract_id']) ? (int) $_GET['contract_id'] : 0;
@@ -128,13 +129,13 @@ class BookContractController extends Controller
         $this->assign('contract_type', $type);
         $this->assign('contract_keyword', $keyword);
         $this->assign('contract_tabs', $this->tabs($type, $tabCounts, $keyword));
-        $this->assign('contract_rows', $this->renderRows((array) $rows, $type, $ucode, $csrf, $keyword));
+        $this->assign('contract_rows', $this->renderRows((array) $rows, $type, $ucode, $csrf, $keyword, $formcheck));
         $this->assign('contract_pager', $this->pager($type, $page, (int) ceil($total / $pageSize), $keyword));
         $this->assign('contract_total', $total);
         $this->assign('contract_csrf', htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8'));
         $this->assign('contract_admin', $ucode === 10001);
         $this->assign('contract_preview_html', $this->previewHtml(isset($_GET['preview_id']) ? (int) $_GET['preview_id'] : 0, $ucode));
-        $this->assign('contract_manual_form', $this->manualForm(isset($_GET['manual_id']) ? (int) $_GET['manual_id'] : 0, $ucode, $csrf, $type, $keyword));
+        $this->assign('contract_manual_form', $this->manualForm(isset($_GET['manual_id']) ? (int) $_GET['manual_id'] : 0, $ucode, $csrf, $type, $keyword, $formcheck));
         $this->display('system/bookcontract.html');
     }
 
@@ -212,7 +213,7 @@ class BookContractController extends Controller
         return $html;
     }
 
-    private function renderRows($rows, $type, $ucode, $csrf, $keyword)
+    private function renderRows($rows, $type, $ucode, $csrf, $keyword, $formcheck)
     {
         $html = '';
         foreach ($rows as $row) {
@@ -226,16 +227,16 @@ class BookContractController extends Controller
             $snapshot = $type === 'unsigned' ? array() : book_contract_decode_snapshot($row['contract_data'] ?? '');
             $actions = '';
             if ($type === 'unsigned') {
-                $actions .= $this->postButton('start', 0, $bookId, '发起签约', $type, $csrf, 'layui-btn-normal', $keyword);
+                $actions .= $this->postButton('start', 0, $bookId, '发起签约', $type, $csrf, 'layui-btn-normal', $keyword, $formcheck);
             } else {
                 $actions .= '<a class="layui-btn layui-btn-xs layui-btn-primary" href="?p=/BookContract/index&type=' . rawurlencode($type) . '&preview_id=' . $contractId . ($keyword !== '' ? '&key=' . rawurlencode($keyword) : '') . '">合同预览</a>';
                 if ($status === 'pending_editor') {
-                    $actions .= $this->postButton('approve', $contractId, 0, '确认签约', $type, $csrf, 'layui-btn-normal', $keyword);
-                    $actions .= $this->postButton('reject', $contractId, 0, '拒绝申请', $type, $csrf, 'layui-btn-danger', $keyword);
+                    $actions .= $this->postButton('approve', $contractId, 0, '确认签约', $type, $csrf, 'layui-btn-normal', $keyword, $formcheck);
+                    $actions .= $this->postButton('reject', $contractId, 0, '拒绝申请', $type, $csrf, 'layui-btn-danger', $keyword, $formcheck);
                 } elseif ($status === 'pending_author') {
                     $actions .= '<span class="layui-badge layui-bg-orange">等待作者确认</span>';
                 } elseif ($status === 'signed' && (int) $ucode === 10001) {
-                    $actions .= $this->postButton('cancel', $contractId, 0, '取消签约状态', $type, $csrf, 'layui-btn-danger', $keyword);
+                    $actions .= $this->postButton('cancel', $contractId, 0, '取消签约状态', $type, $csrf, 'layui-btn-danger', $keyword, $formcheck);
                 }
                 if (in_array($status, array('signed', 'cancelled'), true) && !empty($row['contract_file'])) {
                     $actions .= '<a class="layui-btn layui-btn-xs" href="?p=/BookContract/index&type=' . rawurlencode($type) . '&download=1&contract_id=' . $contractId . ($keyword !== '' ? '&key=' . rawurlencode($keyword) : '') . '">下载合同</a>';
@@ -257,13 +258,14 @@ class BookContractController extends Controller
         return $html;
     }
 
-    private function postButton($action, $contractId, $bookId, $label, $type, $csrf, $class, $keyword)
+    private function postButton($action, $contractId, $bookId, $label, $type, $csrf, $class, $keyword, $formcheck)
     {
         $confirm = in_array($action, array('reject', 'cancel'), true)
             ? ' onclick="return confirm(\'' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '？\')"'
             : '';
         return '<form method="post" action="?p=/BookContract/index&type=' . rawurlencode($type) . '" class="book-contract-action">'
             . '<input type="hidden" name="book_contract_csrf" value="' . htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') . '">'
+            . '<input type="hidden" name="formcheck" value="' . htmlspecialchars($formcheck, ENT_QUOTES, 'UTF-8') . '">'
             . '<input type="hidden" name="contract_action" value="' . htmlspecialchars($action, ENT_QUOTES, 'UTF-8') . '">'
             . '<input type="hidden" name="contract_id" value="' . (int) $contractId . '">'
             . '<input type="hidden" name="book_id" value="' . (int) $bookId . '">'
@@ -331,7 +333,7 @@ class BookContractController extends Controller
         return book_contract_preview_html($snapshot);
     }
 
-    private function manualForm($contractId, $ucode, $csrf, $type, $keyword)
+    private function manualForm($contractId, $ucode, $csrf, $type, $keyword, $formcheck)
     {
         if (!$contractId) {
             return '';
@@ -354,6 +356,7 @@ class BookContractController extends Controller
             . '<p>签约日期、合同编号、作品名称和作品 ID 由系统生成。请核实并补全作者资料；保存后会重新生成该历史合同。</p>'
             . '<form method="post" action="?p=/BookContract/index&type=' . $formType . '">'
             . '<input type="hidden" name="book_contract_csrf" value="' . htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') . '">'
+            . '<input type="hidden" name="formcheck" value="' . htmlspecialchars($formcheck, ENT_QUOTES, 'UTF-8') . '">'
             . '<input type="hidden" name="contract_action" value="manual">'
             . '<input type="hidden" name="contract_id" value="' . (int) $contractId . '">'
             . '<input type="hidden" name="type" value="' . $formType . '">'
