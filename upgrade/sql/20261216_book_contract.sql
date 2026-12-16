@@ -47,7 +47,7 @@ WHERE c.`uid`>4
   );
 
 SET @book_contract_menu_code := (
-  SELECT CONCAT('M', LPAD(COALESCE(MAX(CAST(SUBSTRING(`mcode`,2) AS UNSIGNED)), 0) + 1, 3, '0'))
+  SELECT CONCAT('M', COALESCE(MAX(CAST(SUBSTRING(`mcode`,2) AS UNSIGNED)), 0) + 1)
   FROM `ay_menu`
   WHERE `mcode` REGEXP '^M[0-9]+$'
 );
