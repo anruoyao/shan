@@ -33,4 +33,22 @@ WAP 小说详情页改版，2026-11-29。
 
 恢复时还原 `wap/include/contents/index.php`、`wap/template/header_inner.html`、`wap/template/book.html` 的备份并清理对应模板缓存，新增文件可以保留，旧模板不会引用它们。没有数据库结构或数据回滚操作。
 
-本次仅完成本地修改，未部署到服务器；没有服务器上一版本快照，尚未完成服务器基线补丁验证。
+上述 2026-11-29 改版说明记录的是当时仅完成本地修改、尚未部署服务器的状态；本次 2026-12-15 资源加载修复已另行完成正式环境部署，具体见下文。
+
+## 2026-12-15 正式环境资源加载修复
+
+对照 `757e3a8`（初版详情样式）和 `96edcf1`（签约标识调整）后确认，现有 CSS 仍包含按钮排列、作者封面和编辑头像的尺寸限制。正式环境的 CSS、JS 文件与仓库一致，故障是 Nginx 的 `book/books` API 重写误匹配了 `/wap/style/` 下两个 `book-detail*` 文件，导致它们返回 404 HTML。无需回退样式或业务功能。
+
+| 文件 | 目的 |
+|---|---|
+| `deploy/nginx-wap-book-assets.conf` | 只让详情页的 CSS、JS 跳过 URL 重写；不改原 API 路由。 |
+| `wap/template/header_inner.html` | CSS 切到 `v=20261215a`，仍只在小说详情页加载。 |
+| `wap/template/book.html` | JS 切到同一版本，避开浏览器和 CDN 缓存的旧 404。 |
+
+部署时先备份两个模板，将配置片段安装为 `/www/server/panel/vhost/nginx/extension/shbook.top/wap-book-assets.conf`。站点的 `server` 块必须在原 API 重写之前加载该目录。运行 `/www/server/nginx/sbin/nginx -t`，通过后用 `-s reload` 平滑重载。确认 `/wap/style/css/book-detail-ui.css?v=20261215a` 和 `/wap/style/js/book-detail.js?v=20261215a` 分别返回 `200 text/css`、`200 application/javascript` 后，再覆盖两个模板。本次详情页直接读取模板，未清理全站缓存。
+
+回滚时从备份还原两个模板，撤下本次新增的配置片段，再校验并重载 Nginx。正式环境原模板备份位于 `/var/backups/shbook-wap-detail-20261215.yZGR8jtN/original`。未涉及渠道或数据库。
+
+公网验证：`/wap/?pbcode/contents/22/9248.html` 已引用新版本，两份资源返回正确的 MIME 类型，响应内容与仓库文件一致。WAP 首页、该书目录及第一章也返回 200。
+
+使用 Chromium 手机模拟验证 320、360、402、430 像素宽度：四个互动按钮同排，作者封面为 29 × 39 像素，编辑头像大小正常，底栏固定且页面无横向溢出；简介展开、收起和书籍荣誉提示正常。未提交真实投票或打赏。原有 `/axd/` 广告脚本 MIME 警告不属于本次修复范围。
