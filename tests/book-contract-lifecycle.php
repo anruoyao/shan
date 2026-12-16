@@ -60,6 +60,7 @@ class ContractLifecycleFixtureDb
     );
     public $contract;
     public $nextContractId = 112233;
+    public $nextInitiatorType = 'editor';
 
     public function query($sql)
     {
@@ -88,16 +89,17 @@ class ContractLifecycleFixtureDb
     public function amd($sql)
     {
         if (strpos($sql, 'insert into ay_book_contract') === 0) {
+            $authorInitiated = $this->nextInitiatorType === 'author';
             $this->contract = array(
                 'id' => $this->nextContractId,
                 'book_id' => $this->book['id'],
                 'author_uid' => $this->book['uid'],
                 'editor_ucode' => $this->book['ucode'],
-                'initiator_type' => 'editor',
-                'initiator_uid' => $this->book['ucode'],
-                'status' => 'pending_author',
-                'author_agreed_at' => null,
-                'editor_agreed_at' => date('Y-m-d H:i:s'),
+                'initiator_type' => $this->nextInitiatorType,
+                'initiator_uid' => $authorInitiated ? $this->book['uid'] : $this->book['ucode'],
+                'status' => $authorInitiated ? 'pending_editor' : 'pending_author',
+                'author_agreed_at' => $authorInitiated ? date('Y-m-d H:i:s') : null,
+                'editor_agreed_at' => $authorInitiated ? null : date('Y-m-d H:i:s'),
                 'source' => 'workflow',
                 'created_at' => date('Y-m-d H:i:s'),
                 'contract_no' => '',
@@ -106,6 +108,8 @@ class ContractLifecycleFixtureDb
             );
         } elseif (strpos($sql, 'update ay_book_contract set author_agreed_at=NOW()') === 0) {
             $this->contract['author_agreed_at'] = date('Y-m-d H:i:s');
+        } elseif (strpos($sql, 'update ay_book_contract set editor_ucode=IF') === 0) {
+            $this->contract['editor_agreed_at'] = date('Y-m-d H:i:s');
         } elseif (strpos($sql, "update ay_book_contract set status='signed'") === 0) {
             $this->contract['status'] = 'signed';
             if (preg_match("/contract_no='([^']*)'/", $sql, $match)) {
@@ -237,6 +241,32 @@ try {
     echo "PASS editor initiation -> author pending list -> author confirmation -> DOCX generation and field replacement\n";
     echo "PASS admin action and manual-information forms include the global form validation token\n";
     echo "PASS generated DOCX retains the template seal image\n";
+
+    $dsql->contract = null;
+    $dsql->nextInitiatorType = 'author';
+    $authorStarted = book_contract_start($dsql->book['id'], 'author', $dsql->book['uid']);
+    contract_lifecycle_check(
+        !empty($authorStarted['ok']) && $dsql->contract['status'] === 'pending_editor',
+        'Author initiation should wait for editor confirmation.'
+    );
+    $authorBooks = book_contract_author_books($dsql->book['uid']);
+    contract_lifecycle_check(
+        count($authorBooks) === 1 && $authorBooks[0]['contract']['status'] === 'pending_editor',
+        'The author should see the application while waiting for the editor.'
+    );
+    $editorAgreed = book_contract_agree($authorStarted['id'], 'editor', $dsql->book['ucode']);
+    contract_lifecycle_check(
+        !empty($editorAgreed['ok']) && !empty($editorAgreed['signed'])
+            && $dsql->contract['status'] === 'signed',
+        'Editor confirmation should complete an author-initiated agreement.'
+    );
+    $editorConfirmedDocx = new ZipArchive();
+    contract_lifecycle_check(
+        $editorConfirmedDocx->open($root . '/uploads/contracts/' . $editorAgreed['file']) === true,
+        'Editor confirmation should generate a readable DOCX.'
+    );
+    $editorConfirmedDocx->close();
+    echo "PASS author initiation -> editor confirmation -> generated DOCX\n";
 } catch (Throwable $e) {
     fwrite(STDERR, 'FAIL ' . $e->getMessage() . "\n");
     exitCode:
