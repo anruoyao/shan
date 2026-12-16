@@ -148,6 +148,9 @@ final class ScoreTicketDatabase
         if (preg_match('/^select id from ay_content where status=1 and id=(\d+) limit 1$/D', $sql, $m)) {
             return ($this->books[$m[1]] ?? 0) === 1 ? ['id' => $m[1]] : null;
         }
+        if (preg_match('/^select likes from ay_content where id=(\d+) limit 1$/D', $sql, $m)) {
+            return isset($this->books[$m[1]]) ? ['likes' => (int) $m[1] === 12 ? 6 : 0] : null;
+        }
         throw new RuntimeException('Unexpected query: ' . $sql);
     }
 
@@ -371,6 +374,7 @@ foreach (['recommend' => '1', 'urge' => '2', 'monthly' => '3'] as $type => $digi
 }
 check_tickets(6, count($dsql->events[101]), 'Retries and conflicts leave a single event for each successful action');
 check_tickets($zero, sh_score_ticket_book_counts($dsql, 12), 'Votes do not change other books');
+check_tickets(6, sh_score_ticket_book_support($dsql, 12)['recommend'], 'Public recommendations include historical likes');
 check_tickets($inventory, ticket_request('app_api_score_inventory', [], 1, 'GET')->data['tickets'], 'Inventory reflects all votes');
 
 // Request IDs are scoped to accounts even though book totals are shared.

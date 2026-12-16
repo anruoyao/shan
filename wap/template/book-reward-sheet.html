@@ -1,0 +1,27 @@
+<div class="reward-sheet" data-reward-sheet data-book-id="<?php echo intval($id);?>" data-owner="<?php echo intval(session('pboot_ucode'));?>" data-reward-login="<?php echo sh_wap_book_detail_e(pbcode('member','index','','all'));?>" hidden>
+    <div class="reward-sheet__backdrop" data-reward-sheet-close></div>
+    <section class="reward-sheet__panel" role="dialog" aria-modal="true" aria-labelledby="reward-sheet-title">
+        <div class="reward-sheet__handle" aria-hidden="true"></div>
+        <h2 class="reward-sheet__title" id="reward-sheet-title">支持本书</h2>
+        <button type="button" class="reward-sheet__close" data-reward-sheet-close aria-label="关闭">&times;</button>
+        <div class="reward-sheet__tabs" role="tablist" aria-label="支持方式" data-sheet-tabs>
+            <button type="button" class="reward-sheet__tab is-active" role="tab" data-sheet-tab="recommend" aria-selected="true">推荐</button>
+            <button type="button" class="reward-sheet__tab" role="tab" data-sheet-tab="tip" aria-selected="false">打赏</button>
+            <button type="button" class="reward-sheet__tab" role="tab" data-sheet-tab="urge" aria-selected="false">催更</button>
+            <button type="button" class="reward-sheet__tab" role="tab" data-sheet-tab="monthly" aria-selected="false">月票</button>
+        </div>
+        <div class="reward-sheet__options" data-sheet-options role="tabpanel" aria-label="选择数量"></div>
+        <div class="reward-sheet__tip" data-sheet-tip-custom hidden>
+            <label>自定义金额 <input type="number" min="1" max="1000000" step="1" inputmode="numeric" value="100" data-sheet-tip-input data-reward-tip-coins></label>
+        </div>
+        <p class="reward-sheet__message" data-sheet-message role="status" aria-live="polite" hidden></p>
+        <div class="reward-sheet__footer">
+            <div class="reward-sheet__summary">
+                <p class="reward-sheet__balance"><span data-sheet-balance-label>推荐票余额</span>：<b data-sheet-balance>—</b><span data-sheet-balance-suffix>张</span> <span class="reward-sheet__help" title="票券将用于支持本书，投票后不可退回。">?</span></p>
+                <p class="reward-sheet__buy" data-sheet-buy hidden></p>
+                <p class="reward-sheet__account"><span data-sheet-account-label>余额</span>：<b data-sheet-account>—</b><span data-sheet-account-suffix>积分</span></p>
+            </div>
+            <button type="button" class="reward-sheet__submit" data-sheet-submit disabled>投1张推荐</button>
+        </div>
+    </section>
+</div>

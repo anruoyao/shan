@@ -1991,10 +1991,13 @@ body img {
 .sh-bookhero {
     position: relative;
     margin-top: 24px;
-    padding: 40px;
+    padding: 40px 40px 32px;
     border-radius: var(--sh-radius);
     overflow: hidden;
-    background: var(--sh-surface);
+    background:
+        radial-gradient(640px 260px at 90% -30%, rgba(196, 83, 59, .09), transparent 70%),
+        radial-gradient(520px 260px at 0% 110%, rgba(31, 95, 91, .07), transparent 70%),
+        linear-gradient(180deg, #fffdfa 0%, #fbf7f0 100%);
     border: 1px solid var(--sh-line);
 }
 
@@ -2018,24 +2021,47 @@ body img {
 .sh-bookhero__inner {
     position: relative;
     z-index: 1;
-    display: flex;
-    gap: 34px;
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 18px 38px;
+    align-items: start;
 }
 
 .sh-bookhero__cover {
-    flex: 0 0 196px;
-    width: 196px;
-    height: 262px;
+    position: relative;
+    width: 200px;
+    height: 266px;
     border-radius: 12px;
     overflow: hidden;
     background: var(--sh-paper-deep);
-    box-shadow: 0 24px 40px -24px rgba(28, 26, 23, .7);
+    box-shadow: 0 26px 44px -24px rgba(28, 26, 23, .72), 0 0 0 1px rgba(28, 26, 23, .05);
+    isolation: isolate;
+}
+
+.sh-bookhero__cover-bg {
+    position: absolute;
+    inset: -14px;
+    z-index: 0;
+    background-size: cover;
+    background-position: center;
+    filter: blur(18px) saturate(125%);
+    transform: scale(1.18);
+}
+
+.sh-bookhero__cover-bg::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(20, 18, 16, .18);
 }
 
 .sh-bookhero__cover img {
+    position: relative;
+    z-index: 1;
+    display: block;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
 }
 
 .sh-bookhero__main {
@@ -2070,6 +2096,13 @@ body img {
 .sh-bookhero h1 .sh-tag--ing {
     border-color: rgba(31, 95, 91, .35);
     color: var(--sh-teal);
+}
+
+.sh-bookhero h1 .sh-tag--signed {
+    border-color: #dfc18d;
+    background: #fff7e8;
+    color: #784a17;
+    white-space: nowrap;
 }
 
 .sh-bookhero__meta {
@@ -3795,13 +3828,17 @@ body.is-night .pageScroll {
     }
 
     .sh-bookhero {
-        padding: 28px;
+        padding: 28px 28px 24px;
+    }
+
+    .sh-bookhero__inner {
+        grid-template-columns: 172px minmax(0, 1fr);
+        gap: 16px 28px;
     }
 
     .sh-bookhero__cover {
-        flex: 0 0 160px;
-        width: 160px;
-        height: 214px;
+        width: 172px;
+        height: 230px;
     }
 
     .sh-bookhero h1 {
@@ -3857,18 +3894,17 @@ body.is-night .pageScroll {
     }
 
     .sh-bookhero {
-        padding: 22px;
+        padding: 22px 20px 20px;
     }
 
     .sh-bookhero__inner {
-        flex-direction: column;
-        gap: 20px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 18px;
     }
 
     .sh-bookhero__cover {
-        width: 128px;
-        height: 172px;
-        flex-basis: 172px;
+        width: 136px;
+        height: 181px;
     }
 
     .sh-bookhero h1 {

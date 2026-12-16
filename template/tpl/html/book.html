@@ -49,11 +49,17 @@ if (!empty($GLOBALS['pay_ready'])) {
 		<section class="sh-bookhero">
 			<div class="sh-bookhero__inner">
 				<div class="sh-bookhero__cover">
+					<div class="sh-bookhero__cover-bg" style="background-image:url('<?php echo sh_e(function_exists('ico') ? ico($sh_ico) : $sh_ico);?>');" aria-hidden="true"></div>
 					<?php echo sh_cover_img($sh_ico, $sh_title);?>
 				</div>
 				<div class="sh-bookhero__main">
-
-					<h1><?php echo sh_e($sh_title);?><span class="sh-tag <?php echo $sh_over === '连载' ? 'sh-tag--ing' : '';?>"><?php echo sh_e($sh_over);?></span></h1>
+					<h1>
+						<?php echo sh_e($sh_title);?>
+						<span class="sh-tag <?php echo $sh_over === '连载' ? 'sh-tag--ing' : '';?>"><?php echo sh_e($sh_over);?></span>
+						<?php if (!empty($sh_pb['qyxxx'])) { ?>
+						<span class="sh-tag sh-tag--signed">签约作品</span>
+						<?php } ?>
+					</h1>
 					<p class="sh-bookhero__meta">
 						<span>作者</span>
 						<a href="<?php echo sh_author_url($sh_author);?>"><?php echo sh_e($sh_author);?></a>
@@ -66,7 +72,6 @@ if (!empty($GLOBALS['pay_ready'])) {
 					</p>
 					<div class="sh-bookhero__stats">
 						<div><span>人气</span><b><?php echo sh_num($sh_visits);?></b></div>
-						<div><span>点赞热度</span><b><?php echo sh_num($sh_likes);?></b></div>
 						<div><span>字数</span><b><?php echo sh_words($sh_subscode);?></b></div>
 						<div><span>章节</span><b><?php echo $sh_chapter_total;?></b></div>
 					</div>
@@ -89,24 +94,26 @@ if (!empty($GLOBALS['pay_ready'])) {
 						<a class="sh-btn sh-btn--ghost" href="<?php echo pbcode('txt', $sh_scode, $sh_book_id);?>" target="_blank">下载</a>
 						<?php } ?>
 					</div>
-					<section class="sh-reward-widget" data-reward-widget data-book-id="<?php echo $sh_book_id;?>" data-owner="<?php echo intval(session('pboot_ucode'));?>" aria-label="作品奖励">
-							<div class="sh-reward-widget__head"><strong>支持本书</strong><span data-reward-status role="status" aria-live="polite" hidden></span></div>
-							<div class="sh-reward-widget__actions">
-								<button type="button" data-reward-action="vote" data-reward-type="recommend"><span>推荐票</span><b data-reward-count="recommend">—</b></button>
-								<button type="button" data-reward-action="vote" data-reward-type="urge"><span>催更票</span><b data-reward-count="urge">—</b></button>
-								<button type="button" data-reward-action="vote" data-reward-type="monthly"><span>月票</span><b data-reward-count="monthly">—</b></button>
-								<button type="button" data-reward-action="tip"><span>打赏金币</span><b data-reward-tip-total>—</b></button>
-							</div>
-                            <label>打赏金币 <input type="number" min="1" max="1000000" step="1" value="100" data-reward-tip-coins></label>
-                            <details><summary>粉丝贡献榜</summary><ol data-reward-fans><li>正在加载</li></ol></details>
-						</section>
-						<p class="sh-bookhero__latest">
+					<p class="sh-bookhero__latest">
 						最新章节：
 						<?php if ($sh_lastid && $sh_lasttitle) { ?>
 						<a href="<?php echo sh_e($sh_last_url);?>"><?php echo sh_e($sh_lasttitle);?></a>
 						<?php } else { echo '暂无章节'; } ?>
 					</p>
 				</div>
+				<section class="sh-reward-widget" data-reward-widget data-book-id="<?php echo $sh_book_id;?>" data-owner="<?php echo intval(session('pboot_ucode'));?>" aria-label="作品奖励">
+					<div class="sh-reward-widget__head"><strong>支持本书</strong><span data-reward-status role="status" aria-live="polite" hidden></span></div>
+					<div class="sh-reward-widget__actions">
+						<button type="button" data-reward-action="vote" data-reward-type="recommend"><span>推荐票</span><b data-reward-count="recommend"><?php echo (int) $sh_likes;?></b></button>
+						<button type="button" data-reward-action="vote" data-reward-type="urge"><span>催更票</span><b data-reward-count="urge">—</b></button>
+						<button type="button" data-reward-action="vote" data-reward-type="monthly"><span>月票</span><b data-reward-count="monthly">—</b></button>
+						<button type="button" data-reward-action="tip"><span>打赏金币</span><b data-reward-tip-total>—</b></button>
+					</div>
+					<div class="sh-reward-widget__meta">
+						<label>打赏金币 <input type="number" min="1" max="1000000" step="1" value="100" data-reward-tip-coins></label>
+						<details><summary>粉丝贡献榜</summary><ol data-reward-fans><li>正在加载</li></ol></details>
+					</div>
+				</section>
 			</div>
 		</section>
 

@@ -164,14 +164,23 @@ function chpay(x1, x2) {
         var paylx = $id('paylx');
         paylx.className = 'paylx lx' + x2;
         paylx.setAttribute('lx', x2);
+        var items = paylx.getElementsByTagName('li');
+        for (var i = 0; i < items.length; i++) {
+            items[i].classList.toggle('is-active', items[i].getAttribute('data-channel') == String(x2));
+        }
     } else if (x1 == 2) {
         var payje = $id('payje_');
         payje.className = 'payje';
         payje.setAttribute('je', '');
         payje.setAttribute('jb', '');
+        clearActivePayCards(payje);
         var payje = $id('payje');
         payje.className = 'payje je' + x2;
-        var option = payje.getElementsByTagName('li')[x2 - 1];
+        var items = payje.getElementsByTagName('li');
+        for (var i = 0; i < items.length; i++) {
+            items[i].classList.toggle('is-active', i == x2 - 1);
+        }
+        var option = items[x2 - 1];
         if (option.hasAttribute('data-amount')) {
             payje.setAttribute('je', option.getAttribute('data-amount'));
             payje.setAttribute('jb', option.getAttribute('data-coins'));
@@ -183,13 +192,26 @@ function chpay(x1, x2) {
         payje.className = 'payje';
         payje.setAttribute('je', '');
         payje.setAttribute('jb', '');
+        var items = payje.getElementsByTagName('li');
+        for (var i = 0; i < items.length; i++) {
+            items[i].classList.remove('is-active');
+        }
         var payje = $id('payje_');
         payje.className = 'payje je' + x2;
+        var items = payje.getElementsByTagName('li');
+        for (var i = 0; i < items.length; i++) {
+            items[i].classList.toggle('is-active', items[i].getAttribute('data-card') == String(x2));
+        }
         var option = payje.querySelector('[data-card="' + x2 + '"]');
         payje.setAttribute('je', option.getAttribute('data-amount'));
         payje.setAttribute('jb', 6970 + x2);
         payje.setAttribute('data-card', x2);
     }
+}
+
+function clearActivePayCards(cards) {
+    var active = cards.querySelector('li.is-active');
+    if (active) active.classList.remove('is-active');
 }
 
 function chje() {
@@ -202,10 +224,15 @@ function chje() {
     card.className = 'payje';
     card.setAttribute('je', '');
     card.setAttribute('jb', '');
+    clearActivePayCards(card);
     payje.className = 'payje je' + payje.children.length;
     payje.setAttribute('je', coins > 0 ? amount : '');
     payje.setAttribute('jb', coins);
     $id('jb').textContent = coins;
+    var items = payje.getElementsByTagName('li');
+    for (var i = 0; i < items.length; i++) {
+        items[i].classList.toggle('is-active', i == items.length - 1);
+    }
 }
 
 function chtx_(xx) {

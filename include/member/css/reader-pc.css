@@ -149,6 +149,17 @@
     padding: 15px 10px 15px 92px;
 }
 
+.member-v2 .aw-main .reader-shelf .biglist .d3 > a:first-child {
+    position: static;
+    display: block;
+    float: none;
+    width: auto;
+    height: auto;
+    padding: 0;
+    overflow: visible;
+    background: transparent;
+}
+
 .member-v2 .aw-main .reader-shelf .biglist .d3 img {
     position: absolute;
     top: 15px;
@@ -259,3 +270,631 @@
 .member-v2 .sh-reward-widget button b { color: var(--aw-primary); font-size: 18px; }
 .member-v2 [data-reward-status].is-error { color: var(--aw-primary); }
 .member-v2 .ru-reward-status { margin: 10px 0 0; color: var(--aw-muted); }
+
+.member-v2 .sh-reward-center__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.member-v2 .sh-reward-center__balances {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+}
+
+.member-v2 .sh-reward-center__balances div {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 5px 10px;
+    border-radius: 4px;
+    background: #f5f6f7;
+}
+
+.member-v2 .sh-reward-center__balances dt { color: var(--aw-muted); font-size: 12px; }
+.member-v2 .sh-reward-center__balances dd { margin: 0; font-weight: 700; }
+
+.member-v2 .sh-reward-center__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.member-v2 .sh-reward-center__item {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    padding: 14px;
+    border: 1px solid var(--aw-line);
+    border-radius: 5px;
+    background: #fff;
+}
+
+.member-v2 .sh-reward-center__item--checkin { background: #fcf5f3; border-color: #eedbd5; }
+.member-v2 .sh-reward-center__item h3 { margin: 0; font-size: 15px; }
+.member-v2 .sh-reward-center__item p { margin: 0; color: var(--aw-muted); font-size: 13px; }
+.member-v2 .sh-reward-center__item .aw-btn { width: 100%; margin-top: 4px; font: inherit; }
+.member-v2 .sh-reward-center__item button:disabled { opacity: .58; cursor: not-allowed; }
+.member-v2 .sh-reward-center [data-reward-status] { margin: 12px 0 0; color: var(--aw-muted); }
+.member-v2 .sh-reward-center [data-reward-status].is-error { color: var(--aw-primary); }
+
+/* ---------- 充值中心 / 订阅 (member-v2) ---------- */
+.member-v2 .aw-pay-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    gap: 18px;
+    align-items: start;
+}
+
+.member-v2 .aw-pay-layout__main {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+}
+
+.member-v2 .aw-pay-layout__side {
+    position: sticky;
+    top: 84px;
+    display: grid;
+    gap: 16px;
+}
+
+.member-v2 .aw-pay-section {
+    margin: 0;
+    padding: 22px 24px;
+}
+
+.member-v2 .aw-pay-section .aw-card__head {
+    margin-bottom: 16px;
+}
+
+.member-v2 .aw-pay .paylx {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+    float: none;
+    width: 100%;
+    overflow: visible;
+}
+
+.member-v2 .aw-pay .paylx li {
+    position: relative;
+    display: flex !important;
+    align-items: center;
+    gap: 12px;
+    float: none;
+    width: auto;
+    height: 64px;
+    margin: 0;
+    padding: 0 16px;
+    text-indent: 0;
+    border: 1.5px solid var(--aw-line);
+    border-radius: 8px;
+    background: #fff;
+    background-image: none;
+    color: var(--aw-ink);
+    font-size: 14px;
+    cursor: pointer;
+    overflow: visible;
+    transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+
+.member-v2 .aw-pay .paylx li:hover {
+    border-color: #c9ced3;
+    background: #fcfcfc;
+}
+
+.member-v2 .aw-pay .paylx li.is-active {
+    border-color: var(--aw-primary);
+    background: #fff8f7;
+    box-shadow: 0 0 0 3px rgba(189, 61, 53, .08);
+}
+
+.aw-pay-method__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.aw-pay-method__badge--wechat {
+    background: #07c160;
+}
+
+.aw-pay-method__badge--alipay {
+    background: #1677ff;
+}
+
+.aw-pay-method__name {
+    font-weight: 500;
+}
+
+.aw-pay-check {
+    position: relative;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-left: auto;
+    border: 1.5px solid #cfd4d8;
+    border-radius: 50%;
+    transition: border-color .18s ease, background .18s ease;
+}
+
+.is-active .aw-pay-check {
+    border-color: var(--aw-primary);
+    background: var(--aw-primary);
+}
+
+.is-active .aw-pay-check::after {
+    content: "";
+    position: absolute;
+    left: 5px;
+    top: 2px;
+    width: 5px;
+    height: 9px;
+    border: solid #fff;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+
+.member-v2 .aw-pay .payje {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    float: none;
+    width: 100%;
+    overflow: visible;
+}
+
+.member-v2 .aw-pay .payje li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 4px;
+    float: none;
+    width: auto;
+    height: auto;
+    min-height: 86px;
+    margin: 0;
+    padding: 14px 16px;
+    text-indent: 0;
+    border: 1.5px solid var(--aw-line);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--aw-ink);
+    font-size: 14px;
+    line-height: 1.4;
+    cursor: pointer;
+    overflow: visible;
+    transition: border-color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+
+.member-v2 .aw-pay .payje li:hover {
+    border-color: #c9ced3;
+    background: #fcfcfc;
+}
+
+.member-v2 .aw-pay .payje li.is-active {
+    border-color: var(--aw-primary);
+    background: #fff8f7;
+    box-shadow: 0 0 0 3px rgba(189, 61, 53, .08);
+}
+
+.member-v2 .aw-pay .aw-pay-option .aw-pay-check {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    margin: 0;
+}
+
+.aw-pay-option__price {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 2px;
+    color: var(--aw-ink);
+    font-size: 13px;
+    transition: color .18s ease;
+}
+
+.aw-pay-option__price strong {
+    color: inherit;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -.01em;
+}
+
+.aw-pay-option__desc {
+    color: var(--aw-muted);
+    font-size: 12px;
+}
+
+.member-v2 .aw-pay .aw-pay-option.is-active .aw-pay-option__price {
+    color: var(--aw-primary);
+}
+
+.member-v2 .aw-pay .payje li.aw-pay-option--custom {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 64px;
+    padding: 12px 18px;
+}
+
+.aw-pay-option__label {
+    color: var(--aw-muted);
+    font-size: 13px;
+}
+
+.aw-pay-option__input {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--aw-ink);
+    font-size: 14px;
+}
+
+.member-v2 .aw-pay .payje li.aw-pay-option--custom input#om {
+    width: 96px;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid var(--aw-line);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--aw-ink);
+    font: inherit;
+    font-size: 14px;
+    text-indent: 0;
+    outline: none;
+}
+
+.member-v2 .aw-pay .payje li.aw-pay-option--custom input#om:focus {
+    border-color: var(--aw-primary);
+    box-shadow: 0 0 0 3px rgba(189, 61, 53, .08);
+}
+
+.member-v2 .aw-pay-submitbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 22px;
+    border: 1px solid var(--aw-line);
+    border-radius: 3px;
+    background: #fff;
+}
+
+.member-v2 .aw-pay-submitbar__note {
+    margin: 0;
+    color: var(--aw-muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.member-v2 .aw-pay-submit {
+    min-width: 150px;
+    height: 42px;
+    padding: 0 24px;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.member-v2 .aw-main .aw-pay-submit img {
+    width: 16px;
+    height: 16px;
+    margin-right: 8px;
+    vertical-align: -2px;
+}
+
+.member-v2 .aw-pay-empty {
+    margin: 0;
+    color: var(--aw-muted);
+    font-size: 13px;
+}
+
+.member-v2 .aw-pay-balance {
+    background: linear-gradient(160deg, #fff 0%, #fbf6f4 100%);
+}
+
+.member-v2 .aw-pay-balance__eyebrow {
+    margin: 0 0 6px;
+    color: var(--aw-muted);
+    font-size: 12px;
+    letter-spacing: .08em;
+}
+
+.member-v2 .aw-pay-balance__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--aw-line);
+}
+
+.member-v2 .aw-pay-balance__row span {
+    color: var(--aw-muted);
+    font-size: 13px;
+}
+
+.member-v2 .aw-pay-balance__row strong {
+    color: var(--aw-ink);
+    font-size: 24px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.member-v2 .aw-pay-balance__link {
+    display: inline-block;
+    margin-top: 14px;
+    color: var(--aw-primary);
+    font-size: 13px;
+}
+
+.member-v2 .aw-pay-note ul {
+    display: grid;
+    gap: 10px;
+    margin: 14px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.member-v2 .aw-pay-note li {
+    position: relative;
+    padding-left: 14px;
+    color: var(--aw-muted);
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.member-v2 .aw-pay-note li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 9px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--aw-primary);
+    opacity: .55;
+}
+
+.member-v2 .aw-pay-result__body .po {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.member-v2 .aw-pay-result__body .po li {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--aw-line);
+    color: var(--aw-ink);
+    font-size: 14px;
+}
+
+.member-v2 .aw-pay-result__body .pot {
+    margin-top: 18px;
+    color: var(--aw-muted);
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.member-v2 .aw-pay-result__body .pot a {
+    color: var(--aw-primary);
+}
+
+.member-v2 .aw-pay-subscribe__body .dingyue {
+    display: grid;
+    gap: 10px;
+    color: var(--aw-ink);
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+.member-v2 .aw-pay-subscribe__body .dingyue p {
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--aw-line);
+    border-radius: 6px;
+    background: #fafbfb;
+}
+
+.member-v2 .aw-pay-subscribe__body .dingyue p span {
+    color: var(--aw-muted);
+}
+
+.member-v2 .aw-pay-subscribe__body .dingyue .tip {
+    border-color: #f3dedb;
+    background: #fff8f7;
+}
+
+.member-v2 .aw-pay-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.member-v2 .aw-pay .paylx li::before,
+.member-v2 .aw-pay .payje li::before {
+    content: none !important;
+    display: none !important;
+    background: none !important;
+}
+
+.member-v2 .aw-pay .payje li > span {
+    margin-left: 0;
+    font-size: inherit;
+}
+
+.member-v2 .aw-pay .payje li .aw-pay-option__price {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 2px;
+    color: var(--aw-ink);
+    font-size: 13px;
+    transition: color .18s ease;
+}
+
+.member-v2 .aw-pay .payje li .aw-pay-option__price strong {
+    color: inherit;
+    font-size: 24px;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -.01em;
+}
+
+.member-v2 .aw-pay .payje li .aw-pay-option__desc {
+    color: var(--aw-muted);
+    font-size: 12px;
+}
+
+.member-v2 .aw-pay .payje li .aw-pay-option__label {
+    color: var(--aw-muted);
+    font-size: 13px;
+}
+
+.member-v2 .aw-pay .payje li .aw-pay-option__input {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--aw-ink);
+    font-size: 14px;
+}
+
+.member-v2 .aw-pay #payje li.aw-pay-option--custom {
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.member-v2 .aw-pay .payje li.aw-pay-option--custom .aw-pay-option__desc {
+    margin-left: 2px;
+}
+
+.member-v2 .aw-pay-result__body .po {
+    display: grid;
+    gap: 0;
+    float: none;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    list-style: none;
+}
+
+.member-v2 .aw-pay-result__body .po li {
+    display: flex;
+    float: none;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    height: auto;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--aw-line);
+    color: var(--aw-ink);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+.member-v2 .aw-pay-result__body .pot {
+    float: none;
+    width: 100%;
+    margin-top: 18px;
+    padding: 0;
+    border: 0;
+    color: var(--aw-muted);
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.member-v2 .aw-pay-subscribe__body .dingyue {
+    float: none;
+    display: grid;
+    gap: 10px;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--aw-ink);
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+.member-v2 .aw-pay-subscribe__body .dingyue p {
+    float: none;
+    width: 100%;
+    margin: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--aw-line);
+    border-radius: 6px;
+    background: #fafbfb;
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+.member-v2 .aw-pay-subscribe__body .dingyue p:first-child {
+    font-size: 16px;
+}
+
+@media (max-width: 1024px) {
+    .member-v2 .aw-pay-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .member-v2 .aw-pay-layout__side {
+        position: static;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 720px) {
+    .member-v2 .aw-pay-section {
+        padding: 16px;
+    }
+
+    .member-v2 .aw-pay .payje {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .member-v2 .aw-pay-submitbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .member-v2 .aw-pay-submit {
+        width: 100%;
+    }
+
+    .member-v2 .aw-pay-layout__side {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    .member-v2 .aw-pay .paylx,
+    .member-v2 .aw-pay .payje {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

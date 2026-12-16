@@ -189,6 +189,9 @@ function sh_score_ticket_book_support($dsql, $bookId)
 {
     $book = sh_score_ticket_ready($dsql) ? sh_score_ticket_book_counts($dsql, $bookId) : array();
     if ($bookId > 0) {
+        $id = (int) $bookId;
+        $legacy = sh_score_ticket_row($dsql, "select likes from ay_content where id=$id limit 1");
+        $book['recommend'] = ($book['recommend'] ?? 0) + (int) ($legacy['likes'] ?? 0);
         require_once __DIR__ . '/reader-tip.fun.php';
         if (sh_reader_tip_ready($dsql)) {
             $book['tips'] = sh_reader_tip_book($dsql, $bookId);

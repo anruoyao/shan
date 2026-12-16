@@ -1341,7 +1341,7 @@ function min_list($data=null){
 	if(!$xxx){
 		$xxx='<p class="nolist">抱歉，暂时没有相关内容...</p>';
 	}else{
-		if(defined('AUTHOR_LAYOUT')){
+		if(defined('AUTHOR_LAYOUT') || defined('MEMBER_LAYOUT')){
 			$xxx.='<li class="morelist"><a href="'.pbcode('member','look').'">更多记录</a></li>';
 		}else{
 			$xxx.='<div class="morelist"><a href="'.pbcode('member','look').'">更多记录</a></div>';
@@ -1540,6 +1540,11 @@ function big_list($data=null,$js=null){
 		}else{
 		    $url=pbcode('content',$id);
 		}
+		$memberList=defined('MEMBER_LAYOUT') && $my!='yc' && $my!='cmt' && $my!='re';
+		$coverHtml='';
+		if($memberList){
+			$coverHtml='<a href="'.$url.'" target="_blank"><img src="'.ico($ico).'" alt="'.htmlspecialchars($title,ENT_QUOTES,'UTF-8').'" loading="lazy" onerror="this.onerror=null;this.src=&#39;uploads/empty.jpg&#39;;"></a>';
+		}
 		if($mcode==19){
 			if($ico){
 				$ico=ico($ico);
@@ -1616,6 +1621,9 @@ function big_list($data=null,$js=null){
 			}else{
 				$content=$description;
 			}
+		}
+		if($memberList && strpos($content,'<img')===false){
+			$content=$coverHtml.$content;
 		}
 		$tar=' target="_blank"';
 		if($my=='yc'){
@@ -1793,7 +1801,7 @@ function big_list($data=null,$js=null){
 		<style>.pagelink{display:none}</style>
 		<p class="nolist">抱歉，暂时没有相关内容...</p>';
 	}
-	if($js){
+	if($js || defined('MEMBER_LAYOUT')){
 		$xxx=str_replace(' src="template/tpl/image/blank.gif"','',$xxx);
 		$xxx=str_replace(' crs=',' src=',$xxx);
 	}

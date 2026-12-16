@@ -95,6 +95,9 @@ final class ReaderTipDatabase
             $this->requireLock();
             return new ReaderTipResult(isset($this->books[$m[1]]) ? array('id' => $m[1], 'uid' => $this->books[$m[1]]) : null);
         }
+        if (preg_match('/^select likes from ay_content where id=(\d+) limit 1$/D', $sql, $m)) {
+            return new ReaderTipResult(isset($this->books[$m[1]]) ? array('likes' => 6) : null);
+        }
         if ($sql === 'select score,jinbi from ay_member where ucode=101 limit 1') {
             return new ReaderTipResult(array('score' => $this->member['score'], 'jinbi' => $this->member['jinbi']));
         }
@@ -166,6 +169,7 @@ tip_assert(267, $event['author_fen'], '80 percent calculated before rounding to 
 tip_assert('3.000000', $event['coin_rate'], 'Rate captured with six decimals');
 tip_assert(202, $event['author_uid'], 'Captured author retained');
 tip_assert(10, $response->data['book']['tips']['coins'], 'Normal response includes book tip total');
+tip_assert(6, $response->data['book']['recommend'], 'Tipping preserves the recommendation total');
 $prior = array($db->member, $db->events);
 $rmb2jinbi = 20;
 $db->books[11] = 204;

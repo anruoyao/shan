@@ -67,9 +67,10 @@
         return pending['get:' + url];
     }
 
-    function action(actionName, type, bookId, coins) {
+    function action(actionName, type, bookId, coins, requestTag) {
         var id = Number(bookId) || 0;
-        var key = keyFor(actionName, actionName === 'tip' ? String(coins) : type, id);
+        var baseKey = keyFor(actionName, actionName === 'tip' ? String(coins) : type, id);
+        var key = requestTag ? baseKey + ':' + requestTag : baseKey;
         if (pending[key]) return pending[key];
         var body = { action: actionName, type: type || 'recommend', book_id: id };
         if (actionName === 'exchange' || actionName === 'vote' || actionName === 'tip') body.request_id = getRequestKey(key);
@@ -82,6 +83,13 @@
             return data;
         }).finally(function () { delete pending[key]; });
         return pending[key];
+    }
+
+    function refresh(bookId) {
+        var id = Number(bookId) || 0;
+        var url = endpoint + (id > 0 ? '?book_id=' + encodeURIComponent(id) : '');
+        delete memory[url];
+        return status(id);
     }
 
     function showAuth() {
@@ -137,12 +145,20 @@
                 checkin.disabled = !!wallet.checked_in;
                 checkin.textContent = wallet.checked_in ? '今日已签到' : '签到领积分';
             }
+            if (widget.classList.contains('sh-reward-center')) {
+                widget.querySelectorAll('[data-reward-action="exchange"]').forEach(function (button) {
+                    button.disabled = false;
+                });
+            }
         }
         widget.removeAttribute('aria-busy');
     }
 
     function refreshWidgets(source, data) {
-        if (data.wallet) setText(document, '#jbnum', data.wallet.coins);
+        if (data.wallet) {
+            setText(document, '#jbnum', data.wallet.coins);
+            setText(document, '#jfnum', data.wallet.score);
+        }
         document.querySelectorAll('[data-reward-widget], [data-reward-center]').forEach(function (widget) {
             if (widget === source) updateWidget(widget, data);
             else {
@@ -180,7 +196,7 @@
         load(widget).catch(function () {});
         widget.addEventListener('click', function (event) {
             var button = event.target.closest('[data-reward-action]');
-            if (!button || !widget.contains(button) || button.disabled) return;
+            if (!button || !widget.contains(button) || button.disabled || widget.getAttribute('aria-busy') === 'true') return;
             var actionName = button.getAttribute('data-reward-action');
             var type = button.getAttribute('data-reward-type') || '';
             var bookId = Number(widget.getAttribute('data-book-id') || 0);
@@ -225,7 +241,7 @@
         for (var i = 0; i < widgets.length; i++) bind(widgets[i]);
     }
 
-    window.ShbookRewards = { load: load, action: action, status: status };
+    window.ShbookRewards = { load: load, action: action, status: status, refresh: refresh };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
     else init();
 }());

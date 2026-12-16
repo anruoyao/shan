@@ -1,227 +1,281 @@
 <?php if (!empty($GLOBALS['dingyue']) && !defined('READER_SUBSCRIPTION_LAYOUT')) { define('READER_SUBSCRIPTION_LAYOUT', 1); }?>
+<?php define('MEMBER_LAYOUT',1);?>
 {include file=../../../include/member/pc/header.html}
-<?php global $pay_,$id,$js,$dingyue,$dy,$pay_btn;?>
-<div class="bl">
-    <div class="hb">
-        <?php echo hb(1);?>
-    </div>
-    <div class="mb">
-        <ul>
-            <?php echo lnav();?>
-        </ul>
+<?php
+global $pay_,$id,$js,$dingyue,$dy,$pay_btn,$dsql;
+$sh_pay_jinbi=0;
+$sh_pay_score=0;
+$sh_pay_uid=intval(session('pboot_ucode'));
+if($sh_pay_uid && isset($dsql)){
+    $sh_pay_user=$dsql->one("select jinbi,score from ay_member where ucode=".$sh_pay_uid." limit 1",1);
+    if($sh_pay_user){
+        $sh_pay_jinbi=intval($sh_pay_user['jinbi']??0);
+        $sh_pay_score=intval($sh_pay_user['score']??0);
+    }
+}
+$sh_pay_title=$pay_=='ok' ? '支付结果' : (!empty($dingyue) ? '作品订阅' : '充值中心');
+$sh_pay_desc=$pay_=='ok' ? '订单处理结果与后续提示。' : (!empty($dingyue) ? '使用金币或积分完成作品订阅。' : '选择支付方式与充值金额，金币将自动到账。');
+?>
+<div class="aw-page-head">
+    <div>
+        <p class="aw-eyebrow">个人中心</p>
+        <h1 class="aw-title"><?php echo $sh_pay_title;?></h1>
+        <p class="aw-subtitle"><?php echo $sh_pay_desc;?></p>
     </div>
 </div>
-<div class="br">
-    <div class="bh">
-        <ul>
-            {if($dingyue)}
-            <li class="cur"><span class="reader-pay-tab">作品订阅</span></li>
-            {else}
-            <li class="cur"><a href="<?php echo pbcode('member','money');?>" title="充值中心">充值中心</a></li>
-            {/if}
-        </ul>
-    </div>
-    <script type="text/javascript" src="{pboot:sitetplpath}/js/jquery-1.12.4.min.js"></script>
-    {if($pay_=='ok')}
-    <div class="bbox">
-        <div class="mbox" id="okbox">
-            <?php echo $js;?>
-        </div>
-        {if(strstr($js,'ding'))}
-        <script>
-        var url1 = "<?php echo pbcode('member','money');?>";
-        var url2 = "<?php echo pbcode('member','query');?>";
-        var checks = 0;
-        function checkPayment() {
-            checks++;
-            $.ajax({
-                type: 'POST',
-                url: url2,
-                dataType: 'json',
-                data: {ding: ding},
-                success: function(response) {
-                    if (response === 1) {
-                        $id('zt').textContent = '成功';
-                        $id('pot').innerHTML = '<p>充值成功！</p><p>即将返回（<span id="st">3</span>）</p>';
-                        sectime(url3 || url1);
-                    } else if (response === 2 && checks < 4) {
-                        $id('zt').textContent = '待确认';
-                        window.setTimeout(checkPayment, 3000);
-                    } else {
-                        var messages = {2: '待确认', 3: '已取消', 4: '需核对'};
-                        showPaymentStatus(messages[response] || '暂时无法确认');
+
+<div class="aw-pay-layout">
+    <div class="aw-pay-layout__main">
+        <script type="text/javascript" src="{pboot:sitetplpath}/js/jquery-1.12.4.min.js"></script>
+        {if($pay_=='ok')}
+        <section class="aw-card aw-pay-section aw-pay-result">
+            <div class="aw-card__head">
+                <h2 class="aw-card__title">订单状态</h2>
+            </div>
+            <div class="aw-pay-result__body" id="okbox">
+                <?php echo $js;?>
+            </div>
+            {if(strstr($js,'ding'))}
+            <script>
+            var url1 = "<?php echo pbcode('member','money');?>";
+            var url2 = "<?php echo pbcode('member','query');?>";
+            var checks = 0;
+            function checkPayment() {
+                checks++;
+                $.ajax({
+                    type: 'POST',
+                    url: url2,
+                    dataType: 'json',
+                    data: {ding: ding},
+                    success: function(response) {
+                        if (response === 1) {
+                            $id('zt').textContent = '成功';
+                            $id('pot').innerHTML = '<p>充值成功！</p><p>即将返回（<span id="st">3</span>）</p>';
+                            sectime(url3 || url1);
+                        } else if (response === 2 && checks < 4) {
+                            $id('zt').textContent = '待确认';
+                            window.setTimeout(checkPayment, 3000);
+                        } else {
+                            var messages = {2: '待确认', 3: '已取消', 4: '需核对'};
+                            showPaymentStatus(messages[response] || '暂时无法确认');
+                        }
+                    },
+                    error: function() {
+                        showPaymentStatus('暂时无法确认');
                     }
-                },
-                error: function() {
-                    showPaymentStatus('暂时无法确认');
-                }
-            });
-        }
-        function showPaymentStatus(status) {
-            $id('zt').textContent = status;
-            $id('pot').innerHTML = '<p>可稍后在充值记录中再次查单。</p>';
-            var link = document.createElement('a');
-            link.href = url1;
-            link.textContent = '返回充值记录';
-            $id('pot').appendChild(link);
-        }
-        checkPayment();
-        </script>
+                });
+            }
+            function showPaymentStatus(status) {
+                $id('zt').textContent = status;
+                $id('pot').innerHTML = '<p>可稍后在充值记录中再次查单。</p>';
+                var link = document.createElement('a');
+                link.href = url1;
+                link.textContent = '返回充值记录';
+                $id('pot').appendChild(link);
+            }
+            checkPayment();
+            </script>
+            {/if}
+        </section>
+        {else}
+        {if($dingyue)}
+        <section class="aw-card aw-pay-section aw-pay-subscribe">
+            <div class="aw-card__head">
+                <h2 class="aw-card__title">确认订阅</h2>
+            </div>
+            <div class="aw-pay-subscribe__body">
+                <?php echo $dingyue;?>
+            </div>
+            {if($dy=='jf' || $dy=='jb' || $dy=='all')}
+            <div class="aw-pay-actions">
+                {if($dy=='jf' || $dy=='all')}
+                <a class="aw-btn aw-btn--primary" href="<?php echo pbcode('member','pay/ok','jf_'.$id);?>" onclick="tipx(4)">用积分订阅</a>
+                {if($dy!='all')}
+                <a class="aw-btn" href="<?php echo pbcode('member','pay');?>">充值金币</a>
+                {/if}
+                {/if}
+                {if($dy=='jb' || $dy=='all')}
+                <?php
+                    global $xid;
+                    if($xid){
+                        echo '<a class="aw-btn aw-btn--primary" href="'.pbcode('member','pay/ok','jb_'.$id).'" onclick="tipx(5)">全本订阅</a>
+                        <a class="aw-btn" href="'.pbcode('member','pay/ok','jb_'.$id.'_'.$xid).'" onclick="tipx(5)">订阅一个章节</a>';
+                    }else{
+                        echo '<a class="aw-btn aw-btn--primary" href="'.pbcode('member','pay/ok','jb_'.$id).'" onclick="tipx(5)">全本订阅</a>';
+                    }
+                ?>
+                {/if}
+            </div>
+            {/if}
+        </section>
         {/if}
-    </div>
-    {else}
-    {if($dingyue)}
-    <div class="bbox reader-subscription">
-        <h1 class="bnav">确认订阅</h1>
-        <div class="mbox">
-            <?php echo $dingyue;?>
-        </div>
-        {if($dy=='jf' || $dy=='jb' || $dy=='all')}
-        <div class="mbox dybtn">
-            {if($dy=='jf' || $dy=='all')}
-            <a href="<?php echo pbcode('member','pay/ok','jf_'.$id);?>" onclick="tipx(4)">用积分订阅</a>
-            {if($dy!='all')}
-            <a href="<?php echo pbcode('member','pay');?>" class="czjb">充值金币</a>
-            {/if}
-            {/if}
-            {if($dy=='jb' || $dy=='all')}
-
-
-
-            <?php
-                global $xid;
-                if($xid){
-                    echo '
-                    <a href="'.pbcode('member','pay/ok','jb_'.$id).'" onclick="tipx(5)">全本订阅</a>
-                    <a href="'.pbcode('member','pay/ok','jb_'.$id.'_'.$xid).'" onclick="tipx(5)">订阅一个章节</a>';
-                }else{
-                    echo '<a href="'.pbcode('member','pay/ok','jb_'.$id).'" onclick="tipx(5)">全本订阅</a>';
-                }
-            ?>
-
-
-
-
-
-
-            {/if}
-        </div>
-        {/if}
-    </div>
-    {/if}
-    {if(!$dy || $dy=='je')}
-    <form class="yccontent" onsubmit="return pay();">
-        <div class="bbox">
-            <div class="bnav">充值方式</div>
-            <div class="mbox">
+        {if(!$dy || $dy=='je')}
+        <form class="aw-pay" onsubmit="return pay();">
+            <section class="aw-card aw-pay-section">
+                <div class="aw-card__head">
+                    <h2 class="aw-card__title">充值方式</h2>
+                    <span class="aw-card__hint">选择付款渠道</span>
+                </div>
                 <?php $methods = epay_ready() ? epay_methods() : array(); $defaultMethod = key($methods) ?: 0; ?>
                 <ul class="paylx lx<?php echo $defaultMethod;?>" id="paylx" lx="<?php echo $defaultMethod;?>">
                     <?php foreach ($methods as $method) { ?>
-                    <li data-channel="<?php echo $method['type'];?>" onclick="chpay(1,<?php echo $method['type'];?>)"><?php echo $method['name'];?></li>
+                    <li data-channel="<?php echo $method['type'];?>" onclick="chpay(1,<?php echo $method['type'];?>)">
+                        <span class="aw-pay-method__badge aw-pay-method__badge--<?php echo $method['type']==1 ? 'wechat' : 'alipay';?>"><?php echo $method['type']==1 ? '微' : '支';?></span>
+                        <span class="aw-pay-method__name"><?php echo htmlspecialchars($method['name'], ENT_QUOTES, 'UTF-8');?></span>
+                        <span class="aw-pay-check" aria-hidden="true"></span>
+                    </li>
                     <?php } ?>
                 </ul>
-                <?php if (!$methods) { ?><p>充值暂不可用</p><?php } ?>
-            </div>
-        </div>
-        <div class="bbox">
-            <div class="bnav" id="bnav1">开通VIP会员</div>
-            <div class="mbox" id="mbox1">
-                <ul class="payje" id="payje_" je="" jb="">
+                <?php if (!$methods) { ?><p class="aw-pay-empty">充值暂不可用</p><?php } ?>
+            </section>
+            <section class="aw-card aw-pay-section" id="bnav1">
+                <div class="aw-card__head">
+                    <h2 class="aw-card__title">开通 VIP 会员</h2>
+                    <span class="aw-card__hint">选择会员时长</span>
+                </div>
+                <div id="mbox1">
+                    <ul class="payje" id="payje_" je="" jb="">
                         <?php foreach (epay_cards() as $cardId => $card) { ?>
-                        <li data-card="<?php echo $cardId;?>" data-amount="<?php echo epay_amount_cents($card[2]) / 100;?>" onclick="chpay(3,<?php echo $cardId;?>)">￥<?php echo epay_amount_cents($card[2]) / 100;?>元<span>(<?php echo htmlspecialchars($card[0], ENT_QUOTES, 'UTF-8');?>，<?php echo (int) $card[1];?>天)</span></li>
+                        <li class="aw-pay-option" data-card="<?php echo $cardId;?>" data-amount="<?php echo epay_amount_cents($card[2]) / 100;?>" onclick="chpay(3,<?php echo $cardId;?>)">
+                            <span class="aw-pay-option__price">￥<strong><?php echo epay_amount_cents($card[2]) / 100;?></strong></span>
+                            <span class="aw-pay-option__desc"><?php echo htmlspecialchars($card[0], ENT_QUOTES, 'UTF-8');?> · <?php echo (int) $card[1];?> 天</span>
+                            <span class="aw-pay-check" aria-hidden="true"></span>
+                        </li>
                         <?php } ?>
                     </ul>
-            </div>
-        </div>
-        <div class="bbox" style="margin-top:15px">
-            <div class="bnav" id="bnavjb">充值金币</div>
-            <div class="mbox" id="mboxjb">
-                <ul class="payje je1" id="payje" je="" jb="">
+                </div>
+            </section>
+            <section class="aw-card aw-pay-section">
+                <div class="aw-card__head">
+                    <h2 class="aw-card__title">充值金币</h2>
+                    <span class="aw-card__hint">金币可用于订阅与打赏</span>
+                </div>
+                <div id="mboxjb">
+                    <ul class="payje je1" id="payje" je="" jb="">
                         <?php foreach (epay_tiers() as $index => $tier) { ?>
-                        <li data-amount="<?php echo $tier['amount'];?>" data-coins="<?php echo $tier['jinbi'];?>" onclick="chpay(2,<?php echo $index + 1;?>)">￥<?php echo $tier['amount'];?>元<span>(<?php echo $tier['jinbi'];?>金币)</span></li>
+                        <li class="aw-pay-option" data-amount="<?php echo $tier['amount'];?>" data-coins="<?php echo $tier['jinbi'];?>" onclick="chpay(2,<?php echo $index + 1;?>)">
+                            <span class="aw-pay-option__price">￥<strong><?php echo $tier['amount'];?></strong></span>
+                            <span class="aw-pay-option__desc"><?php echo $tier['jinbi'];?> 金币</span>
+                            <span class="aw-pay-check" aria-hidden="true"></span>
+                        </li>
                         <?php } ?>
-                        <li onclick="chje()">其它金额￥<input id="om" type="text" inputmode="decimal" placeholder="输入金额" maxlength="8" oninput="chje()"><span>(<font id="jb">0</font>金币)</span></li>
+                        <li class="aw-pay-option aw-pay-option--custom" onclick="chje()">
+                            <span class="aw-pay-option__label">其它金额</span>
+                            <span class="aw-pay-option__input">￥<input id="om" type="text" inputmode="decimal" placeholder="输入金额" maxlength="8" oninput="chje()"></span>
+                            <span class="aw-pay-option__desc">(<font id="jb">0</font> 金币)</span>
+                            <span class="aw-pay-check" aria-hidden="true"></span>
+                        </li>
                     </ul>
+                </div>
+            </section>
+            <div class="aw-pay-submitbar">
+                <p class="aw-pay-submitbar__note">支付完成后金币自动到账；如未到账可在充值记录中查询。</p>
+                <button type="button" class="aw-btn aw-btn--primary aw-pay-submit" id="paybtn" onclick="return pay();">立即支付</button>
             </div>
-        </div>
-        <div class="paybtn" id="paybtn" onclick="return pay();">立即支付</div>
-    </form>
-    <script>
-    var rmb2jinbi = <?php echo json_encode((float) $GLOBALS['rmb2jinbi']);?>;
-    var id = <?php echo json_encode((string) (int) $id);?>;
-    var cards = $id('payje_').children;
-    if (cards.length) {
-        chpay(3, Number(cards[cards.length > 1 ? 1 : 0].getAttribute('data-card')));
-    } else {
-        $id('bnav1').hidden = true;
-        $id('mbox1').hidden = true;
-        chpay(2, 1);
-    }
+        </form>
+        <script>
+        var rmb2jinbi = <?php echo json_encode((float) $GLOBALS['rmb2jinbi']);?>;
+        var id = <?php echo json_encode((string) (int) $id);?>;
+        var paylx = $id('paylx');
+        if (paylx && paylx.getAttribute('lx') && paylx.getAttribute('lx') !== '0') {
+            chpay(1, Number(paylx.getAttribute('lx')));
+        }
+        var cards = $id('payje_').children;
+        if (cards.length) {
+            chpay(3, Number(cards[cards.length > 1 ? 1 : 0].getAttribute('data-card')));
+        } else {
+            $id('bnav1').hidden = true;
+            $id('mbox1').hidden = true;
+            chpay(2, 1);
+        }
 
-    function pay() {
-        var l = $id('loading');
-        if (l) {
-            return false;
-        }
-        if ($id('om') == document.activeElement) {
-            chje();
-        }
-        var p = $id('paybtn');
-        var i = p.innerHTML;
-        var img = '<img id="loading" src="template/tpl/image/loading.gif">';
-        p.innerHTML = img + '提交订单';
-        var url = "<?php echo pbcode('member','pay');?>";
-        var lx = $id('paylx').getAttribute('lx');
-        var payje = $id('payje');
-        var je = payje.getAttribute('je');
-        var jb = payje.getAttribute('jb');
-        var cardId = 0;
-        if (lx !== '1' && lx !== '2') {
-            alert('请选择付款方式！');
-            p.innerHTML = i;
-            return false;
-        }
-        if (!je || !jb || je == '0' || jb == '0') {
-            var payje = $id('payje_');
+        function pay() {
+            var l = $id('loading');
+            if (l) {
+                return false;
+            }
+            if ($id('om') == document.activeElement) {
+                chje();
+            }
+            var p = $id('paybtn');
+            var i = p.innerHTML;
+            var img = '<img id="loading" src="template/tpl/image/loading.gif">';
+            p.innerHTML = img + '提交订单';
+            var url = "<?php echo pbcode('member','pay');?>";
+            var lx = $id('paylx').getAttribute('lx');
+            var payje = $id('payje');
             var je = payje.getAttribute('je');
             var jb = payje.getAttribute('jb');
-            cardId = Number(payje.getAttribute('data-card'));
-            if (!je || !jb || je == '0' || jb == '0') {
-                alert('请选择会员卡类型或充值金额！');
+            var cardId = 0;
+            if (lx !== '1' && lx !== '2') {
+                alert('请选择付款方式！');
                 p.innerHTML = i;
                 return false;
             }
-        }
-        $.ajax({
-            type: 'POST',
-            url: url,
-            dataType: 'json',
-            data: {
-                lx: lx,
-                je: je,
-                jb: jb,
-                card_id: cardId,
-                id: id
-            },
-            success: function(response, status) {
-                if (response.code) {
-                    p.innerHTML = img + '前往支付';
-                    location.href = response.tourl;
-                } else {
-                    alert(response.data || '数据有误，请稍后重试！');
+            if (!je || !jb || je == '0' || jb == '0') {
+                var payje = $id('payje_');
+                var je = payje.getAttribute('je');
+                var jb = payje.getAttribute('jb');
+                cardId = Number(payje.getAttribute('data-card'));
+                if (!je || !jb || je == '0' || jb == '0') {
+                    alert('请选择会员卡类型或充值金额！');
+                    p.innerHTML = i;
+                    return false;
+                }
+            }
+            $.ajax({
+                type: 'POST',
+                url: url,
+                dataType: 'json',
+                data: {
+                    lx: lx,
+                    je: je,
+                    jb: jb,
+                    card_id: cardId,
+                    id: id
+                },
+                success: function(response, status) {
+                    if (response.code) {
+                        p.innerHTML = img + '前往支付';
+                        location.href = response.tourl;
+                    } else {
+                        alert(response.data || '数据有误，请稍后重试！');
+                        p.innerHTML = i;
+                    }
+                },
+                error: function(xhr, status, error) {
+                    alert(error);
                     p.innerHTML = i;
                 }
-            },
-            error: function(xhr, status, error) {
-                alert(error);
-                p.innerHTML = i;
-            }
-        });
-        return false;
-    }
-    </script>
-    <?php echo $js;?>
-    {/if}
-    {/if}
+            });
+            return false;
+        }
+        </script>
+        <?php echo $js;?>
+        {/if}
+        {/if}
+    </div>
+    <aside class="aw-pay-layout__side">
+        <section class="aw-card aw-pay-balance">
+            <p class="aw-pay-balance__eyebrow">当前账户</p>
+            <div class="aw-pay-balance__row">
+                <span>金币</span>
+                <strong><?php echo $sh_pay_jinbi;?></strong>
+            </div>
+            <div class="aw-pay-balance__row">
+                <span>积分</span>
+                <strong><?php echo $sh_pay_score;?></strong>
+            </div>
+            <a class="aw-pay-balance__link" href="<?php echo pbcode('member','money');?>">查看充值记录与消耗明细 →</a>
+        </section>
+        <section class="aw-card aw-pay-note">
+            <h2 class="aw-card__title">充值说明</h2>
+            <ul>
+                <li>支付成功后金币将自动计入账户，可用于订阅章节、打赏作品等。</li>
+                <li>如支付后未到账，请在充值记录中查询订单状态或稍后重试。</li>
+                <li>金币充值不会增加积分，也不会自动提升会员等级。</li>
+            </ul>
+        </section>
+    </aside>
 </div>
 {include file=../../../include/member/pc/footer.html}

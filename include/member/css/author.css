@@ -1242,9 +1242,12 @@
 .author-v2 .aw-main .minlist {
     position: relative;
     display: grid;
+    float: none;
     gap: 0;
+    width: 100%;
     margin: 0;
     padding: 0;
+    overflow: visible;
     list-style: none;
 }
 

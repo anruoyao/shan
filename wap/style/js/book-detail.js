@@ -56,12 +56,8 @@
             }
             return;
         }
-        var button = event.target.closest('[data-book-notice], [data-book-recommend]');
+        var button = event.target.closest('[data-book-notice]');
         if (!button || !page.contains(button)) return;
-        if (button.hasAttribute('data-book-recommend')) {
-            if (typeof window.vlof === 'function') window.vlof('l', button.getAttribute('data-book-recommend'));
-            return;
-        }
         if (!notice) return;
         window.clearTimeout(noticeTimer);
         notice.textContent = button.getAttribute('data-book-notice');

@@ -36,21 +36,19 @@
         <span><strong>书籍荣誉</strong><small>暂无荣誉 <i class="book-detail-chevron" aria-hidden="true"></i></small></span>
     </button>
     <div class="book-support" aria-label="支持本书">
-        <button type="button" data-reward-action="vote" data-reward-type="monthly" aria-label="投月票">
+        <button type="button" data-reward-open="monthly" aria-haspopup="dialog" aria-label="投月票">
             <?php echo sh_wap_book_detail_icon('ticket');?><span><b data-reward-count="monthly">—</b>月票</span>
         </button>
-        <button type="button" data-reward-action="tip" aria-label="打赏本书">
+        <button type="button" data-reward-open="tip" aria-haspopup="dialog" aria-label="打赏本书">
             <?php echo sh_wap_book_detail_icon('reward');?><span><b data-reward-tip-total>—</b>打赏</span>
         </button>
-        <button type="button" data-reward-action="vote" data-reward-type="recommend" aria-label="投推荐票">
-            <?php echo sh_wap_book_detail_icon('recommend');?><span><b data-reward-count="recommend">—</b>推荐票</span>
+        <button type="button" data-reward-open="recommend" aria-haspopup="dialog" aria-label="投推荐票">
+            <?php echo sh_wap_book_detail_icon('recommend');?><span><b data-reward-count="recommend"><?php echo max(0, intval($likes));?></b>推荐票</span>
         </button>
-        <button type="button" data-reward-action="vote" data-reward-type="urge" aria-label="投催更票">
+        <button type="button" data-reward-open="urge" aria-haspopup="dialog" aria-label="投催更票">
             <?php echo sh_wap_book_detail_icon('urge');?><span><b data-reward-count="urge">—</b>催更</span>
         </button>
     </div>
-    <label>打赏金币 <input type="number" min="1" max="1000000" step="1" value="100" inputmode="numeric" data-reward-tip-coins></label>
-    <button type="button" data-book-recommend="<?php echo intval($id);?>" aria-label="为本书点赞">点赞 <b id="l<?php echo intval($id);?>_"><?php echo max(0, intval($likes));?></b></button>
     <p data-reward-status role="status" aria-live="polite" hidden></p>
 </section>
 
