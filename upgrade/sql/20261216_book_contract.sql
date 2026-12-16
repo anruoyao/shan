@@ -67,6 +67,7 @@ SELECT
   'system',
   NOW(),
   NOW()
+FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM `ay_menu` WHERE `url`='/BookContract/index')
   AND NOT EXISTS (SELECT 1 FROM `ay_menu` WHERE `mcode`=@book_contract_menu_code);
 
