@@ -25,7 +25,7 @@ if ($contractType === 'apply') {
             <?php if($contractType==='unsigned'):?>
             <div class="layui-text" style="margin:12px 0 18px;color:#777">编辑可为负责的已审核作品发起签约。发起后作者必须在作者后台确认，双方同意后系统才生成合同。</div>
             <?php elseif($contractType==='apply'):?>
-            <div class="layui-text" style="margin:12px 0 18px;color:#777">作者申请由编辑确认；编辑发起的申请需要作者在作者后台确认。合同在双方都同意后自动生成。</div>
+            <div class="layui-text" style="margin:12px 0 18px;color:#777">作者申请由编辑确认。编辑发起的申请需由作者在作者后台确认。双方确认后，系统生成正式合同，编号以签约日期为准。</div>
             <?php elseif($contractType==='missing'):?>
             <div class="layui-text" style="margin:12px 0 18px;color:#777">这里只列出合同快照中仍有“请人工填写”内容的历史签约。作者后来补充的资料不会自动覆盖已生成合同；请核实后补填并重新生成。</div>
             <?php else:?>
@@ -42,7 +42,7 @@ if ($contractType === 'apply') {
                 <?php endif;?>
             </form>
 
-            <table class="layui-table">
+            <table class="layui-table book-contract-table">
                 <thead>
                     <tr>
                         <th>作品 ID</th>
@@ -52,7 +52,7 @@ if ($contractType === 'apply') {
                         <?php if($contractType==='missing'):?><th>缺少字段</th><?php endif;?>
                         <th>合同编号</th>
                         <th>申请时间</th>
-                        <th>操作</th>
+                        <th class="book-contract-actions-cell">操作</th>
                     </tr>
                 </thead>
                 <tbody>{$contract_rows}</tbody>
@@ -73,6 +73,53 @@ if ($contractType === 'apply') {
     </div>
 </div>
 <style>
-.book-contract-filter-state{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0;padding:10px 12px;border-left:3px solid #16b777;background:#f6f8fb;color:#536174;font-size:13px}.book-contract-filter-state strong{color:#29384d}.book-contract-filter-state span{color:#66758a}.book-contract-search{display:flex;align-items:center;gap:8px;margin:14px 0}.book-contract-search .layui-input{width:min(360px,100%)}.book-contract-action{display:inline-block;margin:2px 3px 2px 0}.book-contract-pager{display:flex;gap:6px;margin:18px 0}.book-contract-pager a{padding:5px 9px;border:1px solid #e5e7eb;border-radius:4px;color:#333}.book-contract-pager a.active{background:#1e9fff;color:#fff;border-color:#1e9fff}.book-contract-preview-panel{margin:26px 0}.book-contract-preview-panel h2{font-size:18px;margin-bottom:12px}.book-contract-preview{max-height:75vh;overflow:auto;padding:18px;background:#f5f6f8}.aw-contract-sheet{max-width:780px;margin:0 auto;padding:48px 56px;background:#fff;color:#252525;box-shadow:0 4px 24px rgba(20,30,50,.08);font-family:"Songti SC",SimSun,serif;font-size:15px;line-height:1.9}.aw-contract-sheet p{margin:0 0 8px}.aw-contract-sheet .contract-table{width:100%;border-collapse:collapse}.aw-contract-sheet td{border:1px solid #d9dce3;padding:6px;vertical-align:top}.book-contract-manual{margin:26px 0;padding:18px;border:1px solid #e5e7eb;border-radius:8px;background:#fff}.book-contract-manual h2{font-size:18px}.book-contract-manual p{color:#777}.book-contract-manual-grid{display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));gap:14px;margin:16px 0}.book-contract-manual-grid label{display:grid;gap:6px}.book-contract-manual-grid label span{font-weight:600}@media(max-width:700px){.book-contract-manual-grid{grid-template-columns:1fr}.book-contract-search{align-items:stretch;flex-wrap:wrap}.book-contract-search .layui-input{width:100%}}
+.book-contract-filter-state{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0;padding:10px 12px;border-left:3px solid #16b777;background:#f6f8fb;color:#536174;font-size:13px}.book-contract-filter-state strong{color:#29384d}.book-contract-filter-state span{color:#66758a}.book-contract-search{display:flex;align-items:center;gap:8px;margin:14px 0}.book-contract-search .layui-input{width:min(360px,100%)}.book-contract-pager{display:flex;gap:6px;margin:18px 0}.book-contract-pager a{padding:5px 9px;border:1px solid #e5e7eb;border-radius:4px;color:#333}.book-contract-pager a.active{background:#1e9fff;color:#fff;border-color:#1e9fff}.book-contract-preview-panel{margin:26px 0}.book-contract-preview-panel h2{font-size:18px;margin-bottom:12px}.book-contract-preview{max-height:75vh;overflow:auto;padding:18px;background:#f5f6f8}.aw-contract-sheet{max-width:780px;margin:0 auto;padding:48px 56px;background:#fff;color:#252525;box-shadow:0 4px 24px rgba(20,30,50,.08);font-family:"Songti SC",SimSun,serif;font-size:15px;line-height:1.9}.aw-contract-sheet p{margin:0 0 8px}.aw-contract-sheet .contract-table{width:100%;border-collapse:collapse}.aw-contract-sheet td{border:1px solid #d9dce3;padding:6px;vertical-align:top}.book-contract-manual{margin:26px 0;padding:18px;border:1px solid #e5e7eb;border-radius:8px;background:#fff}.book-contract-manual h2{font-size:18px}.book-contract-manual p{color:#777}.book-contract-manual-grid{display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));gap:14px;margin:16px 0}.book-contract-manual-grid label{display:grid;gap:6px}.book-contract-manual-grid label span{font-weight:600}@media(max-width:700px){.book-contract-manual-grid{grid-template-columns:1fr}.book-contract-search{align-items:stretch;flex-wrap:wrap}.book-contract-search .layui-input{width:100%}}
+.book-contract-table .book-contract-actions-cell {
+    padding-inline: 8px;
+    text-indent: 0;
+}
+.book-contract-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.book-contract-actions > form {
+    display: flex;
+    margin: 0;
+}
+.book-contract-table .book-contract-actions .layui-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    min-width: 68px;
+    height: 28px;
+    margin: 0;
+    padding: 0 8px;
+}
+.book-contract-table .book-contract-number {
+    font-variant-numeric: tabular-nums;
+}
+.book-contract-number-note {
+    display: block;
+    color: #666;
+    font-size: 11px;
+    line-height: 16px;
+}
+@media (max-width: 480px) {
+    .book-contract-table td,
+    .book-contract-table th {
+        text-indent: 0;
+    }
+    .book-contract-table .book-contract-actions-cell {
+        padding-inline: 4px;
+    }
+}
+.layui-table .book-contract-title {
+    color: #006eb7;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
 </style>
 {include file='common/foot.html'}

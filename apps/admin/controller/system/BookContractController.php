@@ -126,15 +126,16 @@ class BookContractController extends Controller
         }
         $total = (int) ($countRow['total'] ?? 0);
         $tabCounts = $this->tabCounts($ucode);
+        $previewDate = date('Y-m-d');
         $this->assign('contract_type', $type);
         $this->assign('contract_keyword', $keyword);
         $this->assign('contract_tabs', $this->tabs($type, $tabCounts, $keyword));
-        $this->assign('contract_rows', $this->renderRows((array) $rows, $type, $ucode, $csrf, $keyword, $formcheck));
+        $this->assign('contract_rows', $this->renderRows((array) $rows, $type, $ucode, $csrf, $keyword, $formcheck, $previewDate));
         $this->assign('contract_pager', $this->pager($type, $page, (int) ceil($total / $pageSize), $keyword));
         $this->assign('contract_total', $total);
         $this->assign('contract_csrf', htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8'));
         $this->assign('contract_admin', $ucode === 10001);
-        $this->assign('contract_preview_html', $this->previewHtml(isset($_GET['preview_id']) ? (int) $_GET['preview_id'] : 0, $ucode));
+        $this->assign('contract_preview_html', $this->previewHtml(isset($_GET['preview_id']) ? (int) $_GET['preview_id'] : 0, $ucode, $previewDate));
         $this->assign('contract_manual_form', $this->manualForm(isset($_GET['manual_id']) ? (int) $_GET['manual_id'] : 0, $ucode, $csrf, $type, $keyword, $formcheck));
         $this->display('system/bookcontract.html');
     }
@@ -213,44 +214,58 @@ class BookContractController extends Controller
         return $html;
     }
 
-    private function renderRows($rows, $type, $ucode, $csrf, $keyword, $formcheck)
+    private function renderRows($rows, $type, $ucode, $csrf, $keyword, $formcheck, $previewDate)
     {
         $html = '';
+        $querySuffix = $keyword !== '' ? '&amp;key=' . rawurlencode($keyword) : '';
         foreach ($rows as $row) {
             $bookId = (int) ($row['book_id'] ?? 0);
             $contractId = (int) ($row['contract_id'] ?? 0);
             $title = htmlspecialchars((string) ($row['title'] ?? ''), ENT_QUOTES, 'UTF-8');
+            $titleLink = '<a class="book-contract-title" href="?p=/Sort/index/id/' . $bookId . '" title="查看章节列表">' . $title . '</a>';
             $author = htmlspecialchars((string) (($row['nickname'] ?? '') ?: ($row['username'] ?? '作者')), ENT_QUOTES, 'UTF-8');
             $status = (string) ($row['status'] ?? '');
             $date = htmlspecialchars((string) ($row['created_at'] ?? ''), ENT_QUOTES, 'UTF-8');
-            $contractNo = htmlspecialchars((string) ($row['contract_no'] ?? ''), ENT_QUOTES, 'UTF-8');
+            $contractNo = (string) ($row['contract_no'] ?? '');
+            $isPreviewNumber = $type === 'apply' && $contractNo === '';
+            if ($isPreviewNumber) {
+                $contractNo = $this->previewNumber($row, $previewDate);
+            }
+            $numberHtml = htmlspecialchars($contractNo === '' ? '—' : $contractNo, ENT_QUOTES, 'UTF-8');
+            $numberHtml = str_replace('-', '-<wbr>', $numberHtml);
+            if ($isPreviewNumber) {
+                $numberHtml .= '<small class="book-contract-number-note">预览</small>';
+            }
             $snapshot = $type === 'unsigned' ? array() : book_contract_decode_snapshot($row['contract_data'] ?? '');
             $actions = '';
             if ($type === 'unsigned') {
                 $actions .= $this->postButton('start', 0, $bookId, '发起签约', $type, $csrf, 'layui-btn-normal', $keyword, $formcheck);
             } else {
-                $actions .= '<a class="layui-btn layui-btn-xs layui-btn-primary" href="?p=/BookContract/index&type=' . rawurlencode($type) . '&preview_id=' . $contractId . ($keyword !== '' ? '&key=' . rawurlencode($keyword) : '') . '">合同预览</a>';
+                $actions .= '<a class="layui-btn layui-btn-xs layui-btn-primary" href="?p=/BookContract/index&amp;type=' . rawurlencode($type) . '&amp;preview_id=' . $contractId . $querySuffix . '">合同预览</a>';
                 if ($status === 'pending_editor') {
                     $actions .= $this->postButton('approve', $contractId, 0, '确认签约', $type, $csrf, 'layui-btn-normal', $keyword, $formcheck);
                     $actions .= $this->postButton('reject', $contractId, 0, '拒绝申请', $type, $csrf, 'layui-btn-danger', $keyword, $formcheck);
-                } elseif ($status === 'pending_author') {
-                    $actions .= '<span class="layui-badge layui-bg-orange">等待作者确认</span>';
                 } elseif ($status === 'signed' && (int) $ucode === 10001) {
                     $actions .= $this->postButton('cancel', $contractId, 0, '取消签约状态', $type, $csrf, 'layui-btn-danger', $keyword, $formcheck);
                 }
                 if (in_array($status, array('signed', 'cancelled'), true) && !empty($row['contract_file'])) {
-                    $actions .= '<a class="layui-btn layui-btn-xs" href="?p=/BookContract/index&type=' . rawurlencode($type) . '&download=1&contract_id=' . $contractId . ($keyword !== '' ? '&key=' . rawurlencode($keyword) : '') . '">下载合同</a>';
+                    $actions .= '<a class="layui-btn layui-btn-xs" href="?p=/BookContract/index&amp;type=' . rawurlencode($type) . '&amp;download=1&amp;contract_id=' . $contractId . $querySuffix . '">下载合同</a>';
                 }
                 if ((string) ($row['source'] ?? '') === 'legacy' && !empty($snapshot['missing_fields'])) {
-                    $actions .= '<a class="layui-btn layui-btn-xs layui-btn-primary" href="?p=/BookContract/index&type=' . rawurlencode($type) . '&manual_id=' . $contractId . ($keyword !== '' ? '&key=' . rawurlencode($keyword) : '') . '#manual-fields">补填红字资料</a>';
+                    $actions .= '<a class="layui-btn layui-btn-xs layui-btn-primary" href="?p=/BookContract/index&amp;type=' . rawurlencode($type) . '&amp;manual_id=' . $contractId . $querySuffix . '#manual-fields">补填红字资料</a>';
                 }
             }
+            if ($type === 'apply' || $type === 'unsigned') {
+                $actions .= '<a class="layui-btn layui-btn-xs layui-btn-primary" href="?p=/Sort/edit/id/' . $bookId . '">编辑信息</a>';
+            }
             $statusText = $type === 'unsigned' ? '未签约' : $this->statusLabel($status);
-            $meta = $type === 'unsigned' ? '—' : $contractNo;
             $missingCell = $type === 'missing'
                 ? '<td>' . htmlspecialchars(implode('、', (array) ($snapshot['missing_fields'] ?? array())) ?: '—', ENT_QUOTES, 'UTF-8') . '</td>'
                 : '';
-            $html .= '<tr><td>' . $bookId . '</td><td>' . $title . '</td><td>' . $author . '</td><td>' . htmlspecialchars($statusText, ENT_QUOTES, 'UTF-8') . '</td>' . $missingCell . '<td>' . $meta . '</td><td>' . $date . '</td><td>' . $actions . '</td></tr>';
+            $html .= '<tr><td>' . $bookId . '</td><td>' . $titleLink . '</td><td>' . $author
+                . '</td><td>' . htmlspecialchars($statusText, ENT_QUOTES, 'UTF-8') . '</td>' . $missingCell
+                . '<td class="book-contract-number">' . $numberHtml . '</td><td>' . $date . '</td>'
+                . '<td class="book-contract-actions-cell"><div class="book-contract-actions">' . $actions . '</div></td></tr>';
         }
         if ($html === '') {
             $html = '<tr><td colspan="' . ($type === 'missing' ? '8' : '7') . '" style="text-align:center;color:#999;padding:28px">暂无记录</td></tr>';
@@ -263,7 +278,7 @@ class BookContractController extends Controller
         $confirm = in_array($action, array('reject', 'cancel'), true)
             ? ' onclick="return confirm(\'' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '？\')"'
             : '';
-        return '<form method="post" action="?p=/BookContract/index&type=' . rawurlencode($type) . '" class="book-contract-action">'
+        return '<form method="post" action="?p=/BookContract/index&amp;type=' . rawurlencode($type) . '">'
             . '<input type="hidden" name="book_contract_csrf" value="' . htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8') . '">'
             . '<input type="hidden" name="formcheck" value="' . htmlspecialchars($formcheck, ENT_QUOTES, 'UTF-8') . '">'
             . '<input type="hidden" name="contract_action" value="' . htmlspecialchars($action, ENT_QUOTES, 'UTF-8') . '">'
@@ -308,7 +323,13 @@ class BookContractController extends Controller
         return $html . '</div>';
     }
 
-    private function previewHtml($contractId, $ucode)
+    private function previewNumber($record, $date)
+    {
+        $contractNo = (string) ($record['contract_no'] ?? '');
+        return $contractNo === '' ? (int) $record['book_id'] . '-' . str_replace('-', '', $date) : $contractNo;
+    }
+
+    private function previewHtml($contractId, $ucode, $previewDate)
     {
         if (!$contractId) {
             return '';
@@ -325,8 +346,8 @@ class BookContractController extends Controller
             $snapshot = book_contract_snapshot(
                 $book,
                 $profile,
-                (int) $record['book_id'] . '-' . date('Ymd'),
-                date('Y-m-d'),
+                $this->previewNumber($record, $previewDate),
+                $previewDate,
                 false
             );
         }
