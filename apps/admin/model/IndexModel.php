@@ -138,6 +138,7 @@ class IndexModel extends Model
         );
         $where = array(
             "ay_user.ucode='$ucode'",
+            'ay_user.status=1',
             "ay_user.ucode=ay_user_role.ucode",
             "ay_role.rcode=ay_user_role.rcode",
             "ay_role.rcode=ay_role_level.rcode"

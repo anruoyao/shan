@@ -8,6 +8,7 @@
  */
 namespace app\common;
 
+use app\admin\model\IndexModel;
 use core\basic\Controller;
 
 class AdminController extends Controller
@@ -132,10 +133,22 @@ class AdminController extends Controller
             '/admin/Index/clearCache', // 清理缓存
             '/admin/Index/upload' // 上传文件
         );
-        $levals = session('levels');
         $path1 = '/' . M . '/' . C;
-        $path2 = '/' . M . '/' . C . '/' . F;
+        $path2 = $path1 . '/' . F;
 
+        if ($path2 === '/admin/BookContract/index') {
+            if (session('id') == 1) {
+                return true;
+            }
+            // 签约权限按当前角色判断，授予或撤销后无需重新登录。
+            $levels = (new IndexModel())->getUserLevel((int) session('ucode'));
+            if (in_array('/BookContract/index', $levels, true) || in_array($path2, $levels, true)) {
+                return true;
+            }
+            error('您的账号权限不足，您无法执行该操作！');
+        }
+
+        $levals = session('levels');
         if(in_array('/Sort/index',$levals)){
             if(strstr(URL,'/Sort/index') || strstr(URL,'/Sort/add') || strstr(URL,'/Sort/del') || strstr(URL,'/Sort/mod') || strstr(URL,'/Sort/edit') || strstr(URL,'/Sort/info') || strstr(URL,'/Sort/gf') || strstr(URL,'/Sort/sq') || strstr(URL,'/Sort/duo') || strstr(URL,'/Member/author')){
                 $URL_=1;
@@ -158,8 +171,7 @@ class AdminController extends Controller
             $URL_='';
         }
         
-        $book_contract_access = $path2 === '/admin/BookContract/index' && in_array('/BookContract/index', $levals);
-        if (session('id') == 1 || in_array(URL, $levals) || in_array($path2, $levals) || in_array($path1, $public_path) || in_array($path2, $public_path) || $URL_ || $book_contract_access) {
+        if (session('id') == 1 || in_array(URL, $levals) || in_array($path2, $levals) || in_array($path1, $public_path) || in_array($path2, $public_path) || $URL_) {
             return true;
         } else {
             error('您的账号权限不足，您无法执行该操作！');
