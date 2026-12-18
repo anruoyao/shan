@@ -9,7 +9,7 @@ class FileController extends Controller
     {
         global $dsql,$pcbase;
         $x=$dsql->one("select theme from ay_site where id=1 limit 1",1);
-        $tpl=$x[theme];
+        $tpl=$x['theme'];
         $x=$this->loc();
         $arr=explode('{697}',$x);
         $dir0=$arr[0];

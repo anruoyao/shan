@@ -122,25 +122,25 @@ class MemberCommentController extends Controller
         }
         if($xq && is_numeric($xq)){
             $pbarr=$dsql->one("select * from ay_member_comment_re where reid=$xq limit 1",1);
-            $id=$pbarr[id];
-            $re_id=$pbarr[re_id];
-            $uid=$pbarr[uid];
+            $id=$pbarr['id'];
+            $re_id=$pbarr['re_id'];
+            $uid=$pbarr['uid'];
             if($re_id){
                 $x=$dsql->one("select comment from ay_member_comment_re where reid=$re_id limit 1",1);
-                $comment_=$x[comment];
+                $comment_=$x['comment'];
             }else{
                 $x=$dsql->one("select comment from ay_member_comment where id=$id limit 1",1);
-                $comment_=$x[comment];
+                $comment_=$x['comment'];
             }
             if(!$comment_){
                 $comment_='<del>原评论已删除</del>';
             }
-            $pbarr[comment_]=$comment_;
+            $pbarr['comment_']=$comment_;
             $x=$dsql->one("select title from ay_content where id=$id limit 1",1);
-            $pbarr[title]=$x[title];
+            $pbarr['title']=$x['title'];
             $x=$dsql->one("select username,nickname from ay_member where id=$uid limit 1",1);
-            $pbarr[username]=$x[username];
-            $pbarr[nickname]=$x[nickname];
+            $pbarr['username']=$x['username'];
+            $pbarr['nickname']=$x['nickname'];
             $this->assign('pbarr',$pbarr);
             $this->display('member/comment_re.html');
         }
@@ -154,30 +154,30 @@ class MemberCommentController extends Controller
         $offset=($page-1)*$OnePAGE_NUM;
         $dd=$dsql->all("select * from ay_member_comment_re order by reid desc limit $offset,$OnePAGE_NUM",1);
         foreach($dd as $xx){
-            $reid=$xx[reid];
-            $id=$xx[id];
-            $re_id=$xx[re_id];
-            $comment=$xx[comment];
-            $uid=$xx[uid];
-            $update_time=$xx[update_time];
-            $status=$xx[status];
+            $reid=$xx['reid'];
+            $id=$xx['id'];
+            $re_id=$xx['re_id'];
+            $comment=$xx['comment'];
+            $uid=$xx['uid'];
+            $update_time=$xx['update_time'];
+            $status=$xx['status'];
             if($status=='1'){
                 $status='<a href="?p=/MemberComment/re/status/'.$reid.'/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
             }else{
                 $status='<a href="?p=/MemberComment/re/status/'.$reid.'/value/1"><i class="fa fa-toggle-off" title="点击开启"></i></a>';
             }
             $x=$dsql->one("select username from ay_member where id=$uid limit 1",1);
-            $username=$x[username];
+            $username=$x['username'];
             $comment2=substr_both($comment,0,30);
             if($comment!=$comment2){
                 $comment2.='...';
             }
             if($re_id){
                 $x=$dsql->one("select comment from ay_member_comment_re where reid=$re_id limit 1",1);
-                $comment_=$x[comment];
+                $comment_=$x['comment'];
             }else{
                 $x=$dsql->one("select comment from ay_member_comment where id=$id limit 1",1);
-                $comment_=$x[comment];
+                $comment_=$x['comment'];
             }
             $comment_2=substr_both($comment_,0,15);
             if($comment_!=$comment_2){

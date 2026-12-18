@@ -20,10 +20,10 @@ if(!is_numeric($scode)){
 	$sql="scode='$scode'";
 }
 $x=$dsql->one("select scode,name,title,keywords,description,filename from ay_content_sort where $sql limit 1",1);
-$scode=$x[scode];
-$name=$x[name];
-$seotitle=$x[title];
-$keywords=$x[keywords];
-$description=$x[description];
-$filename=$x[filename];
+$scode=$x['scode'];
+$name=$x['name'];
+$seotitle=$x['title'];
+$keywords=$x['keywords'];
+$description=$x['description'];
+$filename=$x['filename'];
 ?>

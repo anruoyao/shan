@@ -58,7 +58,7 @@
                                                 global $dsql;
                                                 $dd=$dsql->all("select scode from ay_content_sort where pcode=$scode",1);
                                                 foreach($dd as $xx){
-                                                    $scodec=$xx[scode];
+                                                    $scodec=$xx['scode'];
                                                     $scodex.=$scodec.',';
                                                 }
                                                 $scodex=trim($scodex,',');
@@ -423,7 +423,7 @@
                 {php}
                 $pcodecur=[$sort->pcode];
                 global $dsql;$x=$dsql->one("select name from ay_content_sort where scode=$pcodecur limit 1",1);
-                $namecur=$x[name];
+                $namecur=$x['name'];
                 echo '
                 <a href="?p=/ContentSort/index">'.$namecur.'</a>
                 &nbsp;&gt;&nbsp;';

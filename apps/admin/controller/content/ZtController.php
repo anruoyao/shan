@@ -34,29 +34,29 @@ class ZtController extends Controller
         $this->assign('list', true);
         $dd=$dsql->all("select pcode,scode,name,status,title,keywords,description,filename,sorting from ay_zt where pcode=0 order by sorting asc,scode asc",1);
         foreach($dd as $xx){
-            $pcode=$xx[pcode];
-            $scode=$xx[scode];
-            $name=$xx[name];
-            $status=$xx[status];
-            $title=$xx[title];
-            $keywords=$xx[keywords];
-            $description=$xx[description];
-            $filename=$xx[filename];
-            $sorting=$xx[sorting];
+            $pcode=$xx['pcode'];
+            $scode=$xx['scode'];
+            $name=$xx['name'];
+            $status=$xx['status'];
+            $title=$xx['title'];
+            $keywords=$xx['keywords'];
+            $description=$xx['description'];
+            $filename=$xx['filename'];
+            $sorting=$xx['sorting'];
             $sub='';
             $sub_count=0;
             if($pcode==0){
                 $dd2=$dsql->all("select pcode,scode,name,status,title,keywords,description,filename,sorting from ay_zt where pcode=$scode order by sorting asc,scode asc",1);
                 foreach($dd2 as $xx2){
-                    $pcode2=$xx2[pcode];
-                    $scode2=$xx2[scode];
-                    $name2=$xx2[name];
-                    $status2=$xx2[status];
-                    $title2=$xx2[title];
-                    $keywords2=$xx2[keywords];
-                    $description2=$xx2[description];
-                    $filename2=$xx2[filename];
-                    $sorting2=$xx2[sorting];
+                    $pcode2=$xx2['pcode'];
+                    $scode2=$xx2['scode'];
+                    $name2=$xx2['name'];
+                    $status2=$xx2['status'];
+                    $title2=$xx2['title'];
+                    $keywords2=$xx2['keywords'];
+                    $description2=$xx2['description'];
+                    $filename2=$xx2['filename'];
+                    $sorting2=$xx2['sorting'];
                     $x=$dsql->one("select count(*) from ay_ztlist where zt like '%,$scode2,%'",1);
                     $count2=$x['count(*)'];
                     $sub_count=$sub_count+$count2;
@@ -123,15 +123,15 @@ class ZtController extends Controller
 
         $dd=$dsql->all("select scode,name,pcode from ay_zt where pcode=0 order by sorting asc,scode asc",1);
         foreach($dd as $xx){
-            $scode=$xx[scode];
-            $name=$xx[name];
-            $pcode=$xx[pcode];
+            $scode=$xx['scode'];
+            $name=$xx['name'];
+            $pcode=$xx['pcode'];
             $sort_select.='<option value="'.$scode.'">'.$name.'</option>';
             if($pcode==0){
                 $dd=$dsql->all("select scode,name from ay_zt where pcode=$scode order by sorting asc,scode asc",1);
                 foreach($dd as $xx){
-                    $scode2=$xx[scode];
-                    $name2=$xx[name];
+                    $scode2=$xx['scode'];
+                    $name2=$xx['name'];
                     $sort_select.='<option value="'.$scode2.'">　　'.$name2.'</option>';
                 }
             }
@@ -361,7 +361,7 @@ class ZtController extends Controller
                             $sql='';
                             $dd=$dsql->all("select scode from ay_zt where pcode=$xx",1);
                             foreach($dd as $xx2){
-                                $scode=$xx2[scode];
+                                $scode=$xx2['scode'];
                                 $scode_.=$scode.',';
                             }
                             $scode_=trim($scode_,',');
@@ -378,8 +378,8 @@ class ZtController extends Controller
                             $sql=str_replace('_',' or ',$sql);
                             $dd=$dsql->all("select id,zt from ay_ztlist where $sql",1);
                             foreach($dd as $xx2){
-                                $id=$xx2[id];
-                                $zt=$xx2[zt];
+                                $id=$xx2['id'];
+                                $zt=$xx2['zt'];
 
                                 foreach($arr as $xx3){
                                     $xx3=','.$xx3.',';
@@ -466,14 +466,14 @@ class ZtController extends Controller
             }
             $this->assign('sort', $sort);
 
-            $pcode=$sort[pcode];
+            $pcode=$sort['pcode'];
             
             // 父编码下拉选择
             $dd=$dsql->all("select scode,name,pcode from ay_zt where pcode=0 order by sorting asc,scode asc",1);
             foreach($dd as $xx){
-                $scode2=$xx[scode];
-                $name2=$xx[name];
-                $pcode2=$xx[pcode];
+                $scode2=$xx['scode'];
+                $name2=$xx['name'];
+                $pcode2=$xx['pcode'];
                 if($pcode==$scode2){
                     $s=' selected="selected"';
                 }else{
@@ -483,8 +483,8 @@ class ZtController extends Controller
                 if($pcode2==0){
                     $dd=$dsql->all("select scode,name from ay_zt where pcode=$scode2 order by sorting asc,scode asc",1);
                     foreach($dd as $xx){
-                        $scode3=$xx[scode];
-                        $name3=$xx[name];
+                        $scode3=$xx['scode'];
+                        $name3=$xx['name'];
                         $sort_select.='<option value="'.$scode3.'">　　'.$name3.'</option>';
                     }
                 }
@@ -503,11 +503,11 @@ class ZtController extends Controller
             error('传递的参数值错误！',-1);
         }
         $x=$dsql->one("select name,pcode from ay_zt where scode=$scode limit 1",1);
-        $name=$x[name];
-        $pcode=$x[pcode];
+        $name=$x['name'];
+        $pcode=$x['pcode'];
         $dd=$dsql->all("select scode from ay_zt where pcode=$scode",1);
         foreach($dd as $xx){
-            $scode2=$xx[scode];
+            $scode2=$xx['scode'];
             $scode_.="zt like '%,$scode2,%'_";
         }
         $scode_=trim($scode_,'_');
@@ -527,19 +527,19 @@ class ZtController extends Controller
         $offset=($page-1)*$OnePAGE_NUM;
         $dd=$dsql->all("select id from ay_ztlist where $sql order by id desc limit $offset,$OnePAGE_NUM",1);
         foreach($dd as $xx){
-            $id=$xx[id];
+            $id=$xx['id'];
             $xx=$dsql->one("select title,update_time,sorting,status,istop,isrecommend,isheadline,visits,scode from ay_content where id=$id limit 1",1);
-            $title=$xx[title];
-            $update_time=$xx[update_time];
-            $sorting=$xx[sorting];
-            $status=$xx[status];
-            $istop=$xx[istop];
-            $isrecommend=$xx[isrecommend];
-            $isheadline=$xx[isheadline];
-            $visits=$xx[visits];
-            $scodecur=$xx[scode];
+            $title=$xx['title'];
+            $update_time=$xx['update_time'];
+            $sorting=$xx['sorting'];
+            $status=$xx['status'];
+            $istop=$xx['istop'];
+            $isrecommend=$xx['isrecommend'];
+            $isheadline=$xx['isheadline'];
+            $visits=$xx['visits'];
+            $scodecur=$xx['scode'];
             $x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
-            $namecur=$x[name];
+            $namecur=$x['name'];
             if($status==1){
                 $status='<a href="?p=/Sort/mod/id/'.$id.'/field/status/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
             }else{

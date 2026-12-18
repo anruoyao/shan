@@ -37,9 +37,9 @@ class TagsController extends Controller
         $offset=($page-1)*$OnePAGE_NUM;
         $dd=$dsql->all("select * from ay_tags order by id desc limit $offset,$OnePAGE_NUM",1);
         foreach($dd as $xx){
-            $id=$xx[id];
-            $name=$xx[name];
-            $link=$xx[link];
+            $id=$xx['id'];
+            $name=$xx['name'];
+            $link=$xx['link'];
             $list.='
             <tr>
                 <td><input type="checkbox" class="checkitem" lay-ignore="" name="list1[]" value="'.$id.'"></td>
@@ -74,8 +74,8 @@ class TagsController extends Controller
         $offset=($page2-1)*$OnePAGE_NUM;
         $dd=$dsql->all("select * from ay_jin order by id desc limit $offset,$OnePAGE_NUM",1);
         foreach($dd as $xx){
-            $id=$xx[id];
-            $key=$xx[key];
+            $id=$xx['id'];
+            $key=$xx['key'];
             $list2.='
             <tr>
                 <td><input type="checkbox" class="checkitem" lay-ignore="" name="list2[]" value="'.$id.'"></td>
@@ -109,9 +109,9 @@ class TagsController extends Controller
         $offset=($page3-1)*$OnePAGE_NUM;
         $dd=$dsql->all("select * from ay_rep order by id desc limit $offset,$OnePAGE_NUM",1);
         foreach($dd as $xx){
-            $id=$xx[id];
-            $key1=$xx[key1];
-            $key2=$xx[key2];
+            $id=$xx['id'];
+            $key1=$xx['key1'];
+            $key2=$xx['key2'];
             $list3.='
             <tr>
                 <td><input type="checkbox" class="checkitem" lay-ignore="" name="list3[]" value="'.$id.'"></td>

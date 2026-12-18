@@ -24,7 +24,7 @@ echo '
 		<?php
 		if($xxx_time && $xxx_jinbi){
 		    $x=$dsql->one("select id from ay_content where status=1 limit 1",1);
-		    $id_=$x[id];
+		    $id_=$x['id'];
 		    if($id_){
 		        $hash=md5($id_.$xxx_jinbi);
 		        $x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';

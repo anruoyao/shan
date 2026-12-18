@@ -104,10 +104,10 @@ function reptkd($file=null,$scode=null,$id=null,$page=null,$wap=null){
 			$x00=trim($x00);
 			global $template,$sitetitle,$indextitle,$sitekeywords,$sitedescription;
 			$x=sql("select title,subtitle,keywords,description from ay_site where id=1 limit 1");
-			$sitetitle=$x[title];
-			$indextitle=$x[subtitle];
-			$sitekeywords=$x[keywords];
-			$sitedescription=$x[description];
+			$sitetitle=$x['title'];
+			$indextitle=$x['subtitle'];
+			$sitekeywords=$x['keywords'];
+			$sitedescription=$x['description'];
 			$webname00=$sitetitle;
 			if(!$wap){
 				$x11=head4pc($scode,$id,$page);
@@ -157,7 +157,7 @@ function reptkd($file=null,$scode=null,$id=null,$page=null,$wap=null){
 				$x_='https://'.$x_.'.669977.net/';
 				$xxx=str_replace($x_,$pcbaseall,$xxx);
 				$x=sql("select domain from ay_site where id=1 limit 1");
-				$domain=$x[domain];
+				$domain=$x['domain'];
 				$arr=explode('.',$domain);
 				$x01=$arr[0];
 				$x02=strstr($HTTP_HOST,'.');
@@ -171,7 +171,7 @@ function reptkd($file=null,$scode=null,$id=null,$page=null,$wap=null){
 				$xxx=str_replace($x.'uploads',$url.'uploads',$xxx);
 			}else if(strstr($PC_URL,':697')){
 				$x=sql("select domain from ay_site where id=1 limit 1");
-				$domain=$x[domain];
+				$domain=$x['domain'];
 				$x=explode('.',$domain);
 				$x01=$x[0];
 				$x=explode('//',$PC_URL);

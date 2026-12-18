@@ -72,7 +72,7 @@
 	                        global $dsql;
 	                        $gcode=$value->gid;
 	                        $x=$dsql->one("select gname from ay_member_group where gcode=$gcode limit 1",1);
-	                        $gname=$x[gname];
+	                        $gname=$x['gname'];
 	                        echo $gname;
 	                        ?>
 	                        </td>
@@ -327,7 +327,7 @@
 					global $dsql;
 					$x=[$member->gid];
 					$x=$dsql->one("select gname from ay_member_group where gcode=$x limit 1",1);
-					$gname=$x[gname];
+					$gname=$x['gname'];
 					echo $gname;
 					?>
 					</td>
@@ -455,8 +455,8 @@
                             $gid=[$member->gid];
                             $dd=$dsql->all("select gcode,gname from ay_member_group where status=1 order by gcode asc",1);
                             foreach($dd as $xx){
-                            	$gcode=$xx[gcode];
-                            	$gname=$xx[gname];
+                            	$gcode=$xx['gcode'];
+                            	$gname=$xx['gname'];
                             	if($gcode==$gid){
                             		$xxx.='<option value="'.$gcode.'" selected>'.$gname.'</option>';
                             	}else{

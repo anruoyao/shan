@@ -154,12 +154,12 @@ namespace {
         public $beforeWrite;
         public $afterWrite;
 
-        public function amd($sql, $dbname = null)
+        public function amd($sql, $dbname = null, $throwOnWriteError = false)
         {
             if ($this->beforeWrite) {
                 ($this->beforeWrite)($sql);
             }
-            $affected = parent::amd($sql, $dbname);
+            $affected = parent::amd($sql, $dbname, $throwOnWriteError);
             if ($this->afterWrite) {
                 ($this->afterWrite)($sql, $affected);
             }

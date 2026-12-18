@@ -56,7 +56,7 @@ class MemberController extends Controller
         $uid=session('pboot_ucode');
         if ($uid) {
             $x=$dsql->one("select autologin from ay_member where ucode=$uid limit 1",1);
-            $o=$x[autologin];
+            $o=$x['autologin'];
             if($o){
                 session('pboot_uid',0);
                 session('pboot_ucode',0);
@@ -138,13 +138,13 @@ class MemberController extends Controller
                 $gcode=$login->gid;
                 session('pboot_gcode', $gcode);
                 $x=$dsql->one("select id from ay_member_group where gcode=$gcode limit 1",1);
-                $gid=$x[id];
+                $gid=$x['id'];
                 session('pboot_gid', $gid);
                 session('pboot_gname', $login->gname);
                 $uid=$login->ucode;
                 $username=$login->username;
                 $x=$dsql->one("select register_time from ay_member where ucode=$uid limit 1",1);
-                $register_time=$x[register_time];
+                $register_time=$x['register_time'];
                 $register_time=strtotime($register_time);
                 $url=wapbase('all').'?login/'.$uid.'/'.$username.'/'.$register_time.'/';
                 $bu=post('bu');
@@ -183,7 +183,7 @@ class MemberController extends Controller
         $uid=session('pboot_ucode');
         if ($uid) {
             $x=$dsql->one("select autologin from ay_member where ucode=$uid limit 1",1);
-            $o=$x[autologin];
+            $o=$x['autologin'];
             if($o){
                 session('pboot_uid',0);
                 session('pboot_ucode',0);
@@ -308,7 +308,7 @@ class MemberController extends Controller
             $score=$this->config('register_score') ?: 0;
 
             $x=$dsql->one("select gcode from ay_member_group where status=1 order by gcode asc limit 1",1);
-            $gcode=$x[gcode];
+            $gcode=$x['gcode'];
 
             if(!$headpic){
                 $headpic='/uploads/empty/'.rand(1,100).'.gif';
@@ -442,7 +442,7 @@ class MemberController extends Controller
         if ($_POST && session('pboot_uid')) {
 
             $x=$dsql->one("select autologin from ay_member where ucode=$uid limit 1",1);
-            $autologin=$x[autologin];
+            $autologin=$x['autologin'];
             if($autologin){
                 $x='游客禁止修改！';
                 $url=pbcode('member','ucenter');
@@ -542,11 +542,11 @@ class MemberController extends Controller
         } else {
             global $username,$nickname,$useremail,$headpic,$usermobile;
             $x=$dsql->one("select * from ay_member where ucode=$uid limit 1",1);
-            $username=$x[username];
-            $nickname=$x[nickname];
-            $useremail=$x[useremail];
-            $headpic=$x[headpic];
-            $usermobile=$x[usermobile];
+            $username=$x['username'];
+            $nickname=$x['nickname'];
+            $useremail=$x['useremail'];
+            $headpic=$x['headpic'];
+            $usermobile=$x['usermobile'];
             if($headpic){
                 $headpic=ico($headpic);
             }else{

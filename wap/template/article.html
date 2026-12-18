@@ -163,7 +163,7 @@ if (issafariBrowser) {
     $uid=session('pboot_ucode');
     if($uid){
         $x=$dsql->one("select sutodychapter from ay_member where ucode=$uid limit 1",1);
-        $sutodychapter=$x[sutodychapter];
+        $sutodychapter=$x['sutodychapter'];
     }
     if($sutodychapter){
         $c=' checked="checked"';

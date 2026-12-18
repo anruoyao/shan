@@ -67,7 +67,7 @@ if(Config::get('debug')){
 	error_reporting(E_ERROR);
 }
 $database=Config::get('database');
-$cfg_dbpassword=$database[passwd];
+$cfg_dbpassword=$database['passwd'];
 define('CORE_VERSION',Config::get('core_version'));
 define('APP_VERSION',Config::get('app_version'));
 define('RELEASE_TIME',Config::get('release_time'));

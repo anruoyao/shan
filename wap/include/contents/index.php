@@ -31,9 +31,9 @@ if($scode!='none' && !is_numeric($scode) && is_numeric($id)){
 	}
 	if(!is_numeric($scode) && $scode!='none'){
 		$x=$dsql->one("select scode,name,contenttpl from ay_content_sort where filename='$scode' limit 1",1);
-		$scode=$x[scode];
-		$name=$x[name];
-		$template=$x[contenttpl];
+		$scode=$x['scode'];
+		$name=$x['name'];
+		$template=$x['contenttpl'];
 	}else{
 		$scode='';
 	}
@@ -44,8 +44,8 @@ if($scode!='none' && !is_numeric($scode) && is_numeric($id)){
 		$id='';
 	}
 	$x=$dsql->one("select * from ay_content where $sql limit 1",1);
-	$status=$x[status];
-	$s=$x[scode];
+	$status=$x['status'];
+	$s=$x['scode'];
 	if($s && !$status){
 	    $hr=$_SERVER['HTTP_REFERER'];
 	    $hr=strtolower($hr);
@@ -78,10 +78,10 @@ if($scode!='none' && !is_numeric($scode) && is_numeric($id)){
 	}
 
 	$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-	$lastid=$x[xid];
-	$lasttitle=$x[xtitle];
+	$lastid=$x['xid'];
+	$lasttitle=$x['xtitle'];
 	$x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid asc limit 1",1);
-	$firstid=$x[xid];
+	$firstid=$x['xid'];
 	
 	$x_=checkuid($mcode,$id,'','','wap');
 	$arr=explode('{697}',$x_);
@@ -100,15 +100,15 @@ if($scode!='none' && !is_numeric($scode) && is_numeric($id)){
 	
 	if(!$name){
 		$x=$dsql->one("select name,contenttpl from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
-		$template=$x[contenttpl];
+		$name=$x['name'];
+		$template=$x['contenttpl'];
 	}
 
 
 	$qyxxx='';
 	if($uid){
 		$x=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-		$sign=$x[sign];
+		$sign=$x['sign'];
 		if($sign==3){
 			$qyxxx='
 			<style>.book-title{display: flex;align-items: center;}</style>
@@ -127,8 +127,8 @@ if($scode!='none' && !is_numeric($scode) && is_numeric($id)){
 	}
 
 
-	$subscode=round(($subscode/10000),1);
-	$visits=round(($visits/10000),1);
+	$subscode=round(((float) $subscode/10000),1);
+	$visits=round(((float) $visits/10000),1);
 
 	if ($template === 'book.html') {
 		require_once(dirname(__FILE__).'/../book-detail.fun.php');

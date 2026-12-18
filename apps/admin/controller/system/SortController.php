@@ -93,7 +93,7 @@ class SortController extends Controller
 		    	$uidcur=gpvar('uid');
 		    	if(is_numeric($uidcur)){
 		    		$x=$dsql->one("select username from ay_member where ucode=$uidcur limit 1",1);
-		    		$username=$x[username];
+		    		$username=$x['username'];
 		    		if($username){
 		    			$modesql.=" and uid=$uidcur";
 		    			$moreloc='&nbsp;&gt;&nbsp;<a href="?p=/Sort/index/mode/4">原创作品</a>&nbsp;&gt;&nbsp;“'.$username.'”的作品';
@@ -144,7 +144,7 @@ class SortController extends Controller
 			$offset=($page-1)*$OnePAGE_NUM;
 			$dd=$dsql->all("select id from ay_content $force $modesql $keysql $ucodesql order by id desc limit $offset,$OnePAGE_NUM",1);
 			foreach($dd as $xx){
-				$id=$xx[id];
+				$id=$xx['id'];
 
 				if($sq__){
 					$x=','.$sq__;
@@ -168,36 +168,36 @@ class SortController extends Controller
 				}
 
 				$xx=$dsql->one("select scode,title,update_time,sorting,status,istop,isrecommend,isheadline,visits,mcode,outlink,ico,pics,bjlj,rdjx,hrlz,qljz,ucode from ay_content where id=$id limit 1",1);
-				$scode=$xx[scode];
-				$title=$xx[title];
-				$update_time=$xx[update_time];
-				$sorting=$xx[sorting];
-				$status=$xx[status];
-				$istop=$xx[istop];
-				$isrecommend=$xx[isrecommend];
-				$isheadline=$xx[isheadline];
-				$visits=$xx[visits];
-				$mcode=$xx[mcode];
-				$outlink=$xx[outlink];
-				$ico=$xx[ico];
-				$pics=$xx[pics];
+				$scode=$xx['scode'];
+				$title=$xx['title'];
+				$update_time=$xx['update_time'];
+				$sorting=$xx['sorting'];
+				$status=$xx['status'];
+				$istop=$xx['istop'];
+				$isrecommend=$xx['isrecommend'];
+				$isheadline=$xx['isheadline'];
+				$visits=$xx['visits'];
+				$mcode=$xx['mcode'];
+				$outlink=$xx['outlink'];
+				$ico=$xx['ico'];
+				$pics=$xx['pics'];
 				
-				$bjlj=$xx[bjlj];
-				$rdjx=$xx[rdjx];
-				$hrlz=$xx[hrlz];
-				$qljz=$xx[qljz];
+				$bjlj=$xx['bjlj'];
+				$rdjx=$xx['rdjx'];
+				$hrlz=$xx['hrlz'];
+				$qljz=$xx['qljz'];
 
-				$ucode_=$xx[ucode];
+				$ucode_=$xx['ucode'];
 				if($ucode_){
 					$x=$dsql->one("select username from ay_user where ucode=$ucode_ limit 1",1);
-					$username=$x[username];
+					$username=$x['username'];
 					$usernamexxx='<a href="?p=/Sort/index&ucode='.$ucode_.'">'.$username.'</a>';
 				}else{
 					$usernamexxx='--';
 				}
 				
 		    	$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		    	$name=$x[name];
+		    	$name=$x['name'];
 				if($status==1){
 					$status='<a href="?p=/Sort/mod/id/'.$id.'/field/status/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
 	    		}else{
@@ -314,7 +314,7 @@ class SortController extends Controller
 		    			$nav='全站内容';
 		    		}
 		    		$x=$dsql->one("select scode from ay_content_sort where status=1 and pcode=0 order by id asc limit 1",1);
-		    		$scode=$x[scode];
+		    		$scode=$x['scode'];
 	    		}else{
 	    			$nav='全站内容';
 	    		}
@@ -331,13 +331,13 @@ class SortController extends Controller
     		$sq__=trim($sq__,',');
 
 	    	$x=$dsql->one("select name,mcode,pcode from ay_content_sort where scode=$scode limit 1",1);
-	    	$name=$x[name];
-	    	$mcode=$x[mcode];
-	    	$pcode=$x[pcode];
+	    	$name=$x['name'];
+	    	$mcode=$x['mcode'];
+	    	$pcode=$x['pcode'];
 	    	if($mcode!=18){
 				if($pcode){
 			    	$x=$dsql->one("select name from ay_content_sort where scode=$pcode limit 1",1);
-			    	$x=$x[name];
+			    	$x=$x['name'];
 			    	$topnav='
 			    	<a href="?p=/Sort/index/scode/'.$pcode.'">'.$x.'</a>
 			    	&nbsp;&gt;&nbsp;';
@@ -345,7 +345,7 @@ class SortController extends Controller
 					$dd=$dsql->all("select scode from ay_content_sort where status=1 and pcode='$scode'",1);
 					foreach($dd as $xx)
 					{
-						$scodecur=$xx[scode];
+						$scodecur=$xx['scode'];
 						$scodexxx.=$scodecur.',';
 					}
 			    }
@@ -370,7 +370,7 @@ class SortController extends Controller
 			$offset=($page-1)*$OnePAGE_NUM;
 			$dd=$dsql->all("select id from ay_content force index(697code__com_sus) where status in(0,1,2) and $sql $modesql order by id desc limit $offset,$OnePAGE_NUM",1);
 			foreach($dd as $xx){
-				$id=$xx[id];
+				$id=$xx['id'];
 
 				if($sq__){
 					$x=','.$sq__;
@@ -393,31 +393,31 @@ class SortController extends Controller
 				}
 
 				$xx=$dsql->one("select title,update_time,sorting,status,istop,isrecommend,isheadline,visits,scode,outlink,ico,pics,bjlj,rdjx,hrlz,qljz,ucode from ay_content where id=$id limit 1",1);
-				$title=$xx[title];
-				$update_time=$xx[update_time];
-				$sorting=$xx[sorting];
-				$status=$xx[status];
-				$istop=$xx[istop];
-				$isrecommend=$xx[isrecommend];
-				$isheadline=$xx[isheadline];
-				$visits=$xx[visits];
-				$outlink=$xx[outlink];
-				$ico=$xx[ico];
-				$pics=$xx[pics];
+				$title=$xx['title'];
+				$update_time=$xx['update_time'];
+				$sorting=$xx['sorting'];
+				$status=$xx['status'];
+				$istop=$xx['istop'];
+				$isrecommend=$xx['isrecommend'];
+				$isheadline=$xx['isheadline'];
+				$visits=$xx['visits'];
+				$outlink=$xx['outlink'];
+				$ico=$xx['ico'];
+				$pics=$xx['pics'];
 
-				$ucode=$xx[ucode];
+				$ucode=$xx['ucode'];
 				if($ucode){
 					$x=$dsql->one("select username from ay_user where ucode=$ucode limit 1",1);
-					$username=$x[username];
+					$username=$x['username'];
 					$usernamexxx='<a href="?p=/Sort/index&ucode='.$ucode.'">'.$username.'</a>';
 				}else{
 					$usernamexxx='--';
 				}
 
 				if($mcode!=18){
-					$scodecur=$xx[scode];
+					$scodecur=$xx['scode'];
 			    	$x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
-			    	$namecur=$x[name];
+			    	$namecur=$x['name'];
 				}else{
 					$namecur=$name;
 				}
@@ -524,16 +524,16 @@ class SortController extends Controller
 
 			$ucode___=session('ucode');
 			$x=$dsql->one("select ucode from ay_content where id=$id limit 1",1);
-			$ucode=$x[ucode];
+			$ucode=$x['ucode'];
 			if($ucode && $ucode!=$ucode___ && $ucode___!=10001){
 				error('本书属于其它责编！',-1);
 			}
 
 			$x=$dsql->one("select scode,title from ay_content where id=$id limit 1",1);
-			$scode=$x[scode];
-			$title=$x[title];
+			$scode=$x['scode'];
+			$title=$x['title'];
 	    	$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-	    	$name=$x[name];
+	    	$name=$x['name'];
 			$x=$dsql->one("select count(*) from ay_article where status in(0,1,2,3,4) and id=$id",1);
 			$total=$x["count(*)"];
 			$pagenum=ceil($total/$OnePAGE_NUM);
@@ -545,11 +545,11 @@ class SortController extends Controller
 			$updatedSelect=sh_article_updated_at_ready($dsql)?',updated_at':'';
 			$dd=$dsql->all("select xid from ay_article where status in(0,1,2,3,4) and id=$id order by xid desc limit $offset,$OnePAGE_NUM",1);
 			foreach($dd as $xx){
-				$xid=$xx[xid];
+				$xid=$xx['xid'];
 				$xx=$dsql->one("select xtitle,sorting,status$updatedSelect,$publishFilter as can_preview,(select min(u.update_time) from ay_member_add_update u where u.xid=ay_article.xid) as scheduled_at from ay_article where xid=$xid limit 1",1);
-				$xtitle=$xx[xtitle];
-				$sorting=$xx[sorting];
-				$status=$xx[status];
+				$xtitle=$xx['xtitle'];
+				$sorting=$xx['sorting'];
+				$status=$xx['status'];
 				$canPreview=$xx['can_preview'];
 				$updatedAt=(!empty($xx['updated_at']) && $xx['updated_at']!='0000-00-00 00:00:00')?htmlspecialchars($xx['updated_at'],ENT_QUOTES,'UTF-8'):'—';
 				if($status==1){
@@ -605,11 +605,11 @@ class SortController extends Controller
 			$offset=($page-1)*$OnePAGE_NUM;
 			$dd=$dsql->all("select ay_article.xid,ay_article.id,ay_article.xtitle,ay_article.sorting,ay_article.status$updatedSelect,$publishFilter as can_preview from ay_article$chapterSearchJoin where ay_article.status=2$chapterSearchWhere order by ay_article.xid desc limit $offset,$OnePAGE_NUM",1);
 			foreach($dd as $xx){
-				$xid=$xx[xid];
-				$id=$xx[id];
-				$xtitle=$xx[xtitle];
-				$sorting=$xx[sorting];
-				$status=$xx[status];
+				$xid=$xx['xid'];
+				$id=$xx['id'];
+				$xtitle=$xx['xtitle'];
+				$sorting=$xx['sorting'];
+				$status=$xx['status'];
 				$updatedAt=(!empty($xx['updated_at']) && $xx['updated_at']!='0000-00-00 00:00:00')?htmlspecialchars($xx['updated_at'],ENT_QUOTES,'UTF-8'):'—';
 				if($status==1){
 					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
@@ -617,14 +617,14 @@ class SortController extends Controller
 					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/1"><i class="fa fa-toggle-off" title="点击开启"></i></a>';
 	    		}
 	    		$x=$dsql->one("select title,scode from ay_content where id=$id limit 1",1);
-	    		$title=$x[title];
-	    		$scode=$x[scode];
+	    		$title=$x['title'];
+	    		$scode=$x['scode'];
 	    		if(!$title){
 	    			$title='（作品已删除）';
 	    		}
 	    		if($scode){
 	    			$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-	    			$name=$x[name];
+	    			$name=$x['name'];
 	    		}else{
 	    			$name='--';
 	    		}
@@ -1291,15 +1291,15 @@ class SortController extends Controller
 		$ucode___=session('ucode');
 		if($id){
 			$x=$dsql->one("select ucode from ay_content where id=$id limit 1",1);
-			$ucode=$x[ucode];
+			$ucode=$x['ucode'];
 			if($ucode && $ucode!=$ucode___ && $ucode___!=10001){
 				error('本书属于其它责编！',-1);
 			}
 		}else if($xid){
 			$x=$dsql->one("select id from ay_article where xid=$xid limit 1",1);
-			$id_=$x[id];
+			$id_=$x['id'];
 			$x=$dsql->one("select ucode from ay_content where id=$id_ limit 1",1);
-			$ucode=$x[ucode];
+			$ucode=$x['ucode'];
 			if($ucode && $ucode!=$ucode___ && $ucode___!=10001){
 				error('本书属于其它责编！',-1);
 			}
@@ -1426,7 +1426,7 @@ class SortController extends Controller
 				if($o){
 					if($zt){
 						$x=$dsql->one("select id from ay_ztlist where id=$id limit 1",1);
-						$o=$x[id];
+						$o=$x['id'];
 						if($o){
 							$dsql->amd("update ay_ztlist set zt='$zt' where id=$id limit 1");
 						}else{
@@ -1440,8 +1440,8 @@ class SortController extends Controller
 					if($tags){
 						$dd=$dsql->all("select tid,tag from ay_taglist where id=$id",1);
 						foreach($dd as $xx){
-							$tid=$xx[tid];
-							$tag=$xx[tag];
+							$tid=$xx['tid'];
+							$tag=$xx['tag'];
 							$dsql->amd("delete from ay_taglist where tid=$tid and id=$id limit 1");
 							$x=$dsql->one("select count(*) from ay_taglist where tag='$tag'",1);
 							$o=$x['count(*)'];
@@ -1454,12 +1454,12 @@ class SortController extends Controller
 						$arr=explode(',',$tags);
 						foreach($arr as $tag){
 							$x=$dsql->one("select id from ay_tagindex where tag='$tag' limit 1",1);
-							$o=$x[id];
+							$o=$x['id'];
 							if(!$o){
 								$time=get_datetime();
 								$dsql->amd("insert into ay_tagindex (tag,count,total,create_time) values ('$tag',0,1,'$time')");
 								$x=$x=$dsql->one("select id from ay_tagindex where tag='$tag' limit 1",1);
-								$o=$x[id];
+								$o=$x['id'];
 							}else{
 								$dsql->amd("update ay_tagindex set total=total+1 where id=$o limit 1");
 							}
@@ -1503,7 +1503,7 @@ class SortController extends Controller
 	            $backurl=gpvar('backurl');
 	            if(!$backurl || strstr($backurl,'edit')){
 		    		$x=$dsql->one("select id from ay_article where xid=$xid limit 1",1);
-		    		$id=$x[id];
+		    		$id=$x['id'];
 	            	$backurl='?p=/Sort/index/id/'.$id;
 	            }
 	            $backurl=str_replace('&amp;','&',$backurl);
@@ -1522,12 +1522,12 @@ class SortController extends Controller
     		$idx='xid';
     	}
 		$dbarr=$dsql->one("select * from $x where $idx=$idcur limit 1",1);
-		$tags=$dbarr[tags];
+		$tags=$dbarr['tags'];
 		$tags=trim($tags);
 		if(!$tags){
 			$dd=$dsql->all("select tag from ay_taglist where id=$idcur",1);
 			foreach($dd as $xx){
-				$tag=$xx[tag];
+				$tag=$xx['tag'];
 				$tag=strip_tags($tag);
 				$tag=trim($tag);
 				if($tag){
@@ -1537,18 +1537,18 @@ class SortController extends Controller
 			$tags=trim($tags,',');
 			if($tags){
 				$dsql->amd("update ay_content set tags='$tags' where id=$idcur limit 1");
-				$dbarr[tags]=$tags;
+				$dbarr['tags']=$tags;
 			}
 		}
 		if($pan){
 
 		}else if($id){
-			$scode=$dbarr[scode];
-			$mcode=$dbarr[mcode];
+			$scode=$dbarr['scode'];
+			$mcode=$dbarr['mcode'];
 			$dd=$dsql->all("select scode,name from ay_content_sort where pcode=0 order by id asc",1);
 			foreach($dd as $xx){
-				$scodecur=$xx[scode];
-				$namecur=$xx[name];
+				$scodecur=$xx['scode'];
+				$namecur=$xx['name'];
 				if($scodecur==$scode){
 					$c=' selected="selected"';
 					$loc01='
@@ -1561,12 +1561,12 @@ class SortController extends Controller
 				if($mcode!=18){
 					$dd=$dsql->all("select scode,name from ay_content_sort where pcode=$scodecur order by id asc",1);
 					foreach($dd as $xx){
-						$scodesub=$xx[scode];
-						$namesub=$xx[name];
+						$scodesub=$xx['scode'];
+						$namesub=$xx['name'];
 						if($scodesub==$scode){
 							$c=' selected="selected"';
 							$x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
-							$x=$x[name];
+							$x=$x['name'];
 							$loc01='
 							&nbsp;&gt;&nbsp;
 							<a href="?p=/Sort/index/scode/'.$scodecur.'">'.$x.'</a>';
@@ -1582,12 +1582,12 @@ class SortController extends Controller
 			}
 
 
-			$ucode=$dbarr[ucode];
+			$ucode=$dbarr['ucode'];
 			$dd=$dsql->all("select ucode,username,realname from ay_user order by ucode asc",1);
 			foreach($dd as $xx){
-				$ucodecur=$xx[ucode];
-				$usernamecur=$xx[username];
-				$realnamecur=$xx[realname];
+				$ucodecur=$xx['ucode'];
+				$usernamecur=$xx['username'];
+				$realnamecur=$xx['realname'];
 				if($ucodecur==$ucode){
 					$c=' selected="selected"';
 				}else{
@@ -1601,18 +1601,18 @@ class SortController extends Controller
 	    	'.$loc01.'
 	    	'.$loc02.'
 	    	&nbsp;&gt;&nbsp;
-	    	修改&nbsp;“<a href="?p=/Sort/edit/id/'.$id.'">'.$dbarr[title].'</a>”';
+	    	修改&nbsp;“<a href="?p=/Sort/edit/id/'.$id.'">'.$dbarr['title'].'</a>”';
 	    	$this->assign('groups', model('admin.member.MemberGroup')->getSelect());
-	    	$content=$dbarr[content];
+	    	$content=$dbarr['content'];
 	        $content=escape_string($content);
-	        $dbarr[content]=$content;
+	        $dbarr['content']=$content;
 
-	        $zt=$dbarr[zt];
+	        $zt=$dbarr['zt'];
             $dd=$dsql->all("select scode,name,pcode from ay_zt where pcode=0 order by sorting asc,scode asc",1);
             foreach($dd as $xx){
-                $scode2=$xx[scode];
-                $name2=$xx[name];
-                $pcode2=$xx[pcode];
+                $scode2=$xx['scode'];
+                $name2=$xx['name'];
+                $pcode2=$xx['pcode'];
                 if(strstr($zt,','.$scode2.',')){
                     $s=' selected="selected"';
                 }else{
@@ -1622,8 +1622,8 @@ class SortController extends Controller
                 if($pcode2==0){
                     $dd=$dsql->all("select scode,name from ay_zt where pcode=$scode2 order by sorting asc,scode asc",1);
                     foreach($dd as $xx){
-                        $scode3=$xx[scode];
-                        $name3=$xx[name];
+                        $scode3=$xx['scode'];
+                        $name3=$xx['name'];
 		                if(strstr($zt,','.$scode3.',')){
 		                    $s=' selected="selected"';
 		                }else{
@@ -1635,8 +1635,8 @@ class SortController extends Controller
             }
             $this->assign('zt_select',$zt_select);
 		}else{
-			$id=$dbarr[id];
-			$content=$dbarr[content];
+			$id=$dbarr['id'];
+			$content=$dbarr['content'];
 
 			if(strstr($content,'http')){
 				$x=mb_substr($content,0,1);
@@ -1661,19 +1661,19 @@ class SortController extends Controller
 	        if(strstr($content,'内容缺失，稍后重试')){
 	        	$content='';
 	        }
-			$dbarr[content]=$content;
+			$dbarr['content']=$content;
 			$x=$dsql->one("select scode,title from ay_content where id=$id limit 1",1);
-			$dbarr[title]=$x[title];
-			$scodecur=$x[scode];
+			$dbarr['title']=$x['title'];
+			$scodecur=$x['scode'];
 			$x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
-			$namecur=$x[name];
+			$namecur=$x['name'];
 			$loccur='
 			&nbsp;&gt;&nbsp;
 			<a href="?p=/Sort/index/scode/'.$scodecur.'">'.$namecur.'</a>
 			&nbsp;&gt;&nbsp;
-			<a href="?p=/Sort/index/id/'.$dbarr[id].'">'.$dbarr[title].'</a>
+			<a href="?p=/Sort/index/id/'.$dbarr['id'].'">'.$dbarr['title'].'</a>
 			&nbsp;&gt;&nbsp;
-			修改&nbsp;“<a href="?p=/Sort/edit/xid/'.$xid.'">'.$dbarr[xtitle].'</a>”';
+			修改&nbsp;“<a href="?p=/Sort/edit/xid/'.$xid.'">'.$dbarr['xtitle'].'</a>”';
 		}
     	$loc='
     	<a href="?p=/ContentSort/index"><i class="fa fa-home"></i>栏目管理</a>

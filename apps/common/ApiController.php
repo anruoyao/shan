@@ -33,12 +33,12 @@ class ApiController extends Controller
             global $pbcode_xyz,$PC_URL,$WAP_URL,$pcbase,$pcbaseall,$wapbase,$template,$HTTP_HOST,$AUTO_STATIC;
             global $sitetitle,$indextitle,$sitekeywords,$sitedescription,$siteicp,$sitestatistical;
             $x=$dsql->one("select title,subtitle,keywords,description,icp,statistical from ay_site where id=1 limit 1",1,usedbname());
-            $sitetitle=$x[title];
-            $indextitle=$x[subtitle];
-            $sitekeywords=$x[keywords];
-            $sitedescription=$x[description];
-            $siteicp=$x[icp];
-            $sitestatistical=$x[statistical];
+            $sitetitle=$x['title'];
+            $indextitle=$x['subtitle'];
+            $sitekeywords=$x['keywords'];
+            $sitedescription=$x['description'];
+            $siteicp=$x['icp'];
+            $sitestatistical=$x['statistical'];
             $siteicp=decode_string($siteicp);
             $sitestatistical=decode_string($sitestatistical);
             require(PB_FILE);

@@ -23,7 +23,7 @@ if(strstr($qs,'category') || strstr($qs,'book')){
 			$x=filesize($file1);
 			if($x>1515){
 				$x=sql("select name from ay_content_sort where filename='$qs' limit 1");
-				$name=$x[name];
+				$name=$x['name'];
 				require_once('../include/abc.seo.php');
 				reptkd($file1,'','','','wap');
 				exit;
@@ -33,8 +33,8 @@ if(strstr($qs,'category') || strstr($qs,'book')){
 			exit;
 		}else if(is_file($file3)){
 			$x=sql("select id,scode from ay_content where filename='$qs' limit 1");
-			$id=$x[id];
-			$scode=$x[scode];
+			$id=$x['id'];
+			$scode=$x['scode'];
 		}else{
 			require_once('../404.html');
 			exit;
@@ -53,16 +53,16 @@ if(strstr($qs,'category') || strstr($qs,'book')){
 				$template='category-xxx.html';
 				if(is_numeric($qs)){
 					$x=sql("select name,title,keywords,description from ay_content_sort where scode='$qs' limit 1");
-					$name=$x[name];
-	    			$seotitle=$x[title];
-	    			$keywords=$x[keywords];
-	    			$description=$x[description];
+					$name=$x['name'];
+	    			$seotitle=$x['title'];
+	    			$keywords=$x['keywords'];
+	    			$description=$x['description'];
 				}else{
 					$x=sql("select name,title,keywords,description from ay_content_sort where filename='$qs' limit 1");
-					$name=$x[name];
-	    			$seotitle=$x[title];
-	    			$keywords=$x[keywords];
-	    			$description=$x[description];
+					$name=$x['name'];
+	    			$seotitle=$x['title'];
+	    			$keywords=$x['keywords'];
+	    			$description=$x['description'];
 				}
 				require_once('../include/abc.seo.php');
 				reptkd($file,'','','','wap');
@@ -141,7 +141,7 @@ if(strstr($qs,'category') || strstr($qs,'book')){
 			$url.='?pbcode/article/'.$qs.$qs2.'/';
 		}else{
 			$x=sql("select scode from ay_content where id=$qs limit 1");
-			$scode=$x[scode];
+			$scode=$x['scode'];
 			$url.='?pbcode/contents/'.$scode.'/'.$qs.$qs2.'.html';
 		}
 		$x=xxx_url($url);
@@ -164,7 +164,7 @@ if(strstr($qs,'category') || strstr($qs,'book')){
 		$qs2='/'.$qs2;
 	}
 	$x=sql("select id from ay_content where filename='$qs' limit 1");
-	$id=$x[id];
+	$id=$x['id'];
 	if(strstr($WAP_URL,'/wap/') || strstr($_SERVER['PHP_SELF'],'/wap/')){
 		$url=pcbase('all').'wap/';
 	}else{

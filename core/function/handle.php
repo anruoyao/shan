@@ -369,7 +369,7 @@ function parse_info_tpl($info_tpl, $string, $jump_url = null, $time = 0)
         $tpl_content = str_replace('{time}', $time, $tpl_content);
         $tpl_content = str_replace('{sitedir}', SITE_DIR, $tpl_content);
         $tpl_content = str_replace('{coredir}', CORE_DIR, $tpl_content);
-        $tpl_content = str_replace('{appversion}', APP_VERSION, $tpl_content);
+        $tpl_content = str_replace('{appversion}', defined('APP_VERSION') ? APP_VERSION : 'APP_VERSION', $tpl_content);
         $tpl_content = str_replace('{serveros}', PHP_OS, $tpl_content);
         $tpl_content = str_replace('{serversoft}', $_SERVER['SERVER_SOFTWARE'], $tpl_content);
         if(strstr($string,'程序运行异常') || strstr($string,'ERROR') || strstr($string,'执行SQL发生错误')){

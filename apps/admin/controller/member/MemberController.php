@@ -313,7 +313,7 @@ class MemberController extends Controller
         $list = $pagebar = $username = '';
         if($uid){
             $x=$dsql->one("select username from ay_member where ucode=$uid limit 1",1);
-            $username=$x[username];
+            $username=$x['username'];
             $time=time();
             $m=date('Y-m',$time);
             $e=date('d',$time);
@@ -321,8 +321,8 @@ class MemberController extends Controller
                 $c=$m.'-'.$i;
                 $c=strtotime($c);
                 $x=$dsql->one("select * from ay_member_author where uid=$uid and create_time='$c' limit 1",1);
-                $chapter=$x[chapter];
-                $words=$x[words];
+                $chapter=$x['chapter'];
+                $words=$x['words'];
                 if(!$chapter){
                     $chapter=0;
                 }
@@ -476,7 +476,7 @@ class MemberController extends Controller
                 error($x,$url,3);
             }
             $x=$dsql->one("select status from ay_member_money where idx=$idx and lx=5 and locate('{697}',id)>0 limit 1",1);
-            $status=$x[status];
+            $status=$x['status'];
             if(!$status){
                 $x='提现申请已被用户取消！';
                 $url='?p=/Member/tx';
@@ -509,9 +509,9 @@ class MemberController extends Controller
                 success($x,$url,3);
             }
             $dtarr=$dsql->one("select * from ay_member_money where idx=$tip and lx=5 and locate('{697}',id)>0 limit 1",1);
-            $id=$dtarr[id];
+            $id=$dtarr['id'];
             $id=str_replace('{697}','、',$id);
-            $dtarr[id]=$id;
+            $dtarr['id']=$id;
             $this->assign('dtarr',$dtarr);
             $this->display('member/tx_tip.html');
         }else{
@@ -525,16 +525,16 @@ class MemberController extends Controller
             $offset=($page-1)*$OnePAGE_NUM;
             $dd=$dsql->all("select idx,uid,status,ding,je,jb,pay,id,create_time,tip from ay_member_money where lx=5 and locate('{697}',id)>0 order by idx desc limit $offset,$OnePAGE_NUM",1);
             foreach($dd as $xx){
-                $idx=$xx[idx];
-                $uid=$xx[uid];
-                $status=$xx[status];
-                $ding=$xx[ding];
-                $je=$xx[je];
-                $jb=$xx[jb];
-                $pay=$xx[pay];
-                $payxx=$xx[id];
-                $create_time=$xx[create_time];
-                $tip=$xx[tip];
+                $idx=$xx['idx'];
+                $uid=$xx['uid'];
+                $status=$xx['status'];
+                $ding=$xx['ding'];
+                $je=$xx['je'];
+                $jb=$xx['jb'];
+                $pay=$xx['pay'];
+                $payxx=$xx['id'];
+                $create_time=$xx['create_time'];
+                $tip=$xx['tip'];
                 if($pay==1){
                     $pay='<a href="?p=/Member/tx/pay/'.$idx.'_0"><i class="fa fa-toggle-on"></i></a>';
                     $yichang='<a href="?p=/Member/tx/pay/'.$idx.'_2"><i class="fa fa-toggle-off"></i></a>';
@@ -555,10 +555,10 @@ class MemberController extends Controller
                     $status='<a href="?p=/Member/tx/status/'.$idx.'_1"><i class="fa fa-toggle-off"></i></a>';
                 }
                 $x=$dsql->one("select id,status,username,jinbi from ay_member where ucode=$uid limit 1",1);
-                $id=$x[id];
-                $status2=$x[status];
-                $username=$x[username];
-                $jinbi=$x[jinbi];
+                $id=$x['id'];
+                $status2=$x['status'];
+                $username=$x['username'];
+                $jinbi=$x['jinbi'];
                 if($status2==1){
                     $status2='<a href="?p=/Member/tx/uid/'.$uid.'_0"><i class="fa fa-toggle-on"></i></a>';
                 }else{
@@ -649,17 +649,17 @@ class MemberController extends Controller
         $offset=($page-1)*$OnePAGE_NUM;
         $dd=$dsql->all("select * from ay_member_money $sql_ order by idx desc limit $offset,$OnePAGE_NUM",1);
         foreach($dd as $xx){
-            $idx=$xx[idx];
-            $uid=$xx[uid];
-            $status=$xx[status];
-            $ding=$xx[ding];
-            $je=$xx[je];
-            $jb=$xx[jb];
-            $lx=$xx[lx];
-            $pay=$xx[pay];
-            $create_time=$xx[create_time];
+            $idx=$xx['idx'];
+            $uid=$xx['uid'];
+            $status=$xx['status'];
+            $ding=$xx['ding'];
+            $je=$xx['je'];
+            $jb=$xx['jb'];
+            $lx=$xx['lx'];
+            $pay=$xx['pay'];
+            $create_time=$xx['create_time'];
             $x=$dsql->one("select username from ay_member where ucode=$uid limit 1",1);
-            $username=$x[username];
+            $username=$x['username'];
             $method = $lx == 1 ? '微信' : '支付宝';
             $action = '';
             if ($pay == 1) {
@@ -716,7 +716,7 @@ class MemberController extends Controller
         $ucode=gpvar('ucode');
         $id=gpvar('id');
         $x=$dsql->one("select * from ay_member where ucode=$ucode limit 1",1);
-        $mka=$x[mka];
+        $mka=$x['mka'];
         if($mka && $mka==$id){
             $dsql->amd("update ay_member set mka=0,mka_date='' where ucode=$ucode limit 1");
         }else{
@@ -776,7 +776,7 @@ class MemberController extends Controller
                 $username=strtolower($x);
                 $pwd=md5(md5($username));
                 $x=$dsql->one("select ucode from ay_member order by ucode desc limit 1",1);
-                $ucode=$x[ucode];
+                $ucode=$x['ucode'];
                 if($ucode<5){
                     $ucode=5;
                 }else{

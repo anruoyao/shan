@@ -7,16 +7,16 @@ if(!$downTXT){
 $scode=$path[2];
 $id=$path[3];
 $x=$dsql->one("select id,title,subtitle from ay_content where scode=$scode and id=$id limit 1",1);
-$title=$x[title];
-$subtitle=$x[subtitle];
-$o=$x[id];
+$title=$x['title'];
+$subtitle=$x['subtitle'];
+$o=$x['id'];
 if(!$o){
 	require_once(ROOT_PATH.'/404.html');
 	exit;
 }
 checkuid('txt',$id);
 $x=$dsql->one("select filename from ay_content_sort where scode=$scode limit 1",1);
-$filename=$x[filename];
+$filename=$x['filename'];
 $txt=ROOT_PATH.'/txt/txt/'.$filename.'/'.$id.'.txt';
 if(file_exists($txt)){
 	$filesize=filesize($txt);

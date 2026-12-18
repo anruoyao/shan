@@ -340,12 +340,12 @@ function author_topbar($mode='author'){
 	$gname='';
 	if($uid){
 		$x=$dsql->one("select username,nickname,headpic,sign,gid from ay_member where ucode=$uid limit 1",1);
-		$nickname=$x[nickname]?:$x[username];
+		$nickname=$x['nickname']?:$x['username'];
 		$nickname=htmlspecialchars($nickname,ENT_QUOTES,'UTF-8');
-		$headpic=$x[headpic];
-		$sign=$x[sign];
-		if($isMember && $x[gid]){
-			$g=$dsql->one("select gname from ay_member_group where gcode=".(int)$x[gid]." limit 1",1);
+		$headpic=$x['headpic'];
+		$sign=$x['sign'];
+		if($isMember && $x['gid']){
+			$g=$dsql->one("select gname from ay_member_group where gcode=".(int)$x['gid']." limit 1",1);
 			$gname=htmlspecialchars($g['gname'],ENT_QUOTES,'UTF-8');
 		}
 	}
@@ -893,8 +893,8 @@ function memnav(){
 		if($ii>$num){
 			break;
 		}
-		$scode=$xx[scode];
-		$name=$xx[name];
+		$scode=$xx['scode'];
+		$name=$xx['name'];
 		$url=pbcode('category',$scode);
 		$xxx.='<li><a href="'.$url.'" title="'.$name.'">'.$name.'</a></li>';
 	}
@@ -908,16 +908,16 @@ function hb($my=1){
 	$uid=session('pboot_ucode');
 	if($uid){
 		$x=$dsql->one("select username,nickname,headpic,score,jinbi,register_time,last_login_time,gid,sign from ay_member where ucode=$uid limit 1",1);
-		$username=$x[username];
-		$nickname=$x[nickname];
-		$headpic=$x[headpic];
+		$username=$x['username'];
+		$nickname=$x['nickname'];
+		$headpic=$x['headpic'];
 		$headpic=ico($headpic);
 		$score=$x['score'];
-		$jinbi=$x[jinbi];
-		$register_time=$x[register_time];
-		$last_login_time=$x[last_login_time];
-		$gid=$x[gid];
-		$sign=$x[sign];
+		$jinbi=$x['jinbi'];
+		$register_time=$x['register_time'];
+		$last_login_time=$x['last_login_time'];
+		$gid=$x['gid'];
+		$sign=$x['sign'];
 		if($sign==1){
 			$qian='<font>待审作者</font>';
 		}else if($sign==2){
@@ -928,7 +928,7 @@ function hb($my=1){
 			$qian='<font>签约作者审核中</font><a href="'.pbcode('member','yc','sign/2').'" onclick="return tipx(8);">取消签约申请</a>';
 		}
 		$x=$dsql->one("select gname from ay_member_group where gcode=$gid limit 1",1);
-		$gname=$x[gname];
+		$gname=$x['gname'];
 	}else{
 		$username='游客';
 		$nickname='游客';
@@ -1250,8 +1250,8 @@ function minlist(){
 		return $xxx;
 	}
 	$x=$dsql->one("select score,jinbi from ay_member where ucode=$uid limit 1",1);
-	$score=$x[score];
-	$jinbi=$x[jinbi];
+	$score=$x['score'];
+	$jinbi=$x['jinbi'];
 	if($memberadd){
 		$x=$dsql->one("select count(*) from ay_content where status in(0,1) and uid=$uid",1);
 		$count=$x['count(*)'];
@@ -1309,8 +1309,8 @@ function min_list($data=null){
 			continue;
 		}
 		$x=$dsql->one("select * from ay_content where status=1 and id=$id limit 1",1);
-		$scode=$x[scode];
-		$title=$x[title];
+		$scode=$x['scode'];
+		$title=$x['title'];
 		if(!$scode || !$title){
 			continue;
 		}
@@ -1329,7 +1329,7 @@ function min_list($data=null){
 			}
 		}
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
+		$name=$x['name'];
 		$xxx.='
         <li>
             <a href="'.pbcode('category',$scode).'" title="'.$name.'" target="_blank">['.$name.']</a>
@@ -1380,17 +1380,17 @@ function biglist(){
 	}
 	if($my=='good'){
 		$x=$dsql->one("select www_sbyou_net_good from ay_member_data where uid=$uid limit 1",1);
-		$xxx=$x[www_sbyou_net_good];
+		$xxx=$x['www_sbyou_net_good'];
 	}
 	if($my=='bad'){
 		$x=$dsql->one("select www_669977_net_bad from ay_member_data where uid=$uid limit 1",1);
-		$xxx=$x[www_669977_net_bad];
+		$xxx=$x['www_669977_net_bad'];
 	}
 	if($my=='fav'){
 		$dd=$dsql->all("select id,xid from ay_member_stow where uid=$uid order by create_time desc",1);
 		foreach($dd as $xx){
-			$id=$xx[id];
-			$xid=$xx[xid];
+			$id=$xx['id'];
+			$xid=$xx['xid'];
 			$xxx.=$id.'-'.$xid.',';
 		}
 		$xxx=rtrim($xxx,',');
@@ -1398,11 +1398,11 @@ function biglist(){
 	if($my=='yc'){
 		author_book_word_totals($uid);
 		$x=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-		$sign=$x[sign];
+		$sign=$x['sign'];
 		$dd=$dsql->all("select id,status from ay_content where status in(0,1,2) and uid=$uid order by id desc",1);
 		foreach($dd as $xx){
-			$id=$xx[id];
-			$status=$xx[status];
+			$id=$xx['id'];
+			$status=$xx['status'];
 			if($sign==3 && $status==2){
 				$dsql->amd("update ay_content set status=1 where id=$id limit 1");
 			}
@@ -1412,24 +1412,24 @@ function biglist(){
 	}
 	if($my=='cmt'){
 		$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
-		$uid_=$x[id];
+		$uid_=$x['id'];
 		$dd=$dsql->all("select id,contentid from ay_member_comment where uid=$uid_ order by id desc",1);
 		foreach($dd as $xx){
-			$id=$xx[id];
-			$contentid=$xx[contentid];
+			$id=$xx['id'];
+			$contentid=$xx['contentid'];
 			$xxx.=$contentid.'-'.$id.',';
 		}
 		$xxx=rtrim($xxx,',');
 	}
 	if($my=='re'){
 		$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
-		$uid_=$x[id];
+		$uid_=$x['id'];
 		$dd=$dsql->all("select id,reid from ay_member_comment_re where uid=$uid_ order by id desc",1);
 		foreach($dd as $xx){
-			$id=$xx[id];
-			$reid=$xx[reid];
+			$id=$xx['id'];
+			$reid=$xx['reid'];
 			$x=$dsql->one("select contentid from ay_member_comment where id=$id limit 1",1);
-			$contentid=$x[contentid];
+			$contentid=$x['contentid'];
 			$xxx.=$contentid.'-'.$reid.',';
 		}
 		$xxx=rtrim($xxx,',');
@@ -1509,28 +1509,28 @@ function big_list($data=null,$js=null){
 			$status="and status=1";
 		}
 		$x=$dsql->one("select scode,title,ico,description,mcode,author,visits,pics,status from ay_content where id=$id $status limit 1",1);
-		$scode=$x[scode];
-		$title=$x[title];
+		$scode=$x['scode'];
+		$title=$x['title'];
 		if(!$scode || !$title){
 			continue;
 		}
-		$ico=$x[ico];
-		$description=$x[description];
+		$ico=$x['ico'];
+		$description=$x['description'];
 		$description=strip_tags($description);
 		$description=trim($description);
 		$description=substr_both($description,0,145);
 		$description.=' ...';
 		$description=trim($description);
-		$mcode=$x[mcode];
-		$author=$x[author];
+		$mcode=$x['mcode'];
+		$author=$x['author'];
 		if(!$author){
 			$author='无';
 		}
-		$visits=$x[visits];
-		$pics=$x[pics];
-		$status=$x[status];
+		$visits=$x['visits'];
+		$pics=$x['pics'];
+		$status=$x['status'];
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
+		$name=$x['name'];
 		if($status!=1 && $ico){
 			$ico='/include/member/image/empty.jpg';
 		}
@@ -1561,8 +1561,8 @@ function big_list($data=null,$js=null){
 			$description.='...';
 			if($my!='yc'){
 				$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-				$xid2=$x[xid];
-				$xtitle2=$x[xtitle];
+				$xid2=$x['xid'];
+				$xtitle2=$x['xtitle'];
 				$new='<br><span>最新：</span><a class="n" href="'.pbcode('article',$xid2).'" title="'.$xtitle2.'" target="_blank">'.$xtitle2.'</a>';
 				$sq='';
 				if($xid && $my!='cmt' && $my!='re'){
@@ -1654,17 +1654,17 @@ function big_list($data=null,$js=null){
 		}
 		if($my=='cmt'){
 			$x=$dsql->one("select * from ay_member_comment where id=$xid limit 1",1);
-			$create_time=$x[create_time];
-			$content=$x[comment];
+			$create_time=$x['create_time'];
+			$content=$x['comment'];
 			$dd=$dsql->all("select * from ay_member_comment_re where status=1 and id=$xid",1);
 			foreach($dd as $xx){
-				$comment__=$xx[comment];
-				$uid__=$xx[uid];
-				$update_time__=$xx[update_time];
+				$comment__=$xx['comment'];
+				$uid__=$xx['uid'];
+				$update_time__=$xx['update_time'];
 				$x=$dsql->one("select username,nickname from ay_member where id=$uid__ limit 1",1);
-				$nickname__=$x[nickname];
+				$nickname__=$x['nickname'];
 				if(!$nickname__){
-					$nickname__=$x[username];
+					$nickname__=$x['username'];
 				}
 				$x=explode(' ',$update_time__);
 				$x1=$x[0];
@@ -1681,31 +1681,31 @@ function big_list($data=null,$js=null){
 		}
 		if($my=='re'){
 			$x=$dsql->one("select * from ay_member_comment_re where reid=$xid limit 1",1);
-			$update_time=$x[update_time];
-			$content=$x[comment];
-			$id=$x[id];
+			$update_time=$x['update_time'];
+			$content=$x['comment'];
+			$id=$x['id'];
 			$x=$dsql->one("select comment,uid,name from ay_member_comment where id=$id limit 1",1);
-			$comment_=$x[comment];
-			$uid_=$x[uid];
-			$name=$x[name];
+			$comment_=$x['comment'];
+			$uid_=$x['uid'];
+			$name=$x['name'];
 			if(!$uid_){
 				$nickname_=$name;
 			}else{
 				$x=$dsql->one("select username,nickname from ay_member where id=$uid_ limit 1",1);
-				$nickname_=$x[nickname];
+				$nickname_=$x['nickname'];
 				if(!$nickname_){
-					$nickname_=$x[username];
+					$nickname_=$x['username'];
 				}
 			}
 			$dd=$dsql->all("select * from ay_member_comment_re where status=1 and re_id=$xid",1);
 			foreach($dd as $xx){
-				$comment__=$xx[comment];
-				$uid__=$xx[uid];
-				$update_time__=$xx[update_time];
+				$comment__=$xx['comment'];
+				$uid__=$xx['uid'];
+				$update_time__=$xx['update_time'];
 				$x=$dsql->one("select username,nickname from ay_member where id=$uid__ limit 1",1);
-				$nickname__=$x[nickname];
+				$nickname__=$x['nickname'];
 				if(!$nickname__){
-					$nickname__=$x[username];
+					$nickname__=$x['username'];
 				}
 				$x=explode(' ',$update_time__);
 				$x1=$x[0];
@@ -1942,25 +1942,25 @@ function memberdel($my=null,$id=null,$lc=null){
 		}
 		if(strstr($my,'cmt')){
 			$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
-			$uid_=$x[id];
+			$uid_=$x['id'];
 			$ok=$dsql->amd("delete from ay_member_comment where uid=$uid_");
 		}
 		if(strstr($my,'re')){
 			$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
-			$uid_=$x[id];
+			$uid_=$x['id'];
 			$ok=$dsql->amd("delete from ay_member_comment_re where uid=$uid_");
 		}
 	}else{
 		if(strstr($my,'good')){
 			$x=$dsql->one("select www_sbyou_net_good from ay_member_data where uid=$uid limit 1",1);
-			$xxx=','.$x[www_sbyou_net_good].',';
+			$xxx=','.$x['www_sbyou_net_good'].',';
 			$xxx=preg_replace('/,'.$id.'(.*?),/',',',$xxx);
 			$xxx=trim($xxx,',');
 			$ok=$dsql->amd("update ay_member_data set www_sbyou_net_good='$xxx' where uid=$uid limit 1");
 		}
 		if(strstr($my,'bad')){
 			$x=$dsql->one("select www_669977_net_bad from ay_member_data where uid=$uid limit 1",1);
-			$xxx=','.$x[www_669977_net_bad].',';
+			$xxx=','.$x['www_669977_net_bad'].',';
 			$xxx=preg_replace('/,'.$id.'(.*?),/',',',$xxx);
 			$xxx=trim($xxx,',');
 			$ok=$dsql->amd("update ay_member_data set www_669977_net_bad='$xxx' where uid=$uid limit 1");
@@ -1970,7 +1970,7 @@ function memberdel($my=null,$id=null,$lc=null){
 		}
 		if(strstr($my,'cmt')){
 			$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
-			$uid_=$x[id];
+			$uid_=$x['id'];
 			$ok1=$dsql->amd("delete from ay_member_comment where uid=$uid_ and id=$id limit 1");
 			$ok2=$dsql->amd("delete from ay_member_comment_re where uid=$uid_ and reid=$id limit 1");
 			if($ok1 || $ok2){
@@ -1981,7 +1981,7 @@ function memberdel($my=null,$id=null,$lc=null){
 		}
 		if(strstr($my,'re')){
 			$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
-			$uid_=$x[id];
+			$uid_=$x['id'];
 			$ok=$dsql->amd("delete from ay_member_comment_re where reid=$id limit 1");
 		}
 	}
@@ -2245,10 +2245,10 @@ function buylist(){
 	$offset=($page-1)*$OnePAGE_NUM;
 	$dd=$dsql->all("$sql2 limit $offset,$OnePAGE_NUM",1);
 	foreach($dd as $xx){
-		$id=$xx[id];
-		$jz=$xx[jz];
-		$create_time=$xx[create_time];
-		$lx=$xx[lx];
+		$id=$xx['id'];
+		$jz=$xx['jz'];
+		$create_time=$xx['create_time'];
+		$lx=$xx['lx'];
 		if($my=='money' && $lx==3){
 			if($is4wap){
 				$xxx.='
@@ -2273,9 +2273,9 @@ function buylist(){
 
 
 
-			$idx=$xx[idx];
+			$idx=$xx['idx'];
 			$x=$dsql->one("select xid from ay_member_buy where idx=$idx limit 1",1);
-			$xid=$x[xid];
+			$xid=$x['xid'];
 			if($xid){
 				require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
 				$xtitle=sh_chapter_visible_title($dsql,$xid);
@@ -2290,7 +2290,7 @@ function buylist(){
 
 
 			$x=$dsql->one("select title from ay_content where status=1 and id=$id limit 1",1);
-			$title=$x[title];
+			$title=$x['title'];
 			if(!$title){
 				$title='<del>内容ID：'.$id.'，该内容已删除，详情咨询客服</del>';
 				$url='javascript:';
@@ -2387,14 +2387,14 @@ function moneylist(){
 	$offset=($page-1)*$OnePAGE_NUM;
 	$dd=$dsql->all("select * from ay_member_money where uid=$uid $sql order by idx desc limit $offset,$OnePAGE_NUM",1);
 	foreach($dd as $xx){
-		$idx=$xx[idx];
-		$status=$xx[status];
-		$ding=$xx[ding];
-		$je=$xx[je];
-		$jb=$xx[jb];
-		$lx=$xx[lx];
-		$pay=$xx[pay];
-		$create_time=$xx[create_time];
+		$idx=$xx['idx'];
+		$status=$xx['status'];
+		$ding=$xx['ding'];
+		$je=$xx['je'];
+		$jb=$xx['jb'];
+		$lx=$xx['lx'];
+		$pay=$xx['pay'];
+		$create_time=$xx['create_time'];
         $recharge = in_array((int) $lx, array(1, 2), true);
         $cardId = 0;
         $c1 = $c2 = '';
@@ -2538,14 +2538,14 @@ function txlist(){
 	$offset=($page-1)*$OnePAGE_NUM;
 	$dd=$dsql->all("select * from ay_member_money where uid=$uid and lx=5 and locate('{697}',id)>0 order by idx desc limit $offset,$OnePAGE_NUM",1);
 	foreach($dd as $xx){
-		$idx=$xx[idx];
-		$status=$xx[status];
-		$ding=$xx[ding];
-		$je=$xx[je];
-		$jb=$xx[jb];
-		$pay=$xx[pay];
-		$payxx=$xx[id];
-		$create_time=$xx[create_time];
+		$idx=$xx['idx'];
+		$status=$xx['status'];
+		$ding=$xx['ding'];
+		$je=$xx['je'];
+		$jb=$xx['jb'];
+		$pay=$xx['pay'];
+		$payxx=$xx['id'];
+		$create_time=$xx['create_time'];
 		$arr=explode('{697}',$payxx);
 		$pay01=$arr[0];
 		$pay02=$arr[1];
@@ -2592,7 +2592,7 @@ function txlist(){
 			if($pay==1){
 				$cz='<span class="green">成功</span>';
 			}else if($pay==2){
-				$tip=$xx[tip];
+				$tip=$xx['tip'];
 				if($tip){
 					$x='<img src="include/member/image/tip.png" style="position:relative;top:2px;left:2px" title="'.$tip.'">';
 					if($is4wap){
@@ -2648,7 +2648,7 @@ function yc_fun(){
     global $dsql,$sqqy,$sign,$QUERY_STRING_ARR;
     $uid=session('pboot_ucode');
     $x=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-    $signcur=$x[sign];
+    $signcur=$x['sign'];
     if($sign=='sign'){
         $sign=$QUERY_STRING_ARR[2];
         if(!$sign || ($sign!=4 && $sign!=2) || ($signcur!=2 && $signcur!=4)){
@@ -2901,7 +2901,7 @@ function vip_fun(){
     }
     $uid=session('pboot_ucode');
     $x=$dsql->one("select score from ay_member where ucode=$uid limit 1",1);
-    $score=$x[score];
+    $score=$x['score'];
     $scoreall=membergid($score,'jf');
 }
 function money_fun(){
@@ -2955,8 +2955,8 @@ function money_fun(){
                 error($x,-1,3);
             }
             $x=$dsql->one("select jinbi,payxx from ay_member where status=1 and ucode=$uid and sign=3 limit 1",1);
-            $jinbi=$x[jinbi];
-            $payxx0=$x[payxx];
+            $jinbi=$x['jinbi'];
+            $payxx0=$x['payxx'];
             if(!$jinbi || $jinbi<$jb){
                 $x='数据有误！';
                 $url=pbcode('member','money');
@@ -3044,9 +3044,9 @@ function money_fun(){
             error($x,$url,3);
         }
         $x=$dsql->one("select jinbi,sign,payxx from ay_member where ucode=$uid limit 1",1);
-        $jinbi=$x[jinbi];
-        $sign=$x[sign];
-        $payxx=$x[payxx];
+        $jinbi=$x['jinbi'];
+        $sign=$x['sign'];
+        $payxx=$x['payxx'];
         if($sign!=3){
             $x='数据有误！';
             $url=pbcode('member','money');
@@ -3127,8 +3127,8 @@ function money_fun(){
         </script>';
     }else{
         $x=$dsql->one("select jinbi,sign from ay_member where ucode=$uid limit 1",1);
-        $jb=$x[jinbi];
-        $sign=$x[sign];
+        $jb=$x['jinbi'];
+        $sign=$x['sign'];
         $jball=membergid($jb,'jb');
         if($sign==3){
             $tx='<a class="atx" href="'.pbcode('member','money','tx').'" title="提现">提现</a>';
@@ -3356,12 +3356,12 @@ function pay_fun(){
             error($x,$url,3);
         }
         $x=$dsql->one("select id,title,jinbi,jifen,gtype,gid from ay_content where status=1 and id=$id limit 1",1);
-        $o=$x[id];
-        $title=$x[title];
-        $jinbi=$x[jinbi];
-        $jifen=$x[jifen];
-        $gtype=$x[gtype];
-        $gid=$x[gid];
+        $o=$x['id'];
+        $title=$x['title'];
+        $jinbi=$x['jinbi'];
+        $jifen=$x['jifen'];
+        $gtype=$x['gtype'];
+        $gid=$x['gid'];
 
         global $vip_all;
 
@@ -3389,7 +3389,7 @@ function pay_fun(){
 
 
 
-        $o=$x[idx];
+        $o=$x['idx'];
         if($o){
 			$x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';
 			if(file_exists($x)){
@@ -3399,11 +3399,11 @@ function pay_fun(){
 			}
 
 			$x=$dsql->one("select idx,max_xid from ay_member_buy where id=$id and xid=0 and uid=$uid order by idx desc limit 1",1);
-			$idx=$x[idx];
-			$max_xid=$x[max_xid];
+			$idx=$x['idx'];
+			$max_xid=$x['max_xid'];
 			if($max_xid){
 				$x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-				$max_xid_=$x[xid];
+				$max_xid_=$x['xid'];
 				if($max_xid<$max_xid_){
 				    $x=$dsql->one("select count(*) from ay_article where status=1 and id=$id and xid>$max_xid order by xid asc",1);
 				    $need_pay_chapter_num=$x['count(*)'];
@@ -3460,8 +3460,8 @@ function pay_fun(){
 
 
         $x=$dsql->one("select jinbi,score from ay_member where ucode=$uid limit 1",1);
-        $jinbi_uid=$x[jinbi];
-        $jifen_uid=$x[score];
+        $jinbi_uid=$x['jinbi'];
+        $jifen_uid=$x['score'];
         if($jifen && $jinbi){
             if($jifen_uid>=$jifen && $jinbi_uid>=$jinbi){
                 $dy='all';
@@ -3549,17 +3549,17 @@ function pay_fun(){
                 error($tip,$url,3);
             }
             $x=$dsql->one("select gname from ay_member_group where gcode=$gcode limit 1",1);
-            $gname=$x[gname];
+            $gname=$x['gname'];
             $dd=$dsql->all("select gcode,gname,lscore,uscore from ay_member_group where status=1 order by gcode asc",1);
             foreach($dd as $xx){
-                $gcodecur=$xx[gcode];
-                $gnamecur=$xx[gname];
-                $lscorecur=$xx[lscore];
-                $uscorecur=$xx[uscore];
+                $gcodecur=$xx['gcode'];
+                $gnamecur=$xx['gname'];
+                $lscorecur=$xx['lscore'];
+                $uscorecur=$xx['uscore'];
                 $dj.='<p>'.$gnamecur.'（积分>='.$lscorecur.'）</p>';
                 if($gid==$gcodecur){
                     $x=$dsql->one("select score from ay_member where ucode=$uid limit 1",1);
-                    $score=$x[score];
+                    $score=$x['score'];
                     $scoreall=membergid($score,'jf');
                     if($gtype==5){
                         $score_=$uscorecur+1;
@@ -3582,7 +3582,7 @@ function pay_fun(){
             $p='';
         }else if($my=='vali'){
             $x=$dsql->one("select validdate,score,jinbi from ay_member where ucode=$uid limit 1",1);
-            $validdate=$x[validdate];
+            $validdate=$x['validdate'];
             $x=explode('</p>',$tip_);
             $x=$x[0];
             $x=strip_tags($x);
@@ -3653,8 +3653,8 @@ function mka_box(){
 	$time=time();
 	if($uid){
 		$x=$dsql->one("select mka,mka_date from ay_member where ucode=$uid limit 1",1);
-		$mka=$x[mka];
-		$mka_date=$x[mka_date];
+		$mka=$x['mka'];
+		$mka_date=$x['mka_date'];
 		$arr=explode(',',$mka_date);
 		$date01=$arr[0];
 		$date02=$arr[1];
@@ -3722,8 +3722,8 @@ function tglist(){
 	$offset=($page-1)*$OnePAGE_NUM;
 	$dd=$dsql->all("$sql2 limit $offset,$OnePAGE_NUM",1);
 	foreach($dd as $xx){
-		$id=$xx[id];
-		$link=$xx[link];
+		$id=$xx['id'];
+		$link=$xx['link'];
 		if(!$link){
 			continue;
 		}
@@ -3781,14 +3781,14 @@ function yjlist(){
 	$offset=($page-1)*$OnePAGE_NUM;
 	$dd=$dsql->all("$sql2 limit $offset,$OnePAGE_NUM",1);
 	foreach($dd as $xx){
-		$tgid=$xx[tgid];
-		$jinbi=$xx[jinbi];
-		$update_time=$xx[update_time];
+		$tgid=$xx['tgid'];
+		$jinbi=$xx['jinbi'];
+		$update_time=$xx['update_time'];
 		if(!$jinbi){
 			continue;
 		}
 		$x=$dsql->one("select link from ay_tg where id=$tgid limit 1",1);
-		$link=$x[link];
+		$link=$x['link'];
 		if(!$link){
 			$link_='链接已下线';
 		}else{

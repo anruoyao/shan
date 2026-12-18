@@ -56,9 +56,9 @@ class SiteController extends Controller
             'copyright' => post('copyright')
         );
 
-        $x=$data[icp];
+        $x=$data['icp'];
         $x=decode_string($x);
-        $data[icp]=$x;
+        $data['icp']=$x;
 
         foreach ($data as $k => $v) {
             $v=str_replace("'","\'",$v);

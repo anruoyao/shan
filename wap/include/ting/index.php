@@ -3,7 +3,7 @@ $pbstr='template';
 $pbstr=explode(',',$pbstr);
 foreach($pbstr as $v){
 	if(!isset($$v)){
-  global $$v;
+	global $$v;
 	}
 }
 $template='ting.html';

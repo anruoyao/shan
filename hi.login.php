@@ -12,9 +12,9 @@ if(!$uid){
 	$template='login_none.html';
 }else{
 	$x=$dsql->one("select status,username,nickname,register_time,headpic,validdate,score,autologin from ay_member where ucode=$uid limit 1",1);
-	$status=$x[status];
-	$username=$x[username];
-	$autologin=$x[autologin];
+	$status=$x['status'];
+	$username=$x['username'];
+	$autologin=$x['autologin'];
 	if(!$username || !$status || $autologin){
 		$template='login_none.html';
         session('pboot_uid','');
@@ -26,11 +26,11 @@ if(!$uid){
         session('pboot_gcode','');
         session('pboot_gname','');
 	}else{
-		$nickname=$x[nickname];
-		$register_time=$x[register_time];
-		$headpic=$x[headpic];
-		$validdate=$x[validdate];
-		$score=$x[score];
+		$nickname=$x['nickname'];
+		$register_time=$x['register_time'];
+		$headpic=$x['headpic'];
+		$validdate=$x['validdate'];
+		$score=$x['score'];
 		if($validdate=='0000-00-00 00:00:00'){
 			$x=time()+31536000;
 			$validdate=date('Y-m-d H:i:s',$x);

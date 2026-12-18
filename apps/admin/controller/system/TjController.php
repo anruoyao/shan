@@ -28,12 +28,12 @@ class TjController extends Controller
 		$this->assign('mem_today',$mem_today);
 		$this->assign('mem_yesterday',$mem_yesterday);
 		$x=$dsql->one("select all_ip,today_ip,yesterday_ip,all_pv,today_pv,yesterday_pv from ay_tj where id=1 limit 1",1);
-		$all_ip=$x[all_ip];
-		$today_ip=$x[today_ip];
-		$yesterday_ip=$x[yesterday_ip];
-		$all_pv=$x[all_pv];
-		$today_pv=$x[today_pv];
-		$yesterday_pv=$x[yesterday_pv];
+		$all_ip=$x['all_ip'];
+		$today_ip=$x['today_ip'];
+		$yesterday_ip=$x['yesterday_ip'];
+		$all_pv=$x['all_pv'];
+		$today_pv=$x['today_pv'];
+		$yesterday_pv=$x['yesterday_pv'];
 		$this->assign('all_ip',$all_ip);
 		$this->assign('today_ip',$today_ip);
 		$this->assign('yesterday_ip',$yesterday_ip);

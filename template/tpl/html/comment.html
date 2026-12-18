@@ -2,7 +2,7 @@
 !$id?$id=[$pbarr.id]:'';
 $x0='<script>$id("CommentBox").style.display="none";</script>';
 global $dsql;$x=$dsql->one("select value from ay_config where name='comment_check_code' limit 1",1);
-$x=$x[value];
+$x=$x['value'];
 if($x==1){
 	$checkcode='
 	<style>

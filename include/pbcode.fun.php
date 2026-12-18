@@ -485,7 +485,7 @@ function login($id=null,$my=null,$nickname=null,$headpic=null,$hash=null,$userna
 			$headpic='/uploads/empty/'.rand(1,100).'.gif';
 		}
 		$x=$dsql->one("select ucode from ay_member order by id desc limit 1",1,$dbname);
-		$x=$x[ucode];
+		$x=$x['ucode'];
 		$ucode=$x+1;
 		$x1="ucode,username,nickname,password,headpic,status,activation,gid,register_time,last_login_time";
 		$x2="'$ucode','$username','$nickname','$password','$headpic',1,1,1,'$time','$time2'";
@@ -614,7 +614,7 @@ function wblogin(){
 }
 function weixin(){
 	global $dsql,$pcbaseall,$Appconfig;
-	$Appconfig[redirect_uri]=$pcbaseall.'login/index.php?weixin.html';
+	$Appconfig['redirect_uri']=$pcbaseall.'login/index.php?weixin.html';
 	$is_wechat = strpos($_SERVER['HTTP_USER_AGENT'], 'MicroMessenger') !== false;
 	if(isset($_GET['code'])){
 		$code=gpvar('code');
@@ -640,9 +640,9 @@ function weixin(){
 			$user_url = "https://api.weixin.qq.com/sns/userinfo?access_token=$access_token&openid=$openid";
 			$user = json_decode(file_get_contents($user_url), true);
 			// 用户信息
-			$username=$user[unionid];
-			$nickname=$user[nickname];
-			$headpic=$user[headimgurl];
+			$username=$user['unionid'];
+			$nickname=$user['nickname'];
+			$headpic=$user['headimgurl'];
 			$hash=md5(md5($username));
 			if(!$username){
 				$xxx='获取用户信息失败';
@@ -758,7 +758,7 @@ function USE_URL($x=null){
 			$arr=explode(':',$pcbaseall);
 			$x00=$arr[0];
 			$x=$dsql->one("select domain from ay_site where id=1 limit 1",1);
-			$domain=$x[domain];
+			$domain=$x['domain'];
 			if(strstr($cfg_dbpassword,'3M8A')){
 				$x01=strstr($domain,'.');
 				$x02=strstr($HTTP_HOST,'.');
@@ -845,7 +845,7 @@ function inrule($x=null){
 	}
 	$arr=$dsql->all("show fields from ay_697_cj",1);
 	foreach($arr as $k => $v){
-		$x=$v[Field];
+		$x=$v['Field'];
 		if($x=='cid'){
 			continue;
 		}
@@ -1114,10 +1114,10 @@ function checkuid($mcode=null,$id=null,$xid=null,$content=null,$wap=null){
 		// 
 	}else{
 		$x=$dsql->one("select gid,gtype,jinbi,jifen from ay_content where id=$id limit 1",1);
-		$gid=$x[gid];
-		$gtype=$x[gtype];
-		$jinbi=$x[jinbi];
-		$jifen=$x[jifen];
+		$gid=$x['gid'];
+		$gtype=$x['gtype'];
+		$jinbi=$x['jinbi'];
+		$jifen=$x['jifen'];
 		if($vip_all){
 			$arr=explode('-',$vip_all);
 			$gid_=$arr[0];
@@ -1201,7 +1201,7 @@ function checkuid($mcode=null,$id=null,$xid=null,$content=null,$wap=null){
 							if(!$xid){
 								if(!$firstid){
 									$x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid asc limit 1",1);
-									$firstid=$x[xid];
+									$firstid=$x['xid'];
 								}
 								$x='<a href="'.pbcode('article',$firstid).'" target="_blank">免费试读</a>';
 								$tip=str_replace('立即订阅</a>','全本订阅</a>'.$x,$tip);
@@ -1296,7 +1296,7 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 			return $xxx;
 		}
 		$x=$dsql->one("select gcode from ay_member_group where status=1 and gcode='$gid' limit 1",1);
-		$o=$x[gcode];
+		$o=$x['gcode'];
 		if(!$o){
 			$xxx='
 			gid_err
@@ -1350,9 +1350,9 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 				</p>';
 			}
 			$x=$dsql->one("select gname from ay_member_group where gcode='$gcode' limit 1",1);
-			$gnamecur=$x[gname];
+			$gnamecur=$x['gname'];
 			$x=$dsql->one("select gname from ay_member_group where gcode='$gid' limit 1",1);
-			$gname=$x[gname];
+			$gname=$x['gname'];
 			$xxx='
 			nogid
 			{697}
@@ -1364,11 +1364,11 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 			return $xxx;
 		}else{
 			$x=$dsql->one("select validdate,score,jinbi,mka_date,autologin from ay_member where ucode=$uid limit 1",1);
-			$validdate=$x[validdate];
-			$score=$x[score];
-			$jinbi=$x[jinbi];
-			$mka_date=$x[mka_date];
-			$autologin=$x[autologin];
+			$validdate=$x['validdate'];
+			$score=$x['score'];
+			$jinbi=$x['jinbi'];
+			$mka_date=$x['mka_date'];
+			$autologin=$x['autologin'];
 			$x=explode(',',$mka_date);
 			$mka_date=$x[1];
 			$dt=new DateTime($validdate);
@@ -1439,18 +1439,18 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 					return false;
 				}
 				$x=$dsql->one("select idx from ay_member_buy where $sql and uid=$uid limit 1",1);
-				$idx=$x[idx];
+				$idx=$x['idx'];
 				if($idx){
 					$x=$dsql->one("select max_xid from ay_member_buy where id=$id and xid=0 and uid=$uid order by idx desc limit 1",1);
-					$max_xid=$x[max_xid];
+					$max_xid=$x['max_xid'];
 					if($max_xid){
 						$x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-						$max_xid_=$x[xid];
+						$max_xid_=$x['xid'];
 						if($max_xid<$max_xid_){
 							if($xid){
 
 								$x=$dsql->one("select idx from ay_member_buy where id=$id and xid=$xid and uid=$uid limit 1",1);
-								$o=$x[idx];
+								$o=$x['idx'];
 
 								if(!$o && $xid>$max_xid){
 									$xxx='
@@ -1517,7 +1517,7 @@ function axd($id=null){
 		$xxx='<script type="text/javascript" src="'.$url.'axd/?'.$id.'.html"></script>';
 	}else{
 		$x=$dsql->one("select adbody from ay_ad where id=$id and adstatus=1 limit 1",1,usedbname());
-		$adbody=$x[adbody];
+		$adbody=$x['adbody'];
 		$adbody=trim($adbody);
 		if($adbody){
 			if(strstr($pcbaseall,':697')){
@@ -1588,7 +1588,7 @@ function uf($file=null,$scode=null,$id=null){
 				// 
 			}else if(!$scode){
 				$x=$dsql->one("select scode from ay_content where id=$id limit 1",1);
-				$scode=$x[scode];
+				$scode=$x['scode'];
 				if(!$scode){
 					return false;
 				}
@@ -1641,7 +1641,7 @@ function paysession($my=null,$ding=null,$je=null,$jb=null,$lx=null,$id=null){
 	}else if($my==1){
 		global $dsql;
 		$x=$dsql->one("select title from ay_site where id=1 limit 1",1);
-		$title=$x[title];
+		$title=$x['title'];
 		$title=substr_both($title,0,30);
 		$ding=session('pay'.$uid.'_ding');
 		$je=session('pay'.$uid.'_je');
@@ -1667,11 +1667,11 @@ function dycontent($dy=null,$id=null,$xid=null){
 		return false;
 	}
 	$x=$dsql->one("select title,jinbi,jifen,gid,uid from ay_content where status=1 and id=$id limit 1",1);
-	$title=$x[title];
-	$jinbi=$x[jinbi];
-	$jifen=$x[jifen];
-	$gid=$x[gid];
-	$uid_=$x[uid];
+	$title=$x['title'];
+	$jinbi=$x['jinbi'];
+	$jifen=$x['jifen'];
+	$gid=$x['gid'];
+	$uid_=$x['uid'];
 	global $vip_all;
     if(!$title || (!$gid && !$vip_all)){
 		return false;
@@ -1694,7 +1694,7 @@ function dycontent($dy=null,$id=null,$xid=null){
 		$xid=0;
 	}
 	$x=$dsql->one("select idx from ay_member_buy where uid=$uid and id=$id and (xid=$xid or xid=0) limit 1",1);
-	$idx=$x[idx];
+	$idx=$x['idx'];
 	if($idx){
 		$x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';
 		if(file_exists($x)){
@@ -1707,8 +1707,8 @@ function dycontent($dy=null,$id=null,$xid=null){
 		}
 
 		$x=$dsql->one("select idx,max_xid from ay_member_buy where id=$id and xid=0 and uid=$uid order by idx desc limit 1",1);
-		$idx=$x[idx];
-		$max_xid=$x[max_xid];
+		$idx=$x['idx'];
+		$max_xid=$x['max_xid'];
 		if($max_xid){
 			// 补订计费：按本书实际新增章节计数，不按全站章节号差（xid 全站自增会包含其他书）
 			$x=$dsql->one("select count(*) from ay_article where status=1 and id=$id and xid>$max_xid",1);
@@ -1748,12 +1748,12 @@ function dycontent($dy=null,$id=null,$xid=null){
         $jinbi=$num_dy*$chapter_jb;
 
         $x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-        $max_xid=$x[xid];
+        $max_xid=$x['xid'];
     }
 	$time=get_datetime();
 	$x=$dsql->one("select score,jinbi from ay_member where status=1 and ucode=$uid limit 1",1);
-	$jifen_uid=$x[score];
-	$jinbi_uid=$x[jinbi];
+	$jifen_uid=$x['score'];
+	$jinbi_uid=$x['jinbi'];
 	if($dy=='jf'){
 		if($jifen_uid<$jifen){
 			return false;
@@ -1799,7 +1799,7 @@ function dycontent($dy=null,$id=null,$xid=null){
 		$dsql->amd("update ay_content set num_dy=num_dy+$num_dy where id=$id limit 1");
 		if($xid){
 			$x=$dsql->one("select xid from ay_article force index(669977_net_six) where status=1 and id=$id order by xid asc limit $free_chapter,1",1);
-			$xid_=$x[xid];
+			$xid_=$x['xid'];
 			if($xid_==$xid){
 				$dsql->amd("update ay_content set num_dy_first=num_dy_first+1 where id=$id limit 1");
 			}
@@ -1824,7 +1824,7 @@ function downfile($scode=null,$id=null,$type='txt'){
 	}
 	checkuid('txt',$id);
 	$x=$dsql->one("select title from ay_site where id=1 limit 1",1);
-	$sitetitle=$x[title];
+	$sitetitle=$x['title'];
 	$x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';
 	if(file_exists($x)){
 		$url=pbcode('book',$id,'','all');
@@ -1832,14 +1832,14 @@ function downfile($scode=null,$id=null,$type='txt'){
 		$url=pbcode('content',$id,'','all');
 	}
 	$x=$dsql->one("select scode,title,content from ay_content where id=$id limit 1",1);
-	$scodecur=$x[scode];
-	$title=$x[title];
+	$scodecur=$x['scode'];
+	$title=$x['title'];
 	if(!$title || $scode!=$scodecur){
 		$x='数据有误！';
 		$url=$pcbaseall;
 		error($x,$url,3);
 	}
-	$content=$x[content];
+	$content=$x['content'];
 	$content=content4ting($content);
 	$content=str_replace(array('</p>','</P>','</div>','</DIV>','\n'),'',$content);
 	$content=preg_replace("/<[^<>]+>/si","\n",$content);
@@ -1876,7 +1876,7 @@ function membergid($num=null,$all=null){
 		return $numall;
 	}
 	$x=$dsql->one("select gcode from ay_member_group where uscore>=$numall order by gcode asc limit 1",1);
-	$gcode=$x[gcode];
+	$gcode=$x['gcode'];
 	if($gcode && $gid<$gcode){
 		$dsql->amd("update ay_member set gid=$gcode where ucode=$uid limit 1");
 		session('pboot_gcode',$gcode);
@@ -1987,14 +1987,14 @@ function vlof($my=null,$id=null,$xid=null,$xxx_cookie=null,$uid=null,$username=n
 	}
 	if($uid){
 		$x=$dsql->one("select ucode,username,register_time from ay_member where ucode=$uid limit 1",1);
-		$uid_2=$x[ucode];
-		$username_2=$x[username];
-		$register_time_2=$x[register_time];
+		$uid_2=$x['ucode'];
+		$username_2=$x['username'];
+		$register_time_2=$x['register_time'];
 		if($uid==$uid_2 && $username==$username_2 && $register_time==$register_time_2){
 			$time=get_datetime();
 			if($my=='f'){
 				$x=$dsql->one("select id from ay_member_stow where uid=$uid and id=$id limit 1",1);
-				$o=$x[id];
+				$o=$x['id'];
 				if($o){
 					$dsql->amd("update ay_member_stow set xid='$xid',create_time='$time' where uid=$uid and id=$id limit 1");
 				}else{
@@ -2098,15 +2098,15 @@ function pglr($lr=null,$wd=null){
 				$wd='';
 			}else{
 				$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id and xid<$xid order by xid desc limit 1",1);
-				$id2=$x[xid];
-				$title2=$x[xtitle];
+				$id2=$x['xid'];
+				$title2=$x['xtitle'];
 				$url=pbcode('article',$id2);
 				$title3='上一章';
 			}
 		}else{
 			$x=$dsql->one("select id,title from ay_content where status=1 and scode=$scode and id<$id order by id desc limit 1",1);
-			$id2=$x[id];
-			$title2=$x[title];
+			$id2=$x['id'];
+			$title2=$x['title'];
 			$url=pbcode('content',$id2);
 			$title3=$title2;
 		}
@@ -2130,15 +2130,15 @@ function pglr($lr=null,$wd=null){
 				$wd='';
 			}else{
 				$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id and xid>$xid order by xid asc limit 1",1);
-				$id2=$x[xid];
-				$title2=$x[xtitle];
+				$id2=$x['xid'];
+				$title2=$x['xtitle'];
 				$url=pbcode('article',$id2);
 				$title3='下一章';
 			}
 		}else{
 			$x=$dsql->one("select id,title from ay_content where status=1 and scode=$scode and id>$id order by id asc limit 1",1);
-			$id2=$x[id];
-			$title2=$x[title];
+			$id2=$x['id'];
+			$title2=$x['title'];
 			$url=pbcode('content',$id2);
 			$title3=$title2;
 		}
@@ -2163,7 +2163,7 @@ function duoscode($pcode=null,$xxd='and'){
 	$dd=$dsql->all("select scode from ay_content_sort where status=1 $sql",1);
 	foreach($dd as $xx)
 	{
-		$scode=$xx[scode];
+		$scode=$xx['scode'];
 		$scode_.=$scode.',';
 	}
 	if($scode_){
@@ -2269,11 +2269,11 @@ function pb_tj(){
 	$today=date('Y-m-d');
 	$yesterday=date("Y-m-d",strtotime("-1 day"));
 	$x=$dsql->one("select id from ay_tj where md5='$md5' limit 1",1);
-	$id_=$x[id];
+	$id_=$x['id'];
 	if($id_){
 		$dsql->amd("update ay_tj set last_time='$today' where id=$id_ limit 1");
 		$x=$dsql->one("select id from ay_tj where id=1 and last_time='$yesterday'",1);
-		$o=$x[id];
+		$o=$x['id'];
 		if($o){
 			$dsql->amd("update ay_tj set md5='',last_time='$today',yesterday_ip=today_ip,yesterday_pv=today_pv,today_ip=1,today_pv=1,all_pv=all_pv+1 where id=1 limit 1");
 		}else{
@@ -2281,9 +2281,9 @@ function pb_tj(){
 		}
 	}else{
 		$x=$dsql->one("select id,last_time from ay_tj where id=1 limit 1",1);
-		$o=$x[id];
+		$o=$x['id'];
 		if($o){
-			$last_time=$x[last_time];
+			$last_time=$x['last_time'];
 			if($last_time==$yesterday){
 				$dsql->amd("update ay_tj set md5='',last_time='$today',yesterday_ip=today_ip,yesterday_pv=today_pv,today_ip=1,today_pv=1,all_pv=all_pv+1 where id=1 limit 1");
 			}else{
@@ -2304,7 +2304,7 @@ function hf($id=null,$re=null,$go=null,$recom=null){
 	$uidc=session('pboot_ucode');
 	if($uidc){
 		$x=$dsql->one("select id from ay_member where ucode=$uidc limit 1",1);
-		$uidc=$x[id];
+		$uidc=$x['id'];
 	}
 	if($go=='go'){
 		if(!$re || !is_numeric($re)){
@@ -2314,7 +2314,7 @@ function hf($id=null,$re=null,$go=null,$recom=null){
 			$re='0';
 		}
 		$x=$dsql->one("select update_time from ay_member_comment_re where status=1 and uid=$uidc and id=$id and re_id=$re order by $rei_d desc limit 1",1);
-		$x=$x[update_time];
+		$x=$x['update_time'];
 		$x=strtotime($x);
 		$x1=date('Ymd',$x);
 		$x2=date('Ymd');
@@ -2331,7 +2331,7 @@ function hf($id=null,$re=null,$go=null,$recom=null){
 			}
 		}else{
 			$x=$dsql->one("select id from ay_member_comment where uid=$uidc and id=$id limit 1",1);
-			$o=$x[id];
+			$o=$x['id'];
 			if($o){
 				$xxx='zj';
 				return $xxx;
@@ -2362,19 +2362,19 @@ function hf($id=null,$re=null,$go=null,$recom=null){
 		return $xxx;
 	}
 	$x=$dsql->one("select * from ay_member_comment where id=$id limit 1",1);
-	$name=$x[name];
-	$comment=$x[comment];
-	$uid=$x[uid];
-	$update_time=$x[update_time];
+	$name=$x['name'];
+	$comment=$x['comment'];
+	$uid=$x['uid'];
+	$update_time=$x['update_time'];
 	$x=explode(' ',$update_time);
 	$update_time=$x[0];
 	if($uid){
 		$x=$dsql->one("select headpic,nickname,username from ay_member where id=$uid limit 1",1);
-		$headpic=$x[headpic];
-		$nickname=$x[nickname];
+		$headpic=$x['headpic'];
+		$nickname=$x['nickname'];
 		$headpic=ico($headpic,1);
 		if(!$nickname){
-			$nickname=$x[username];
+			$nickname=$x['username'];
 		}
 	}else{
 		$x=rand(1,100);
@@ -2399,20 +2399,20 @@ function hf($id=null,$re=null,$go=null,$recom=null){
 	$dd=$dsql->all("select * from ay_member_comment_re where status=1 and id=$id order by $rei_d desc",1);
 	foreach($dd as $xx){
 		$rei_d_=$xx[ $rei_d ];
-		$comment=$xx[comment];
-		$uid=$xx[uid];
-		$update_time=$xx[update_time];
-		$re_id=$xx[re_id];
+		$comment=$xx['comment'];
+		$uid=$xx['uid'];
+		$update_time=$xx['update_time'];
+		$re_id=$xx['re_id'];
 		$ii++;
 		$x=explode(' ',$update_time);
 		$update_time=$x[0];
 		if($uid){
 			$x=$dsql->one("select nickname,headpic,username from ay_member where id=$uid limit 1",1);
-			$nickname=$x[nickname];
-			$headpic=$x[headpic];
+			$nickname=$x['nickname'];
+			$headpic=$x['headpic'];
 			$headpic=ico($headpic,1);
 			if(!$nickname){
-				$nickname=$x[username];
+				$nickname=$x['username'];
 			}
 			$dis='';
 		}else{
@@ -2423,13 +2423,13 @@ function hf($id=null,$re=null,$go=null,$recom=null){
 		}
 		if($re_id){
 			$x=$dsql->one("select * from ay_member_comment_re where $rei_d=$re_id limit 1",1);
-			$comment_=$x[comment];
-			$uid_=$x[uid];
+			$comment_=$x['comment'];
+			$uid_=$x['uid'];
 			if($uid_){
 				$x=$dsql->one("select username,nickname from ay_member where id=$uid_ limit 1",1);
-				$nickname_=$x[nickname];
+				$nickname_=$x['nickname'];
 				if(!$nickname_){
-					$nickname_=$x[username];
+					$nickname_=$x['username'];
 				}
 				$recom_='<span>@'.$nickname_.'：'.$comment_.'</span>';
 			}else{
@@ -2494,7 +2494,7 @@ function SbYoU_neT_comments($id=null,$page=null,$num=null,$showOwnUnpublished=fa
 	$uidc=session('pboot_ucode');
 	if($uidc){
 		$x=$dsql->one("select id from ay_member where ucode=$uidc limit 1",1);
-		$uidc=$x[id];
+		$uidc=$x['id'];
 	}
 	!$page?$page=1:'';
 	$pagenum=$page+1;
@@ -2520,18 +2520,18 @@ function SbYoU_neT_comments($id=null,$page=null,$num=null,$showOwnUnpublished=fa
 		$ii++;
 		$id_=$xx['id'];
 		$unpublished = (int) $xx['status'] === 0;
-		$name=$xx[name];
-		$comment=$xx[comment];
-		$create_time=$xx[create_time];
-		$uid=$xx[uid];
+		$name=$xx['name'];
+		$comment=$xx['comment'];
+		$create_time=$xx['create_time'];
+		$uid=$xx['uid'];
 		$nickname='';
 		if($uid){
 			$x=$dsql->one("select headpic,nickname,username from ay_member where id=$uid limit 1",1);
-			$headpic=$x[headpic];
-			$nickname=$x[nickname];
+			$headpic=$x['headpic'];
+			$nickname=$x['nickname'];
 			$headpic=ico($headpic,1);
 			if(!$nickname){
-				$nickname=$x[username];
+				$nickname=$x['username'];
 			}
 		}else{
 			$x=rand(1,100);
@@ -2552,13 +2552,13 @@ function SbYoU_neT_comments($id=null,$page=null,$num=null,$showOwnUnpublished=fa
 			$count='';
 		}else{
 			$x=$dsql->one("select * from ay_member_comment_re where status=1 and id=$id_ and re_id=0 order by $rei_d desc limit 1",1);
-			$comment_=$x[comment];
-			$uid_=$x[uid];
+			$comment_=$x['comment'];
+			$uid_=$x['uid'];
 			if($uid_){
 				$x=$dsql->one("select username,nickname from ay_member where id=$uid_ limit 1",1);
-				$nickname_=$x[nickname];
+				$nickname_=$x['nickname'];
 				if($nickname_){
-					$nickname_=$x[username];
+					$nickname_=$x['username'];
 				}
 			}else{
 				$nickname_='游客';
@@ -2687,7 +2687,7 @@ function insertComment($id=null,$num=null){
 			$dsql->amd("insert into ay_member_comment (contentid,name,comment,status,create_time,update_time,update_user,uid,puid,user_ip,user_os,user_bs) values ('$id','$name','$comment','1','$t','$t','$update_user','0','0','','','')");
 		}else{
 			$x=$dsql->one("select id from ay_member_comment where contentid=$id $sql order by id desc limit 1",1);
-			$id_=$x[id];
+			$id_=$x['id'];
 			if($id_){
 				$x=$i+1;
 				$comment=$commentArr[ $x ];
@@ -2749,7 +2749,7 @@ function reseturl($my=null,$url=null,$id=null,$page=null,$pw=null,$dt=null){
 			$url__=str_replace('{页码}',$page,$url__);
 			if(strstr($url__,'{栏目URL名称}')){
 				$x=$dsql->one("select filename from ay_content_sort where scode=$id limit 1",1);
-				$filename=$x[filename];
+				$filename=$x['filename'];
 				$url__=str_replace('{栏目URL名称}',$filename,$url__);
 			}
 		}
@@ -2773,13 +2773,13 @@ function reseturl($my=null,$url=null,$id=null,$page=null,$pw=null,$dt=null){
 				$x=explode('_',$id);
 				$x=$x[0];
 				$x=$dsql->one("select scode,filename from ay_content where id=$x limit 1",1);
-				$scode=$x[scode];
-				$filename=$x[filename];
+				$scode=$x['scode'];
+				$filename=$x['filename'];
 				$url__=str_replace('{栏目ID}',$scode,$url__);
 				$url__=str_replace('{小说URL名称}',$filename,$url__);
 				if(strstr($url__,'{栏目URL名称}')){
 					$x=$dsql->one("select filename from ay_content_sort where scode=$scode limit 1",1);
-					$filename_=$x[filename];
+					$filename_=$x['filename'];
 					$url__=str_replace('{栏目URL名称}',$filename_,$url__);
 				}
 			}
@@ -2788,19 +2788,19 @@ function reseturl($my=null,$url=null,$id=null,$page=null,$pw=null,$dt=null){
 		$x=explode('_',$id);
 		$x=$x[0];
 		$x=$dsql->one("select id from ay_article where xid=$x limit 1",1);
-		$id_=$x[id];
+		$id_=$x['id'];
 		$url__=$REARR[$my];
 		$url__=str_replace('{小说ID}',$id_,$url__);
 		$url__=str_replace('{章节ID}',$id,$url__);
 		if(strstr($url__,'{小说URL名称}') || strstr($url__,'{栏目URL名称}') || strstr($url__,'{栏目ID}')){
 			$x=$dsql->one("select scode,filename from ay_content where id=$id_ limit 1",1);
-			$scode=$x[scode];
-			$filename=$x[filename];
+			$scode=$x['scode'];
+			$filename=$x['filename'];
 			$url__=str_replace('{栏目ID}',$scode,$url__);
 			$url__=str_replace('{小说URL名称}',$filename,$url__);
 			if(strstr($url__,'{栏目URL名称}')){
 				$x=$dsql->one("select filename from ay_content_sort where scode=$scode limit 1",1);
-				$filename_=$x[filename];
+				$filename_=$x['filename'];
 				$url__=str_replace('{栏目URL名称}',$filename_,$url__);
 			}
 		}
@@ -2819,11 +2819,11 @@ function reseturl($my=null,$url=null,$id=null,$page=null,$pw=null,$dt=null){
 			$x=explode('_',$id);
 			$x=$x[0];
 			$x=$dsql->one("select scode from ay_content where id=$x limit 1",1);
-			$scode=$x[scode];
+			$scode=$x['scode'];
 			$url__=str_replace('{栏目ID}',$scode,$url__);
 			if(strstr($url__,'{栏目URL名称}')){
 				$x=$dsql->one("select filename from ay_content_sort where scode=$scode limit 1",1);
-				$filename_=$x[filename];
+				$filename_=$x['filename'];
 				$url__=str_replace('{栏目URL名称}',$filename_,$url__);
 			}
 		}
@@ -2856,9 +2856,9 @@ function read_xxx($idx=null){
 	$uid=session('pboot_ucode');
 	if($pay_appid && $read_mode && $read_xxx && $jinbi_xxx){
 		$x=$dsql->one("select uid,status,mcode from ay_content where id=$id limit 1",1);
-		$uid_=$x[uid];
-		$status_=$x[status];
-		$mcode_=$x[mcode];
+		$uid_=$x['uid'];
+		$status_=$x['status'];
+		$mcode_=$x['mcode'];
 		$x=checkuid($mcode_,$id,'','');
 		$arr=explode('{697}',$x);
 		$tip_=$arr[1];
@@ -2867,10 +2867,10 @@ function read_xxx($idx=null){
 		}
 		if($uid_ && $status_==1 && $uid!=$uid_){
 			$x=$dsql->one("select ucode,read_xxx,sign,status from ay_member where ucode=$uid_ limit 1",1);
-			$o=$x[ucode];
-			$read_xxx_=$x[read_xxx];
-			$sign_=$x[sign];
-			$status_=$x[status];
+			$o=$x['ucode'];
+			$read_xxx_=$x['read_xxx'];
+			$sign_=$x['sign'];
+			$status_=$x['status'];
 			if($o && $status_==1 && $sign_==3){
 				if(strstr($jinbi_xxx,',')){
 					$x=explode(',',$jinbi_xxx);
@@ -2889,13 +2889,13 @@ function read_xxx($idx=null){
 				}else if($read_mode==2){
 					$time=time();
 					$x=$dsql->one("select last_read_time from ay_member where ucode=$uid limit 1",1);
-					$last_read_time=$x[last_read_time];
+					$last_read_time=$x['last_read_time'];
 					$last_read_time=strtotime($last_read_time);
 					$x=$time-$last_read_time;
 					if($x<=0){
 						$jia=$time-($last_read_time-180);
 						$x=$dsql->one("select read_xxx from ay_member where ucode=$uid_ limit 1",1);
-						$read_xxx_=$x[read_xxx];
+						$read_xxx_=$x['read_xxx'];
 						$read_xxx_=$read_xxx_+$jia;
 						$read_xxx__=$read_xxx*60;
 						if($read_xxx_<$read_xxx__){
@@ -2931,9 +2931,9 @@ function repjin($xxx=null){
 	}
 	$dd=$dsql->all("select id from ay_jin order by id desc limit 100000",1);
 	foreach($dd as $xx){
-		$id_=$xx[id];
+		$id_=$xx['id'];
 		$xx=$dsql->one("select `key` from ay_jin where id=$id_ limit 1",1);
-		$key=$xx[key];
+		$key=$xx['key'];
 		$arr=explode(',',$key);
 		$arr_=$arr;
 		foreach($arr as $xx_){
@@ -2957,10 +2957,10 @@ function reptags($xxx=null){
 	$dd=$dsql->all("select id from ay_tags order by id desc limit 100000",1);
 	foreach($dd as $xx){
 		$ii++;
-		$id_=$xx[id];
+		$id_=$xx['id'];
 		$xx=$dsql->one("select name,link from ay_tags where id=$id_ limit 1",1);
-		$name=$xx[name];
-		$link=$xx[link];
+		$name=$xx['name'];
+		$link=$xx['link'];
 		$xx_=trim($name);
 		$xx__='<a href="'.$link.'" title="{'.$ii.'}" target="_blank">'.$xx_.'</a>';
 		$xxx=str_replace($xx_,$xx__,$xxx);
@@ -2987,7 +2987,7 @@ function xxxaxd($id=null,$hash=null,$more=null){
 		$xxx_id_=md5($xxx_id);
 		if($uid && $xxx_id && $xxx_id_==$more && $xxx_jinbi){
 			$x=$dsql->one("select id from ay_content where status=1 order by rand() limit 1",1);
-			$id_=$x[id];
+			$id_=$x['id'];
 			if(!$id_){
 				session('xxx_hash','');
 				session('xxx_id','');
@@ -2995,7 +2995,7 @@ function xxxaxd($id=null,$hash=null,$more=null){
 			}else{
 				$t_=date('Ymd');
 				$x=$dsql->one("select xxxaxd from ay_member where ucode=$uid limit 1",1);
-				$xxxaxd=$x[xxxaxd];
+				$xxxaxd=$x['xxxaxd'];
 				$x=explode(',',$xxxaxd);
 				$t=$x[0];
 				$n=$x[1];
@@ -3073,16 +3073,16 @@ function xxxaxd($id=null,$hash=null,$more=null){
 					$xxx_id=session('xxx_id');
 					if(!$xxx_id){
 						$x=$dsql->one("select id,adbody from ay_ad where adstatus=1 and adtype=$adtype and adname like '%看广告赚金币%' order by id asc limit 1",1);
-						$xxx_id=$x[id];
-						$xxx_adbody=$x[adbody];
+						$xxx_id=$x['id'];
+						$xxx_adbody=$x['adbody'];
 					}else{
 						$x=$dsql->one("select id,adbody from ay_ad where adstatus=1 and adtype=$adtype and adname like '%看广告赚金币%' and id>$xxx_id order by id asc limit 1",1);
-						$xxx_id=$x[id];
-						$xxx_adbody=$x[adbody];
+						$xxx_id=$x['id'];
+						$xxx_adbody=$x['adbody'];
 						if(!$xxx_id){
 							$x=$dsql->one("select id,adbody from ay_ad where adstatus=1 and adtype=$adtype and adname like '%看广告赚金币%' order by id asc limit 1",1);
-							$xxx_id=$x[id];
-							$xxx_adbody=$x[adbody];
+							$xxx_id=$x['id'];
+							$xxx_adbody=$x['adbody'];
 						}
 					}
 					if(!$xxx_adbody){
@@ -3090,8 +3090,8 @@ function xxxaxd($id=null,$hash=null,$more=null){
 					}
 					$t_=date('Ymd');
 					$x=$dsql->one("select xxxaxd,jinbi from ay_member where ucode=$uid limit 1",1);
-					$xxxaxd=$x[xxxaxd];
-					$jinbi=$x[jinbi];
+					$xxxaxd=$x['xxxaxd'];
+					$jinbi=$x['jinbi'];
 					$x=explode(',',$xxxaxd);
 					$t=$x[0];
 					$n=$x[1];
@@ -3221,10 +3221,10 @@ function lang_content($content=null,$lang=null,$wap=null){
 			}else{
 				$dd=$dsql->all("select id from ay_lang where lang_xx='$lang' order by len desc",1);
 				foreach($dd as $xx){
-					$id=$xx[id];
+					$id=$xx['id'];
 					$xx=$dsql->one("select key1,key2 from ay_lang where id=$id limit 1",1);
-					$key1=$xx[key1];
-					$key2=$xx[key2];
+					$key1=$xx['key1'];
+					$key2=$xx['key2'];
 					$content=str_replace($key1,$key2,$content);
 				}
 			}
@@ -3377,7 +3377,7 @@ function langnav($my=null,$lang=null,$xxx=null){
 			}
 		}
 	}else if($my=='content'){
-		$idcur=$dbArr[id];
+		$idcur=$dbArr['id'];
 		foreach($langArr as $k => $v){
 			if($k=='ft'){
 				continue;
@@ -3401,7 +3401,7 @@ function langnav($my=null,$lang=null,$xxx=null){
 			}
 		}
 	}else if($my=='article'){
-		$idcur=$dbArr[xid];
+		$idcur=$dbArr['xid'];
 		foreach($langArr as $k => $v){
 			if($k=='ft'){
 				continue;
@@ -3486,9 +3486,9 @@ function SByou_net_subscode($num=null){
 	$dd=$dsql->all("select id from ay_content force index(idx_subscode) where status=1 and subscode=0 order by id desc limit $num",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
+		$id=$xx['id'];
 		$x=$dsql->one("select xid from ay_article where status=1 and id=$id and content like '%http%' limit 1",1);
-		$xid=$x[xid];
+		$xid=$x['xid'];
 		if($xid){
 			continue;
 		}
@@ -3505,8 +3505,8 @@ function SByou_net_subscode($num=null){
 		foreach($dd as $xx)
 		{
 			$wei='yes';
-			$xid=$xx[xid];
-			$content=$xx[content];
+			$xid=$xx['xid'];
+			$content=$xx['content'];
 			$www_sbyou_net.=sbyouNet_Body($xid,$content,'','nop');
 		}
 		if($wei=='yes'){
@@ -3529,13 +3529,13 @@ function sbyou_NET_newList($num=null){
 	$dd=$dsql->all("select xid,id,xtitle from ay_article where $publishFilter order by xid desc limit $num",1);
 	foreach($dd as $xx)
 	{
-		$xid=$xx[xid];
-		$id=$xx[id];
-		$xtitle=$xx[xtitle];
+		$xid=$xx['xid'];
+		$id=$xx['id'];
+		$xtitle=$xx['xtitle'];
 		$x=$dsql->one("select title,scode,update_time from ay_content where id=$id limit 1",1);
-		$title=$x[title];
-		$scode=$x[scode];
-		$update_time=$x[update_time];
+		$title=$x['title'];
+		$scode=$x['scode'];
+		$update_time=$x['update_time'];
 		if(!$scode){
 			continue;
 		}
@@ -3563,7 +3563,7 @@ function xxx_SingleReaded($my=null,$cookie=null,$uid=null,$username=null,$regist
 		$id=$arr[0];
 		if(is_numeric($id)){
 			$x=$dsql->one("select title from ay_content where id=$id limit 1",1);
-			$xxx=$x[title];
+			$xxx=$x['title'];
 		}
 	}else{
 		$x=$dsql->one("select ucode,username,register_time from ay_member where ucode='$uid' limit 1",1);
@@ -3577,7 +3577,7 @@ function xxx_SingleReaded($my=null,$cookie=null,$uid=null,$username=null,$regist
 			$id=$arr[0];
 			if(is_numeric($id)){
 				$x=$dsql->one("select title from ay_content where id=$id limit 1",1);
-				$xxx=$x[title];
+				$xxx=$x['title'];
 			}
 		}else{
 			$x=$dsql->one("select www_669977_net_look from ay_member_data where uid='$uid' limit 1",1);
@@ -3589,7 +3589,7 @@ function xxx_SingleReaded($my=null,$cookie=null,$uid=null,$username=null,$regist
 				$id=$arr[0];
 				if(is_numeric($id)){
 					$x=$dsql->one("select title from ay_content where id=$id limit 1",1);
-					$xxx=$x[title];
+					$xxx=$x['title'];
 				}
 			}else{
 				$data_Array=explode(',',$data);
@@ -3598,7 +3598,7 @@ function xxx_SingleReaded($my=null,$cookie=null,$uid=null,$username=null,$regist
 				$id=$arr[0];
 				if(is_numeric($id)){
 					$x=$dsql->one("select title from ay_content where id=$id limit 1",1);
-					$xxx=$x[title];
+					$xxx=$x['title'];
 				}
 			}
 		}
@@ -3642,7 +3642,7 @@ function xxx_MoreReaded($my=null,$cookie=null,$uid=null,$username=null,$register
 			$bid=$cookie[0];
 			if(is_numeric($bid)){
 				$x=$dsql->one("select name from ay_content_sort where scode=$bid limit 1",1);
-				$SbyouNet=$x[title];
+				$SbyouNet=$x['title'];
 			}
 		}else{
 			$sbyou_net=$dsql->one("select www_669977_net_look from ay_member_data where uid='$uid' limit 1",1);
@@ -3713,7 +3713,7 @@ function ReadedStyle($curBid=null,$curAid=null){
 	$author=$x['author'];
 	!$author?$author='暂未统计':'';
 	$x=$dsql->one("select name from ay_content_sort where scode=$id limit 1",1);
-	$name=$x[name];
+	$name=$x['name'];
 	$name=str_replace('·','',$name);
 	$x=$dsql->one("select title from ay_content where id='$curAid' limit 1",1);
 	$title=$x['title'];
@@ -3868,7 +3868,7 @@ function mysql2disk($num=null){
 	$dd=$dsql->all("select xid from ay_article where status=1 and cjid=0 order by xid desc limit $num",1);
 	foreach($dd as $xx)
 	{
-		$xid=$xx[xid];
+		$xid=$xx['xid'];
 		me2disk($xid);
 	}
 }
@@ -3980,10 +3980,10 @@ $sbyou_Net='
 		global $lastid,$lasttitle,$update_time;
 		if(!$lastid){
 			$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-			$lastid=$x[xid];
-			$lasttitle=$x[xtitle];
+			$lastid=$x['xid'];
+			$lasttitle=$x['xtitle'];
 			$x=$dsql->one("select update_time from ay_content where id=$id limit 1",1);
-			$update_time=$x[update_time];
+			$update_time=$x['update_time'];
 		}
 		if($lastid){
 			$url_chapter=pbcode('article',$lastid,'','all');
@@ -4055,8 +4055,8 @@ function www_669977_NET_category(){
 	$dd=$dsql->all("select scode,name from ay_content_sort where status=1 order by sorting asc,id asc",1);
 	foreach($dd as $xx)
 	{
-		$scodecur=$xx[scode];
-		$name=$xx[name];
+		$scodecur=$xx['scode'];
+		$name=$xx['name'];
 		if($scodecur==$scode){
 			$class=' class="cur"';
 		}else{
@@ -4080,8 +4080,8 @@ function category4left(){
 	$dd=$dsql->all("select scode,name from ay_content_sort where status=1 order by sorting asc,id asc",1);
 	foreach($dd as $xx)
 	{
-		$scodecur=$xx[scode];
-		$name=$xx[name];
+		$scodecur=$xx['scode'];
+		$name=$xx['name'];
 		$name=str_replace('·','',$name);
 		if($scodecur==$scode){
 			$class=' class="current"';
@@ -4106,14 +4106,14 @@ function sbyou_net_index_tuijian($scode=null,$num=null){
 	foreach($dd as $xx)
 	{
 		$wei_i++;
-		$id=$xx[id];
-		$scode=$xx[scode];
-		$title=$xx[title];
-		$author=$xx[author];
+		$id=$xx['id'];
+		$scode=$xx['scode'];
+		$title=$xx['title'];
+		$author=$xx['author'];
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
+		$name=$x['name'];
 		$name=substr_both($name,0,2);
-		$ico=$xx[ico];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		if($wei_i<=2){
 			if($wei_i==1){
@@ -4143,14 +4143,14 @@ function xxx_OverTJ($scode=null,$num=null){
 	foreach($dd as $xx)
 	{
 		$wei_i++;
-		$id=$xx[id];
-		$scode=$xx[scode];
-		$title=$xx[title];
-		$author=$xx[author];
+		$id=$xx['id'];
+		$scode=$xx['scode'];
+		$title=$xx['title'];
+		$author=$xx['author'];
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
+		$name=$x['name'];
 		$name=substr_both($name,0,2);
-		$ico=$xx[ico];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		if($wei_i<=2){
 			if($wei_i==1){
@@ -4181,19 +4181,19 @@ function newlist($scode=null,$page=null,$OnePAGE_NUM=null){
 	$dd=$dsql->all("select id from ay_content force index(idx_istop) where status=1 and istop=1 $wheresql order by id desc limit 10",1);
 	foreach($dd as $xx){
 		$ii++;
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select scode,title,author,update_time,gid from ay_content where id=$id limit 1",1);
-		$scodecur=$xx[scode];
-		$title=$xx[title];
-		$author=$xx[author];
-		$update_time=$xx[update_time];
-		$gid=$xx[gid];
+		$scodecur=$xx['scode'];
+		$title=$xx['title'];
+		$author=$xx['author'];
+		$update_time=$xx['update_time'];
+		$gid=$xx['gid'];
 		$update_time=strtotime($update_time);
 		$x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
-		$name=$x[name];
+		$name=$x['name'];
 		$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-		$xid=$x[xid];
-		$xtitle=$x[xtitle];
+		$xid=$x['xid'];
+		$xtitle=$x['xtitle'];
 		if($gid && strstr($pay_ready,'__697code.com')){
 			$png='vip.png';
 		}else{
@@ -4229,18 +4229,18 @@ function newlist($scode=null,$page=null,$OnePAGE_NUM=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select scode,title,author,update_time from ay_content where id=$id limit 1",1);
-		$scodecur=$xx[scode];
-		$title=$xx[title];
-		$author=$xx[author];
-		$update_time=$xx[update_time];
+		$scodecur=$xx['scode'];
+		$title=$xx['title'];
+		$author=$xx['author'];
+		$update_time=$xx['update_time'];
 		$update_time=strtotime($update_time);
 		$x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
-		$name=$x[name];
+		$name=$x['name'];
 		$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-		$xid=$x[xid];
-		$xtitle=$x[xtitle];
+		$xid=$x['xid'];
+		$xtitle=$x['xtitle'];
 		$SByou_Net_List.='
 		<li>
 			<span class="s1">['.str_replace('·','',$name).']</span>
@@ -4273,10 +4273,10 @@ function newbook($num=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select title,subtitle from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
-		$subtitle=$xx[subtitle];
+		$title=$xx['title'];
+		$subtitle=$xx['subtitle'];
 		if($subtitle=='1'){
 			$subtitle='完结';
 		}else{
@@ -4317,10 +4317,10 @@ function SByou_NET_CatNewList($scode=null,$page=null,$OnePAGE_NUM=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select title,ico from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
-		$ico=$xx[ico];
+		$title=$xx['title'];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		$SByou_Net_List.='
 		<li class="item-cover">
@@ -4360,10 +4360,10 @@ function SByou_NET_QBList($scode=null,$page=null,$OnePAGE_NUM=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select title,ico from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
-		$ico=$xx[ico];
+		$title=$xx['title'];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		$SByou_Net_List.='
 		<li class="item-cover">
@@ -4401,14 +4401,14 @@ function SByou_NET_TJList($scode=null,$page=null,$OnePAGE_NUM=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select title,ico,author,description,update_time,subscode from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
-		$author=$xx[author];
-		$description=$xx[description];
-		$update_time=$xx[update_time];
-		$subscode=$xx[subscode];
-		$ico=$xx[ico];
+		$title=$xx['title'];
+		$author=$xx['author'];
+		$description=$xx['description'];
+		$update_time=$xx['update_time'];
+		$subscode=$xx['subscode'];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		$SByou_Net_List.='
 		<div class="hot-img">
@@ -4495,13 +4495,13 @@ function SByou_NET_AuthorList($scode=null,$page=null,$OnePAGE_NUM=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
-		$title=$xx[title];
-		$author=$xx[author];
-		$description=$xx[description];
-		$update_time=$xx[update_time];
-		$subscode=$xx[subscode];
-		$ico=$xx[ico];
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$author=$xx['author'];
+		$description=$xx['description'];
+		$update_time=$xx['update_time'];
+		$subscode=$xx['subscode'];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		$SByou_Net_List.='
 		<div class="hot-img">
@@ -4583,7 +4583,7 @@ function SByou_NET_AuthorALL($page=null,$OnePAGE_NUM=null){
 	$dd=$dsql->all("select author from ay_content where status=1",1);
 	foreach($dd as $xx)
 	{
-		$authorArray[]=$xx[author];
+		$authorArray[]=$xx['author'];
 	}
 	$authorArray=array_unique($authorArray);
 	$authorArray=array_values($authorArray);
@@ -4675,8 +4675,8 @@ function SbYoU_neT_footerTJ($scode=null,$num=null){
 	$dd=$dsql->all("select id,title,filename from ay_content where status=1 $wheresql order by visits desc limit $num",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
-		$title=$xx[title];
+		$id=$xx['id'];
+		$title=$xx['title'];
 		$wwW_sbyOu_Net.='<a href="'.pbcode('book',$id).'" title="'.$title.'" target="_blank">'.$title.'</a>&nbsp;&nbsp;';
 	}
 	if($wwW_sbyOu_Net){
@@ -4691,9 +4691,9 @@ function sbyou_net_top($num=null){
 	$dd=$dsql->all("select id from ay_content where status=1 and scode=$scode order by update_time desc limit $num",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select title from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
+		$title=$xx['title'];
 		$xxx.='<a href="'.pbcode('book',$id).'" title="'.$title.'" target="_blank">'.$title.'</a>、';
 	}
 	$xxx=rtrim($xxx,'、');
@@ -4710,9 +4710,9 @@ function SByou_Net_MaR($scode=null){
 	foreach($dd as $xx)
 	{
 	  $i_txt++;
-	  $id=$xx[id];
-	  $title=$xx[title];
-	  $ico=$xx[ico];
+	  $id=$xx['id'];
+	  $title=$xx['title'];
+	  $ico=$xx['ico'];
 	  $ico=ico($ico);
 	  if($i_txt==1 || $i_txt==3){
 		$class_txt='f';
@@ -4728,8 +4728,8 @@ function sbYoU_Net_9list($id=null){
 	$dd=$dsql->all("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 9",1);
 	foreach($dd as $xx)
 	{
-	  $xid=$xx[xid];
-	  $xtitle=$xx[xtitle];
+	  $xid=$xx['xid'];
+	  $xtitle=$xx['xtitle'];
 	  $wwW_sbyOu_Net.='<li><a href="'.pbcode('article',$xid).'" title="'.$xtitle.'">'.$xtitle.'</a></li>';
 	}
 	return $wwW_sbyOu_Net;
@@ -4745,10 +4745,10 @@ function SByou_Net_PHside($scode=null,$orderby=null){
 	foreach($dd as $xx)
 	{
 		$i++;
-		$id=$xx[id];
-		$title=$xx[title];
+		$id=$xx['id'];
+		$title=$xx['title'];
 		$PHNUM=$xx[ $orderby ];
-		$author=$xx[author];
+		$author=$xx['author'];
 		if($orderby=='likes'){
 			$w='点赞';
 		}else{
@@ -4781,9 +4781,9 @@ function Sbyou_Net_ListNav($pid=null,$num=null){
 	$dd=$dsql->all("select id,title,filename from ay_content where status=1 order by id asc",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
-		$title=$xx[title];
-		$filename=$xx[filename];
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$filename=$xx['filename'];
 		if($CatID==$id || $id==$id){
 			$class=' class="cur"';
 		}else{
@@ -4830,16 +4830,16 @@ function SByou_NET_PHList($scode=null,$page=null,$OnePAGE_NUM=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
-		$title=$xx[title];
-		$author=$xx[author];
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$author=$xx['author'];
 		$PHNUM=$xx[ $orderby ];
-		$update_time=$xx[update_time];
-		$description=$xx[description];
+		$update_time=$xx['update_time'];
+		$description=$xx['description'];
 		$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-		$xid=$x[xid];
-		$xtitle=$x[xtitle];
-		$ico=$xx[ico];
+		$xid=$x['xid'];
+		$xtitle=$x['xtitle'];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		$SByou_Net_List.='
 		<div class="hot-img">
@@ -4915,8 +4915,8 @@ function SByou_NET_PHList($scode=null,$page=null,$OnePAGE_NUM=null){
 function SbYOU_Net_NEW($id=null,$filename=null){
 	global $dsql;
 	$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-	$xid=$x[xid];
-	$xtitle=$x[xtitle];
+	$xid=$x['xid'];
+	$xtitle=$x['xtitle'];
 	$x=$dsql->one("select update_time from ay_content where id=$id limit 1",1);
 	$update_time=$x['update_time'];
 	if($id){
@@ -4942,10 +4942,10 @@ function Sbyou_net_HuanDeng(){
 	foreach($dd as $xx)
 	{
 		$i++;
-		$id=$xx[id];
-		$title=$xx[title];
-		$description=strip_tags($xx[description]);
-		$ico=$xx[ico];
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$description=strip_tags($xx['description']);
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		$SByou_Net.='
 		<li onmouseover="this.className=\'cur\'" onmouseout="this.className=\'\'">
@@ -4979,10 +4979,10 @@ function goodbook($num=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select title,ico from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
-		$ico=$xx[ico];
+		$title=$xx['title'];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		if($ii==1){
 			$class=' class="current"';
@@ -5021,9 +5021,9 @@ function hotbook($num=null){
 	$dd=$dsql->all("select id from ay_content force index(idx_isrecommend) where status=1 and isrecommend=1 order by id desc limit $num",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select title from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
+		$title=$xx['title'];
 		$url=pbcode('book',$id);
 		$xxx.='
 		<li><a href="'.$url.'" target="_blank" title="'.$title.'">'.$title.'</a></li>';
@@ -5038,17 +5038,17 @@ function weekhot($num=null){
 	$dd=$dsql->all("select id from ay_content force index(idx_likes) where status=1 order by likes desc limit $num",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select scode,title,author,ico,description from ay_content where id=$id limit 1",1);
-		$scode=$xx[scode];
-		$title=$xx[title];
-		$author=$xx[author];
-		$ico=$xx[ico];
-		$description=$xx[description];
+		$scode=$xx['scode'];
+		$title=$xx['title'];
+		$author=$xx['author'];
+		$ico=$xx['ico'];
+		$description=$xx['description'];
 		$ico=ico($ico);
 		$url=pbcode('book',$id);
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
+		$name=$x['name'];
 		$xxx.='
 		<div class="item">
 			<div class="image">
@@ -5075,11 +5075,11 @@ function overbook($num=null){
 	$dd=$dsql->all("select id from ay_content where status=1 and subtitle='1' order by id desc limit $num",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select title,author,ico from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
-		$author=$xx[author];
-		$ico=$xx[ico];
+		$title=$xx['title'];
+		$author=$xx['author'];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		$url=pbcode('book',$id);
 		$xxx.='
@@ -5103,11 +5103,11 @@ function catlist($scode=null,$num=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select title,ico,description from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
-		$ico=$xx[ico];
-		$description=$xx[description];
+		$title=$xx['title'];
+		$ico=$xx['ico'];
+		$description=$xx['description'];
 		$ico=ico($ico);
 		$url=pbcode('book',$id);
 		if($ii==1){
@@ -5153,9 +5153,9 @@ function top4left($num=null){
 	$dd=$dsql->all("select id from ay_content $force where status=1 $sql $orderby limit $num",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select title from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
+		$title=$xx['title'];
 		$url=pbcode('book',$id);
 		$xxx.='
 		<li><a href="'.$url.'" title="'.$title.'" target="_blank">'.$title.'</a></li>';
@@ -5170,8 +5170,8 @@ function new4chapter($num=null){
 	$dd=$dsql->all("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit $num",1);
 	foreach($dd as $xx)
 	{
-		$xid=$xx[xid];
-		$xtitle=$xx[xtitle];
+		$xid=$xx['xid'];
+		$xtitle=$xx['xtitle'];
 		$url=pbcode('article',$xid);
 		$xxx.='<dd><a href="'.$url.'" title="'.$xtitle.'">'.$xtitle.'</a></dd>';
 	}
@@ -5183,8 +5183,8 @@ function all4chapter(){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$xid=$xx[xid];
-		$xtitle=$xx[xtitle];
+		$xid=$xx['xid'];
+		$xtitle=$xx['xtitle'];
 		$url=pbcode('article',$xid);
 		if($tip_ && $ii>$free_chapter){
 			$c=' class="vip"';
@@ -5211,14 +5211,14 @@ function SByou_Net_ReadNew($obj=null){
 	foreach($dd as $xx)
 	{
 		$i++;
-		$id=$xx[id];
-		$title=$xx[title];
-		$author=$xx[author];
-		$description=strip_tags($xx[description]);
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$author=$xx['author'];
+		$description=strip_tags($xx['description']);
 		$description=substr_both($description,0,45);
-		$id=$xx[id];
+		$id=$xx['id'];
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
+		$name=$x['name'];
 		$name=substr_both($name,0,2);
 		if($obj=='up'){
 			$sbyouNet.='
@@ -5249,12 +5249,12 @@ function SByou_Net_QianLi($num=null){
 	foreach($dd as $xx)
 	{
 		$i++;
-		$id=$xx[id];
-		$title=$xx[title];
-		$id=$xx[id];
-		$author=$xx[author];
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$id=$xx['id'];
+		$author=$xx['author'];
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
+		$name=$x['name'];
 		$sbyouNet.='<li><span>[<a href="'.pbcode('category',$scode).'" title="'.$name.'">'.$name.'</a>]</span><a href="'.pbcode('book',$id).'" title="'.$title.'" target="_blank">'.$title.'</a></li>';
 	}
 	return $sbyouNet;
@@ -5268,12 +5268,12 @@ function SByou_Net_BaiWan($num=null){
 	foreach($dd as $xx)
 	{
 		$i++;
-		$id=$xx[id];
-		$title=$xx[title];
-		$id=$xx[id];
-		$subscode=$xx[subscode];
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$id=$xx['id'];
+		$subscode=$xx['subscode'];
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
+		$name=$x['name'];
 		$sbyouNet.='<li><span>[<a href="'.pbcode('category',$scode).'" title="'.$name.'">'.$name.'</a>]</span><a href="'.pbcode('book',$id).'" title="'.$title.'" target="_blank">'.$title.'<span class="red">('.$subscode.')</span></a></li>';
 	}
 	return $sbyouNet;
@@ -5287,15 +5287,15 @@ function SByou_Net_SHen($num=null){
 	foreach($dd as $xx)
 	{
 		$i++;
-		$id=$xx[id];
-		$title=$xx[title];
-		$id=$xx[id];
-		$author=$xx[author];
-		$description=strip_tags($xx[description]);
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$id=$xx['id'];
+		$author=$xx['author'];
+		$description=strip_tags($xx['description']);
 		$description=substr_both($description,0,40);
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
-		$ico=$xx[ico];
+		$name=$x['name'];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		if($i==1){
 			$class=' class="cur"';
@@ -5344,8 +5344,8 @@ function xxx_CatTou($id=null,$num=null){
 	foreach($dd as $xx)
 	{
 		$i++;
-		$id=$xx[id];
-		$title=$xx[title];
+		$id=$xx['id'];
+		$title=$xx['title'];
 		$sbyouNet.='<li><a target="_blank" href="'.pbcode('book',$id).'" title="'.$title.'">'.$title.'</a></li>';
 	}
 	return $sbyouNet;
@@ -5359,12 +5359,12 @@ function xxx_CatNew($id=null,$num=null){
 	foreach($dd as $xx)
 	{
 		$i++;
-		$id=$xx[id];
-		$title=$xx[title];
-		$author=$xx[author];
-		$description=strip_tags($xx[description]);
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$author=$xx['author'];
+		$description=strip_tags($xx['description']);
 		$description=substr_both($description,0,40);
-		$ico=$xx[ico];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		$sbyouNet.='
 		<div class="box box'.$i.'">
@@ -5387,13 +5387,13 @@ function xxx_CatClick($id=null,$name=null,$num=null){
 	foreach($dd as $xx)
 	{
 		$i++;
-		$id=$xx[id];
-		$title=$xx[title];
-		$author=$xx[author];
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$author=$xx['author'];
 		$name=str_replace('...','',substr_both($name,0,2));
-		$description=strip_tags($xx[description]);
+		$description=strip_tags($xx['description']);
 		$description=substr_both($description,0,40);
-		$ico=$xx[ico];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		if($i==1){
 			$top='
@@ -5422,9 +5422,9 @@ function xxx_CatThumbClick($id=null,$name=null,$num=null){
 	foreach($dd as $xx)
 	{
 		$i++;
-		$id=$xx[id];
-		$title=$xx[title];
-		$ico=$xx[ico];
+		$id=$xx['id'];
+		$title=$xx['title'];
+		$ico=$xx['ico'];
 		$ico=ico($ico);
 		if($i==1){
 			$class=' class="cur"';
@@ -5444,7 +5444,7 @@ function ReCollectionError(){
 	$dd=$dsql->all("select id from ay_content where description like '%{field:update_time}%' order by id desc limit 500",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
+		$id=$xx['id'];
 		$dsql->amd("update ay_content set description='' where id='$id' limit 1");
 	}
 }
@@ -5453,8 +5453,8 @@ function ReTypeimgError(){
 	$dd=$dsql->all("select id,ico from ay_content where ico like '%http%' and isok=0 order by id desc limit 50",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
-		$ico=$xx[ico];
+		$id=$xx['id'];
+		$ico=$xx['ico'];
 		if(strstr($ico,'nocover')){
 			$dsql->amd("update ay_content set ico='' where id='$id' limit 1");
 		}else{
@@ -5554,7 +5554,7 @@ function jindu($id=null,$xid=null,$wap=null){
 	$dd=$dsql->all("select xid from ay_article where status=1 and id=$id order by xid asc",1);
 	foreach($dd as $xx)
 	{
-		$xidcur=$xx[xid];
+		$xidcur=$xx['xid'];
 		$arr[]=$xidcur;
 	}
 	$total=count($arr);
@@ -5618,7 +5618,7 @@ function PCScroll(){
 	$dd=$dsql->all("select adbody from ay_ad where adstatus='1' and id=104 limit 1",1,usedbname());
 	foreach($dd as $xx)
 	{
-		$xxx=$xx[adbody];
+		$xxx=$xx['adbody'];
 		$ii++;
 		if($ii==1){
 			preg_match_all('/src=\"(.*?)\"/',$xxx,$arr);
@@ -5751,7 +5751,7 @@ function url2disk($xid=null){
 			$free_chapter=0;
 		}
 		$x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid asc limit $free_chapter,1",1);
-		$x=$x[xid];
+		$x=$x['xid'];
 		if($xid>=$x){
 			if(strstr($tip__,'已看'.$axd2num.'个广告')){
 				$content__=$content2;
@@ -5772,8 +5772,8 @@ function url2disknext($id=null,$xid=null){
 		return false;
 	}
 	$x=$dsql->one("select xid,content from ay_article where status=1 and id=$id and xid>$xid order by xid asc limit 1",1);
-	$xid=$x[xid];
-	$content=$x[content];
+	$xid=$x['xid'];
+	$content=$x['content'];
 	if($xid && strstr($content,'//')){
 		$content=sbyouNet_Body($xid,$content);
 		me2disk($xid,$content);
@@ -5857,8 +5857,8 @@ function contenttags($id=null,$add=null){
 		$dd=$dsql->all("select tid,tag from ay_taglist where id=$id",1);
 		foreach($dd as $xx)
 		{
-			$tid=$xx[tid];
-			$tag=$xx[tag];
+			$tid=$xx['tid'];
+			$tag=$xx['tag'];
 			$url=pbcode('tags',$tid);
 			$xxx.='<a href="'.$url.'" title="'.$tag.'" target="_blank">'.$tag.'</a>、';
 		}
@@ -5887,7 +5887,7 @@ function contenttags($id=null,$add=null){
 				$description=$x['description'];
 				$author=$x['author'];
 				$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-				$name=$x[name];
+				$name=$x['name'];
 			}
 			$text=$title.','.$description.','.$name.','.$author;
 			$text=strip_tags($text);
@@ -5958,8 +5958,8 @@ function contenttags($id=null,$add=null){
 			$dd=$dsql->all("select tid,tag from ay_taglist where id=$id",1);
 			foreach($dd as $xx)
 			{
-				$tid=$xx[tid];
-				$tag=$xx[tag];
+				$tid=$xx['tid'];
+				$tag=$xx['tag'];
 				$url=pbcode('tags',$tid);
 				$xxx.='<a href="'.$url.'" title="'.$tag.'" target="_blank">'.$tag.'</a>、';
 			}
@@ -5999,10 +5999,10 @@ function aaatags($my=null,$page=null,$ob=null,$beinum=null,$lienum=null,$duonum=
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
-		$tag=$xx[tag];
-		$count=$xx[count];
-		$totalcur=$xx[total];
+		$id=$xx['id'];
+		$tag=$xx['tag'];
+		$count=$xx['count'];
+		$totalcur=$xx['total'];
 		if($ob){
 			$n=$totalcur;
 		}else{
@@ -6046,7 +6046,7 @@ function aaalist($my=null,$ob=null,$tag=null,$page=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
+		$id=$xx['id'];
 		$x=$dsql->one("select title,description from ay_content where id='$id' limit 1",1);
 		$title=$x['title'];
 		if(!$title){
@@ -6173,8 +6173,8 @@ function catoption($my=null,$scode=null,$id=null){
 		$dd=$dsql->all("select scode,name from ay_content_sort where status=1 order by sorting asc,id asc",1);
 		foreach($dd as $xx)
 		{
-			$idc=$xx[scode];
-			$name=$xx[name];
+			$idc=$xx['scode'];
+			$name=$xx['name'];
 			if($my=='book'){
 				if($scode==$idc){
 					$s=' selected';
@@ -6215,9 +6215,9 @@ function yclist($id=null,$wap=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$xid=$xx[xid];
-		$status=$xx[status];
-		$xtitle=$xx[xtitle];
+		$xid=$xx['xid'];
+		$status=$xx['status'];
+		$xtitle=$xx['xtitle'];
 		if($status=='-2'){
 			$zt='<font style="color:red">(审核不通过)</font>';
 		}else if($status=='-1'){
@@ -6249,13 +6249,13 @@ function maketxt($scode=null,$id=null,$txtid=null,$total=null,$filename=null){
 		$header=xxx_url($x);
 		$content=$header."\n\n\n\n";
 		$x=$dsql->one("select name,filename from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
-		$filename=$x[filename];
+		$name=$x['name'];
+		$filename=$x['filename'];
 		$x=$dsql->one("select title,author,subscode,description from ay_content where id=$id limit 1",1);
-		$title=$x[title];
-		$author=$x[author];
-		$subscode=$x[subscode];
-		$description=$x[description];
+		$title=$x['title'];
+		$author=$x['author'];
+		$subscode=$x['subscode'];
+		$description=$x['description'];
 		$description=xxx_DES($description);
 		$content.="书名：《".$title."》\n作者：$author\n字数：$subscode\n类型：$name\n简介：$description\n来源：".pbcode('book',$id,'','all')."\n\n\n\n";
 	}
@@ -6280,9 +6280,9 @@ function maketxt($scode=null,$id=null,$txtid=null,$total=null,$filename=null){
 	$dd=$dsql->all("select xid,xtitle,content from ay_article where status=1 and id=$id order by xid asc limit $o,$num",1);
 	foreach($dd as $xx)
 	{
-		$xid=$xx[xid];
-		$xtitle=$xx[xtitle];
-		$contentcur=$xx[content];
+		$xid=$xx['xid'];
+		$xtitle=$xx['xtitle'];
+		$contentcur=$xx['content'];
 		$xxx.='<p>成功生成：'.$xtitle.'</p>';
 		$strlen=strlen($contentcur);
 		$url=pbcode('article',$xid,'','all');
@@ -6364,21 +6364,21 @@ function solist($key=null,$page=null){
 	foreach($dd as $xx)
 	{
 		$ii++;
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select scode,title,author,update_time from ay_content where id=$id limit 1",1);
-		$scode=$xx[scode];
-		$title=$xx[title];
+		$scode=$xx['scode'];
+		$title=$xx['title'];
 		$arr_title[]=$title;
-		$filename=$xx[filename];
-		$author=$xx[author];
-		$visits=$xx[visits];
-		$update_time=$xx[update_time];
+		$filename=$xx['filename'];
+		$author=$xx['author'];
+		$visits=$xx['visits'];
+		$update_time=$xx['update_time'];
 		$update_time=strtotime($update_time);
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
 		$name=$x['name'];
 		$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-		$xid=$x[xid];
-		$xtitle=$x[xtitle];
+		$xid=$x['xid'];
+		$xtitle=$x['xtitle'];
 		$title2=str_replace($key,'<font class="red">'.$key.'</font>',$title);
 		$title2=str_replace($key_,'<font class="red">'.$key_.'</font>',$title);
 		if($author){
@@ -6405,24 +6405,24 @@ function solist($key=null,$page=null){
 	$dd=$dsql->all("select id from ay_content where status=1 $sql order by id desc limit 100",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
+		$id=$xx['id'];
 		$xx=$dsql->one("select scode,title,author,update_time from ay_content where id=$id limit 1",1);
-		$scode=$xx[scode];
-		$title=$xx[title];
+		$scode=$xx['scode'];
+		$title=$xx['title'];
 		if(in_array($title,$arr_title)){
 			continue;
 	}
 		$ii++;
-		$filename=$xx[filename];
-		$author=$xx[author];
-		$visits=$xx[visits];
-		$update_time=$xx[update_time];
+		$filename=$xx['filename'];
+		$author=$xx['author'];
+		$visits=$xx['visits'];
+		$update_time=$xx['update_time'];
 		$update_time=strtotime($update_time);
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
 		$name=$x['name'];
 		$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-		$xid=$x[xid];
-		$xtitle=$x[xtitle];
+		$xid=$x['xid'];
+		$xtitle=$x['xtitle'];
 		$title2=str_replace($key,'<font class="red">'.$key.'</font>',$title);
 		$title2=str_replace($key_,'<font class="red">'.$key_.'</font>',$title);
 		if($author){
@@ -6455,8 +6455,8 @@ function SByOu_NET_link(){
 	$dd=$dsql->all("select link,name from ay_link order by sorting asc,id asc",1);
 	foreach($dd as $xx)
 	{
-		$url=$xx[link];
-		$name=$xx[name];
+		$url=$xx['link'];
+		$name=$xx['name'];
 		$xxx.='<a href="'.$url.'" title="'.$name.'" target="_blank">'.$name.'</a>&nbsp;&nbsp;';
 	}
 	$xxx=rtrim($xxx,'&nbsp;&nbsp;');
@@ -6473,7 +6473,7 @@ function axd_free(){
 		$adid=122;
 	}
 	$x=$dsql->one("select adbody from ay_ad where adstatus=1 and id=$adid limit 1",1,usedbname());
-	$ad=$x[adbody];
+	$ad=$x['adbody'];
 	$ad=trim($ad);
 	if(!$ad){
 		return false;
@@ -6639,7 +6639,7 @@ function axd_session($id=null,$xid=null){
 function AutoReader($id=null){
 	global $dsql,$pcbaseall;
 	$x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid asc limit 1",1);
-	$firstxid=$x[xid];
+	$firstxid=$x['xid'];
 	$firsturl=pbcode('article',$firstxid);
 	$xxx='
 	<div class="settingbtn" id="settingbtn" onclick="reader.toggleSettingsBox()" style="background: url(\''.$pcbaseall.'include/member/image/read.png\') no-repeat #f3ebe2">自动阅读</div>
@@ -6721,15 +6721,15 @@ function ajaxcontent($id=null,$xid=null,$ajax_content=null,$pc_paragraph_comment
 			return false;
 		}
 		if (!$pc_paragraph_comments) {
-			$content=$x[content];
+			$content=$x['content'];
 			$pre_content=sbyouNet_Body($xid,$content);
 			$pre_content=str_replace(array('<div id="bodybox">','</div>'),'',$pre_content);
 		}
 	}
 	$x=$dsql->one("select xid,xtitle,content from ay_article where status=1 and id=$id and xid>$xid order by xid asc limit 1",1);
-	$xid_cur=$x[xid];
-	$xtitle=$x[xtitle];
-	$content=$x[content];
+	$xid_cur=$x['xid'];
+	$xtitle=$x['xtitle'];
+	$content=$x['content'];
 	if($xid_cur){
 		$xxx=sbyouNet_Body($xid_cur,$content);
 		$xxx=str_replace(array('<div id="bodybox">','</div>'),'',$xxx);
@@ -6747,7 +6747,7 @@ function ajaxcontent($id=null,$xid=null,$ajax_content=null,$pc_paragraph_comment
 				$free_chapter=0;
 			}
 			$x=$dsql->one("select xid from ay_article force index(669977_net_six) where status=1 and id=$id order by xid asc limit $free_chapter,1",1);
-			$x=$x[xid];
+			$x=$x['xid'];
 			if($x && $xid_cur>=$x){
 				$xxx='';
 				$xxx.='<p style="text-indent:0;color:#999;text-align:center" id="lastchapter">----- 余下章节需要订阅啦 -----</p>';
@@ -6757,7 +6757,7 @@ function ajaxcontent($id=null,$xid=null,$ajax_content=null,$pc_paragraph_comment
 		$url=pbcode('article',$xid_cur);
 		$url1=pbcode('article',$xid);
 		$x=$dsql->one("select xid from ay_article where status=1 and id=$id and xid>$xid_cur order by xid asc limit 1",1);
-		$xidc=$x[xid];
+		$xidc=$x['xid'];
 		if($xidc){
 			$url2=pbcode('article',$xidc);
 		}else{
@@ -6767,7 +6767,7 @@ function ajaxcontent($id=null,$xid=null,$ajax_content=null,$pc_paragraph_comment
 		$xxx='<p style="text-indent:0;color:#999;text-align:center" id="lastchapter">----- 已经是最后一个章节啦 -----</p>';
 		$url=pbcode('article',$xid);
 		$x=$dsql->one("select xid from ay_article where status=1 and id=$id and xid<$xid order by xid desc limit 1",1);
-		$xidc=$x[xid];
+		$xidc=$x['xid'];
 		if($xidc){
 			$url1=pbcode('article',$xidc);
 		}else{

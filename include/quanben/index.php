@@ -19,7 +19,7 @@ if($scode && !$page){
 }
 if($scode){
 	$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-	$name=$x[name];
+	$name=$x['name'];
 }
 foreach($pbstr as $v){
 	$pbarr[ $v ]=$$v;

@@ -74,26 +74,26 @@ class TgController extends Controller
 				continue;
 			}
 			$x=$dsql->one("select link from ay_tg where id=$tgid limit 1",1);
-			$link=$x[link];
+			$link=$x['link'];
 			if(!$link){
 				$link_='推广链接已下线';
 			}else{
 				$link_='<a href="'.$link.'" title="'.$link.'" target="_blank">'.$link.'</a>';
 			}
 			$x=$dsql->one("select id,username,sign from ay_member where ucode=$uid limit 1",1);
-			$id=$x[id];
-			$username=$x[username];
+			$id=$x['id'];
+			$username=$x['username'];
 			if(!$username){
 				$username='<del style="color:#ccc">不存在</del>';
 			}
-			$sign=$x[sign];
+			$sign=$x['sign'];
 			if($sign==3){
 				$sign_='（已开放提现权限，<a href="?p=/Member/mod/id/'.$id.'/field/sign/value/0" style="color:red">关闭权限</a>）';
 			}else{
 				$sign_='（已关闭提现权限，<a href="?p=/Member/mod/id/'.$id.'/field/sign/value/3" style="color:green">开放权限</a>）';
 			}
 			$x=$dsql->one("select username from ay_member where ucode=$uid_ limit 1",1);
-			$username_=$x[username];
+			$username_=$x['username'];
 			if(!$username_){
 				$username_='<del style="color:#ccc">不存在</del>';
 			}

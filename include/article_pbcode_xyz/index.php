@@ -62,16 +62,16 @@ content_page();
 
 
 $x=$dsql->one("select * from ay_content where id=$id limit 1",1);
-$scode=$x[scode];
-$title=$x[title];
-$author=$x[author];
-$update_time=$x[update_time];
-$ico=$x[ico];
+$scode=$x['scode'];
+$title=$x['title'];
+$author=$x['author'];
+$update_time=$x['update_time'];
+$ico=$x['ico'];
 $ico=ico($ico,1);
 if($author){
 	$authorTT='|&nbsp;作者:<a href="'.pbcode('author',$author).'" target="_blank">'.$author.'</a>';
 }
-$mcode=$x[mcode];
+$mcode=$x['mcode'];
 $x=checkuid($mcode,$id,$xid,$content);
 $arr=explode('{697}',$x);
 $content__=$arr[0];
@@ -81,7 +81,7 @@ if($tip__){
 		$free_chapter=0;
 	}
 	$x=$dsql->one("select xid from ay_article force index(669977_net_six) where status=1 and id=$id order by xid asc limit $free_chapter,1",1);
-	$x=$x[xid];
+	$x=$x['xid'];
 	if($x && $xid>=$x){
 		$content=$content__;
 		$tip_=$tip__;
@@ -93,7 +93,7 @@ if (!$tip_ && !strstr($content, 'id="url2disk"')) {
 }
 $content=reptags($content);
 $x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-$name=$x[name];
+$name=$x['name'];
 foreach($pbstr as $v){
 	$pbarr[ $v ]=$$v;
 }

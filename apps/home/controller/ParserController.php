@@ -219,7 +219,7 @@ class ParserController extends Controller
                     case 'statistical':
                         global $dsql;
                         $x=$dsql->one("select statistical from ay_site where id=1 limit 1",1,usedbname());
-                        $statistical=$x[statistical];
+                        $statistical=$x['statistical'];
                         if ($statistical) {
                             $content = str_replace($matches[0][$i], decode_string($statistical), $content);
                         } else {
@@ -228,7 +228,7 @@ class ParserController extends Controller
                     case 'icp':
                         global $dsql;
                         $x=$dsql->one("select icp from ay_site where id=1 limit 1",1,usedbname());
-                        $icp=$x[icp];
+                        $icp=$x['icp'];
                         if ($icp) {
                             $content = str_replace($matches[0][$i], decode_string($icp), $content);
                         } else {

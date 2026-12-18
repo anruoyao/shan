@@ -11,12 +11,12 @@
 
 // 伪静态，URL格式（不同格式，需要编写不同伪静态规则）
 $REARR=array();
-$REARR[category1]='{栏目URL名称}.html';//栏目首页，可用项：{栏目ID}、{栏目URL名称}
-$REARR[category2]='{栏目URL名称}/{栏目ID}-{页码}.html';//栏目第二页及以上，可用项：{栏目ID}、{栏目URL名称}、{页码}
-$REARR[book]='{小说URL名称}/';//书页，可用项：{栏目ID}、{栏目URL名称}、{小说ID}、{小说URL名称}、{页码}
-$REARR[chapter1]='{小说URL名称}/1.html';//章节目录页，可用项：{栏目ID}、{栏目URL名称}、{小说ID}、{小说URL名称}、{页码}
-$REARR[chapter2]='{小说URL名称}/1_{页码}.html';//章节目录第二页及以上，可用项：{栏目ID}、{栏目URL名称}、{小说ID}、{小说URL名称}、{页码}
-$REARR[article]='{小说URL名称}/{章节ID}.html';//章节内容页，可用项：{栏目ID}、{栏目URL名称}、{小说ID}、{小说URL名称}、{章节ID}
+$REARR['category1']='{栏目URL名称}.html';//栏目首页，可用项：{栏目ID}、{栏目URL名称}
+$REARR['category2']='{栏目URL名称}/{栏目ID}-{页码}.html';//栏目第二页及以上，可用项：{栏目ID}、{栏目URL名称}、{页码}
+$REARR['book']='{小说URL名称}/';//书页，可用项：{栏目ID}、{栏目URL名称}、{小说ID}、{小说URL名称}、{页码}
+$REARR['chapter1']='{小说URL名称}/1.html';//章节目录页，可用项：{栏目ID}、{栏目URL名称}、{小说ID}、{小说URL名称}、{页码}
+$REARR['chapter2']='{小说URL名称}/1_{页码}.html';//章节目录第二页及以上，可用项：{栏目ID}、{栏目URL名称}、{小说ID}、{小说URL名称}、{页码}
+$REARR['article']='{小说URL名称}/{章节ID}.html';//章节内容页，可用项：{栏目ID}、{栏目URL名称}、{小说ID}、{小说URL名称}、{章节ID}
 
 
 
@@ -307,7 +307,7 @@ $xxx='
 	$dd=$dsql->all("select scode from ay_content_sort where status=1 order by id asc",1);
 	foreach($dd as $xx)
 	{
-		$scode=$xx[scode];
+		$scode=$xx['scode'];
 		if(!$wap){
 			$url=pbcode('category',$scode,'','all');
 		}else{
@@ -324,7 +324,7 @@ $xxx.='
 	$dd=$dsql->all("select id from ay_content where status=1 order by id desc limit 500",1);
 	foreach($dd as $xx)
 	{
-		$id=$xx[id];
+		$id=$xx['id'];
 		if(!$wap){
 			$url=pbcode('book',$id,'','all');
 		}else{
@@ -343,7 +343,7 @@ $xxx.='
 	$dd=$dsql->all("select xid from ay_article where $publishFilter order by xid desc limit 500",1);
 	foreach($dd as $xx)
 	{
-		$xid=$xx[xid];
+		$xid=$xx['xid'];
 		if(!$wap){
 			$url=pbcode('article',$xid,'','all');
 		}else{

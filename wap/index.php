@@ -21,9 +21,9 @@ if (strpos($path[0], 'channel=') === 0) {
 }
 $x2=$path[1];
 $x=$dsql->one("select value from ay_config where name='login_statuss' limit 1",1);
-$login_status=$x[value];
+$login_status=$x['value'];
 $x=$dsql->one("select value from ay_config where name='register_statuss' limit 1",1);
-$register_status=$x[value];
+$register_status=$x['value'];
 if($x1=='member'){
 	require_once('include/member/index.php');
 }else if($x1=='pbcode'){
@@ -38,9 +38,9 @@ if($x1=='member'){
 	if($uid && $username && $register_time){
 		$register_time=date('Y-m-d H:i:s',$register_time);
 		$x=$dsql->one("select id,ucode,gid from ay_member where ucode=$uid and username='$username' and register_time='$register_time' limit 1",1);
-		$id=$x[id];
-		$ucode=$x[ucode];
-		$gid=$x[gid];
+		$id=$x['id'];
+		$ucode=$x['ucode'];
+		$gid=$x['gid'];
 		if($uid==$ucode){
 	        session('pboot_uid',$id);
 	        session('pboot_ucode',$ucode);
@@ -60,7 +60,7 @@ if($x1=='member'){
 }else{
 	if($x1 && !is_numeric($x1)){
 		$x=$dsql->one("select scode from ay_content_sort where filename='$x1' limit 1",1);
-		$x=$x[scode];
+		$x=$x['scode'];
 		if($x){
 			require_once('include/category/index.php');
 			exit;
@@ -71,5 +71,6 @@ if($x1=='member'){
 	require_once('include/home.fun.php');
 	$sh_wap_home = sh_wap_home_data($_GET['channel'] ?? '');
 }
+$tpl = $tpl ?? 'template';
 require_once($tpl.'/'.$template);
 ?>

@@ -27,7 +27,7 @@ if(!$scode || !$status){
 	require_once(ROOT_PATH.'/404.html');
 	exit;
 }
-$mcode=$x[mcode];
+$mcode=$x['mcode'];
 $x_=checkuid($mcode,$id);
 $arr=explode('{697}',$x_);
 $tip_=$arr[1];
@@ -50,12 +50,12 @@ if(!$oppose){
 	$dsql->amd("update ay_content set oppose=$oppose where id=$id limit 1");
 }
 $x=$dsql->one("select xid,xtitle from ay_article force index(669977_net_six) where status=1 and id=$id order by xid desc limit 1",1);
-$lastid=$x[xid];
-$lasttitle=$x[xtitle];
+$lastid=$x['xid'];
+$lasttitle=$x['xtitle'];
 $x=$dsql->one("select xid from ay_article force index(669977_net_six) where status=1 and id=$id order by xid asc limit 1",1);
-$firstid=$x[xid];
+$firstid=$x['xid'];
 $x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-$name=$x[name];
+$name=$x['name'];
 foreach($pbstr as $v){
 	$pbarr[ $v ]=$$v;
 }

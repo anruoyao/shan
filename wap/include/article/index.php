@@ -31,10 +31,10 @@ if(!$x){
 	require_once(dirname(__FILE__).'/../../404.html');
 	exit;
 }
-$status=$x[status];
-$id=$x[id];
-$xtitle=$x[xtitle];
-$content=$x[content];
+$status=$x['status'];
+$id=$x['id'];
+$xtitle=$x['xtitle'];
+$content=$x['content'];
 if(!$id || !$status){
 	require_once(dirname(__FILE__).'/../../404.html');
 	exit;
@@ -80,13 +80,13 @@ content_page();
 	}
 
 $x=$dsql->one("select * from ay_content where id=$id limit 1",1);
-$scode=$x[scode];
-$title=$x[title];
-$author=$x[author];
-$mcode=$x[mcode];
-$ico=$x[ico];
+$scode=$x['scode'];
+$title=$x['title'];
+$author=$x['author'];
+$mcode=$x['mcode'];
+$ico=$x['ico'];
 $ico=ico($ico,1);
-$subtitle=$x[subtitle];
+$subtitle=$x['subtitle'];
 $title=decode_string($title);
 $author=sh_public_author_name(decode_string($author));
 if($subtitle==1){
@@ -103,7 +103,7 @@ if($tip__){
 		$free_chapter=0;
 	}
 	$x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid asc limit $free_chapter,1",1);
-	$x=$x[xid];
+	$x=$x['xid'];
 	if($x && $xid>=$x){
 		$content=$content__;
 		$tip_=$tip__;
@@ -111,7 +111,7 @@ if($tip__){
 }
 $content=reptags($content);
 $x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-$name=$x[name];
+$name=$x['name'];
 $template='article.html';
 require_once(dirname(__FILE__)."/../../template/".$template);
 ?>

@@ -8,19 +8,19 @@ class CjController extends Controller
 	public function index(){
 		global $dsql;
 		$x=$dsql->one("select mcode from ay_content_sort limit 1",1);
-		$mcode=$x[mcode];
+		$mcode=$x['mcode'];
 		$dd=$dsql->all("select * from ay_697_cj order by cid desc",1);
 		foreach($dd as $xx){
-			$cid=$xx[cid];
-			$cj=$xx[cj];
-			$rule=$xx[rule];
-			$rule_697code_com=$xx[rule_697code_com];
-			$status=$xx[status];
-			$scode=$xx[scode];
-			$name=$xx[name];
+			$cid=$xx['cid'];
+			$cj=$xx['cj'];
+			$rule=$xx['rule'];
+			$rule_697code_com=$xx['rule_697code_com'];
+			$status=$xx['status'];
+			$scode=$xx['scode'];
+			$name=$xx['name'];
 			if($mcode==18 && $cj==1 && $rule){
 				$x=$dsql->one("select cid from ay_697_cj where cj=2 and cid=$rule limit 1",1);
-				$o=$x[cid];
+				$o=$x['cid'];
 				if(!$o){
 					$rule=0;
 					$status=0;
@@ -30,7 +30,7 @@ class CjController extends Controller
     		if($scode){
     			if($cj==1){
 	    			$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-	    			$o=$x[name];
+	    			$o=$x['name'];
 	    			if(!$o){
 	    				if($mcode==18){
 	    					$dsql->amd("update ay_697_cj set scode=0 where cid=$cid limit 1");
@@ -127,18 +127,18 @@ class CjController extends Controller
 		        	$list=post('list');
                     if($list){
                     	$x=$dsql->one("select mcode from ay_content_sort limit 1",1);
-                    	$mcode=$x[mcode];
+                    	$mcode=$x['mcode'];
                         foreach($list as $k => $v){
                         	$x=$dsql->one("select rule,scode,name from ay_697_cj where cid=$v limit 1",1);
-                        	$rule=$x[rule];
-                        	$scode=$x[scode];
-                        	$name=$x[name];
+                        	$rule=$x['rule'];
+                        	$scode=$x['scode'];
+                        	$name=$x['name'];
                         	if($mcode==18){
 	                        	if(!$rule){
 	                        		continue;
 	                        	}else{
 	                        		$x=$dsql->one("select cid from ay_697_cj where cj=2 and cid=$rule limit 1",1);
-	                        		$o=$x[cid];
+	                        		$o=$x['cid'];
 	                        		if(!$o){
 	                        			$dsql->amd("update ay_697_cj set rule=0 where cid=$v limit 1");
 	                        			continue;
@@ -200,7 +200,7 @@ class CjController extends Controller
                     	$list=array_reverse($list);
                         foreach($list as $k => $v){
                         	$arr=$dsql->one("select * from ay_697_cj where cid=$v limit 1",1);
-                        	unset($arr[cid]);
+                        	unset($arr['cid']);
                         	$x01='';
                         	$x02='';
 				            foreach($arr as $k2 => $v2){
@@ -230,7 +230,7 @@ class CjController extends Controller
                         foreach($rule as $k => $v){
                         	if($v){
 	                        	$x=$dsql->one("select cid from ay_697_cj where cj=2 and cid=$v limit 1",1);
-	                        	$o=$x[cid];
+	                        	$o=$x['cid'];
 	                        	if(!$o){
 	                        		error('请填写“章节规则”类型的ID！<br>',-1);
 	                        	}
@@ -249,7 +249,7 @@ class CjController extends Controller
                         foreach($list as $k => $v){
 	                    	$xxx.="{pbcode.xyz}\n";
 	                    	$arr=$dsql->one("select * from ay_697_cj where cid=$v limit 1",1);
-	                    	unset($arr[cid]);
+	                    	unset($arr['cid']);
 	                    	foreach($arr as $k2 => $v2){
 	                    		$v2=str_replace(PHP_EOL,'\n',$v2);
 	                    		$xxx.=$v2.'{697}';
@@ -275,7 +275,7 @@ class CjController extends Controller
                     if($list){
                         foreach($list as $k => $v){
                         	$x=$dsql->one("select cid from ay_697_cj where cj=1 and cid=$v limit 1",1);
-                        	$o=$x[cid];
+                        	$o=$x['cid'];
                         	if($o){
                         		$dsql->amd("delete from ay_697_content where cid=$v");
                         		$dsql->amd("update ay_697_cj set cjcur=0 where cid=$v limit 1");
@@ -296,17 +296,17 @@ class CjController extends Controller
     	}
 		if($field && !is_null($value)){
 			$x=$dsql->one("select mcode from ay_content_sort limit 1",1);
-			$mcode=$x[mcode];
+			$mcode=$x['mcode'];
         	$x=$dsql->one("select rule,scode,name from ay_697_cj where cid=$cid limit 1",1);
-        	$rule=$x[rule];
-        	$scode=$x[scode];
-        	$name=$x[name];
+        	$rule=$x['rule'];
+        	$scode=$x['scode'];
+        	$name=$x['name'];
         	if($mcode==18){
 	        	if(!$rule){
 	        		error('请设置“关联章节规则ID”！',-1);
 	        	}else{
 	        		$x=$dsql->one("select cid from ay_697_cj where cj=2 and cid=$rule limit 1",1);
-	        		$o=$x[cid];
+	        		$o=$x['cid'];
 	        		if(!$o){
 	        			$dsql->amd("update ay_697_cj set rule=0 where cid=$cid limit 1");
 	        			error('请设置“关联章节规则ID”！',-1);
@@ -354,7 +354,7 @@ class CjController extends Controller
 			error('传递的参数值错误！',-1);
     	}
 		$x=$dsql->one("select mcode from ay_content_sort limit 1",1);
-		$mcode=$x[mcode];
+		$mcode=$x['mcode'];
 		$dbarr=$dsql->one("select * from ay_697_cj where cid=$cid limit 1",1);
 		foreach($dbarr as $k => $v){
 			if(strstr($k,'rep')){
@@ -365,11 +365,11 @@ class CjController extends Controller
 			}
 			$dbarr[$k]=$v;
 		}
-		$cj=$dbarr[cj];
+		$cj=$dbarr['cj'];
         if($_POST){
 			$arr=$dsql->all("show fields from ay_697_cj",1);
 			foreach($arr as $k => $v){
-				$x=$v[Field];
+				$x=$v['Field'];
 				$xarr=array('cid','cj','cjcur','rule','status');
 				if(in_array($x,$xarr)){
 					continue;
@@ -388,14 +388,14 @@ class CjController extends Controller
 					$v=decode_string($v);
 					$dbarr[$k]=$v;
 				}
-				$url=$dbarr[url];
-				$num1=$dbarr[num1];
-				$num2=$dbarr[num2];
-				$urlrep1=$dbarr[urlrep1];
-				$urlrep2=$dbarr[urlrep2];
-				$urlyes=$dbarr[urlyes];
-				$urlno=$dbarr[urlno];
-				$testurl=$dbarr[testurl];
+				$url=$dbarr['url'];
+				$num1=$dbarr['num1'];
+				$num2=$dbarr['num2'];
+				$urlrep1=$dbarr['urlrep1'];
+				$urlrep2=$dbarr['urlrep2'];
+				$urlyes=$dbarr['urlyes'];
+				$urlno=$dbarr['urlno'];
+				$testurl=$dbarr['testurl'];
 				!$num1?$num1=1:'';
 				!$num2?$num2=1:'';
 				$x=rand($num1,$num2);
@@ -497,11 +497,11 @@ class CjController extends Controller
 			}
         }
     	if($cj!=2){
-    		$scode=$dbarr[scode];
+    		$scode=$dbarr['scode'];
 			$dd=$dsql->all("select scode,name from ay_content_sort where pcode=0 order by sorting asc,id asc",1);
 			foreach($dd as $xx){
-				$scodecur=$xx[scode];
-				$namecur=$xx[name];
+				$scodecur=$xx['scode'];
+				$namecur=$xx['name'];
 				if($scodecur==$scode){
 					$c=' selected="selected"';
 				}else{
@@ -511,8 +511,8 @@ class CjController extends Controller
 				if($mcode!=18){
 					$dd=$dsql->all("select scode,name from ay_content_sort where pcode=$scodecur order by sorting asc,id asc",1);
 					foreach($dd as $xx){
-						$scodesub=$xx[scode];
-						$namesub=$xx[name];
+						$scodesub=$xx['scode'];
+						$namesub=$xx['name'];
 						if($scodesub==$scode){
 							$c=' selected="selected"';
 						}else{
@@ -548,7 +548,7 @@ class CjController extends Controller
         	}
 			$arr=$dsql->all("show fields from ay_697_cj",1);
 			foreach($arr as $k => $v){
-				$x=$v[Field];
+				$x=$v['Field'];
 				$xarr=array('cid','cjcur','rule','status');
 				if(in_array($x,$xarr)){
 					continue;
@@ -575,14 +575,14 @@ class CjController extends Controller
     	if($book || $content_00){
 			$dd=$dsql->all("select scode,name from ay_content_sort where pcode=0 order by sorting asc,id asc",1);
 			foreach($dd as $xx){
-				$scodecur=$xx[scode];
-				$namecur=$xx[name];
+				$scodecur=$xx['scode'];
+				$namecur=$xx['name'];
 				$navxxx.='<option value="'.$scodecur.'">'.$scodecur.' - '.$namecur.'</option>';
 				if($mcode!=18){
 					$dd=$dsql->all("select scode,name from ay_content_sort where pcode=$scodecur order by sorting asc,id asc",1);
 					foreach($dd as $xx){
-						$scodesub=$xx[scode];
-						$namesub=$xx[name];
+						$scodesub=$xx['scode'];
+						$namesub=$xx['name'];
 						$navxxx.='<option value="'.$scodesub.'">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'.$scodesub.' - '.$namesub.'</option>';
 					}
 				}

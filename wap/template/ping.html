@@ -2,7 +2,7 @@
 <?php
 $id=1;
 global $dsql;$x=$dsql->one("select value from ay_config where name='comment_check_code' limit 1",1);
-$x=$x[value];
+$x=$x['value'];
 if($x==1){
 	$checkcode='
 	<style>
@@ -64,7 +64,7 @@ if($x==1){
 				$uidc=session('pboot_ucode');
 				if($uidc){
 					$x=$dsql->one("select id from ay_member where ucode=$uidc limit 1",1);
-					$uidc=$x[id];
+					$uidc=$x['id'];
 				}
 				$x=$dsql->one("select count(*) from ay_member_comment where status=1 and contentid=$id",1);
 				$total=$x['count(*)'];
@@ -77,20 +77,20 @@ if($x==1){
 				foreach($dd as $xx)
 				{
 					$ii++;
-					$id_=$xx[id];
+					$id_=$xx['id'];
 					$xx=$dsql->one("select comment,name,create_time,uid from ay_member_comment where id=$id_ limit 1",1);
-					$name=$xx[name];
-					$comment=$xx[comment];
-					$create_time=$xx[create_time];
-					$uid=$xx[uid];
+					$name=$xx['name'];
+					$comment=$xx['comment'];
+					$create_time=$xx['create_time'];
+					$uid=$xx['uid'];
 					$nickname='';
 					if($uid){
 						$x=$dsql->one("select headpic,nickname,username from ay_member where id=$uid limit 1",1);
-						$headpic=$x[headpic];
-						$nickname=$x[nickname];
+						$headpic=$x['headpic'];
+						$nickname=$x['nickname'];
 						$headpic=ico($headpic,1);
 						if(!$nickname){
-							$nickname=$x[username];
+							$nickname=$x['username'];
 						}
 					}else{
 						$x=rand(1,100);
@@ -111,13 +111,13 @@ if($x==1){
 						$count='';
 					}else{
 						$x=$dsql->one("select * from ay_member_comment_re where status=1 and id=$id_ and re_id=0 order by $rei_d desc limit 1",1);
-						$comment_=$x[comment];
-						$uid_=$x[uid];
+						$comment_=$x['comment'];
+						$uid_=$x['uid'];
 						if($uid_){
 							$x=$dsql->one("select username,nickname from ay_member where id=$uid_ limit 1",1);
-							$nickname_=$x[nickname];
+							$nickname_=$x['nickname'];
 							if($nickname_){
-								$nickname_=$x[username];
+								$nickname_=$x['username'];
 							}
 						}else{
 							$nickname_='游客';

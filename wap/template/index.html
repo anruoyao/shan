@@ -54,7 +54,7 @@
 				$dd=$dsql->all("select adbody from ay_ad where adstatus='1' and id=103 limit 1",1,usedbname());
 				foreach($dd as $xx)
 				{
-					$xxx=$xx[adbody];
+					$xxx=$xx['adbody'];
 					$ii++;
 					if($ii==1){
 						preg_match_all('/src=\"(.*?)\"/',$xxx,$arr);

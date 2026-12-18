@@ -340,7 +340,7 @@ class IndexController extends Controller
                 $pboot_uid=session('pboot_uid');
                 if ($pboot_uid) {
                     $x=$dsql->one("select gname from ay_member_group where gcode=$gcode limit 1",1);
-                    $gname=$x[gname];
+                    $gname=$x['gname'];
                     $x='抱歉，您的权限不足<br>需要权限大于或等于<font style="color:red">'.$gname.'</font><br>';
                     error($x,-1);
                 } else {

@@ -34,10 +34,10 @@ if($pay_ad=='1' || $pay_ad=='2'){
 	}else{
 		if($uid){
 			$x=$dsql->one("select idx from ay_member_money where uid=$uid and (lx=1 or lx=2) and pay=1 limit 1",1);
-			$o=$x[idx];
+			$o=$x['idx'];
 			if($o){
 				$x=$dsql->one("select validdate from ay_member where status=1 and ucode=$uid limit 1",1);
-				$validdate=$x[validdate];
+				$validdate=$x['validdate'];
 				$validdate=strtotime($validdate);
 				$time=get_datetime();
 				$time=strtotime($time);
@@ -49,7 +49,7 @@ if($pay_ad=='1' || $pay_ad=='2'){
 	}
 }
 $x=$dsql->one("select adbody from ay_ad where id=$id limit 1",1,usedbname());
-$adbody=$x[adbody];
+$adbody=$x['adbody'];
 if(!$view){
 	$adbody=str_replace('"','\"',$adbody);
 	$adbody=str_replace("\r","\\r",$adbody);

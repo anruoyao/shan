@@ -58,9 +58,9 @@ if($subtitle==1){
 	$over='连载';
 }
 $x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-$lastid=$x[xid];
+$lastid=$x['xid'];
 $x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-$name=$x[name];
+$name=$x['name'];
 
 // 起点风格目录需要章节元信息。旧库没有 updated_at 时仍可正常展示，
 // 更新时间回退到作品更新时间，避免目录页因迁移未执行而报错。
