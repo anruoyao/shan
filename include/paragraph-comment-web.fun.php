@@ -39,7 +39,16 @@ function sh_paragraph_web_check_chapter($dsql, int $xid, bool $wap): void
         return;
     }
     $bookId = (int) $chapter['id'];
-    // checklevel() 会在已过期会员路径清理余额和订阅；段评 GET 只能做只读鉴权。
+    // 正文按同一作品已发布章节的 xid 顺序提供试读，试读不依赖会员有效期。
+    $free = max(0, (int) $free_chapter);
+    if ($free > 0) {
+        $preceding = $dsql->one("select count(*) as total from ay_article
+            where id=$bookId and status=1 and xid<$xid", 1);
+        if (isset($preceding['total']) && (int) $preceding['total'] < $free) {
+            return;
+        }
+    }
+
     $uid = (int) session('pboot_ucode');
     if ($uid > 0) {
         $member = $dsql->one("select validdate from ay_member where ucode=$uid limit 1", 1);
@@ -51,16 +60,13 @@ function sh_paragraph_web_check_chapter($dsql, int $xid, bool $wap): void
     $oldAutoStatic = $AUTO_STATIC;
     $AUTO_STATIC = '0';
     try {
-        $checked = checkuid($chapter['mcode'], $bookId, $xid, 'paragraph-comment', $wap ? 'wap' : null);
+        // 段评鉴权不清理过期会员的余额或订单，即使检查期间有效期刚好变化。
+        $checked = checkuid($chapter['mcode'], $bookId, $xid, 'paragraph-comment', $wap ? 'wap' : null, false);
     } finally {
         $AUTO_STATIC = $oldAutoStatic;
     }
     if (strpos((string) $checked, '{697}') !== false) {
-        $free = max(0, (int) $free_chapter);
-        $first = $dsql->one("select xid from ay_article where status=1 and id=$bookId order by xid asc limit $free,1", 1);
-        if ($first && $xid >= (int) $first['xid']) {
-            throw new ShParagraphCommentException('请先解锁本章后查看段评', 403);
-        }
+        throw new ShParagraphCommentException('请先解锁本章后查看段评', 403);
     }
 }
 

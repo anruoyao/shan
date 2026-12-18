@@ -463,6 +463,18 @@ function author_book_word_totals($uid){
 
 require_once dirname(__DIR__, 2).'/author-points.fun.php';
 
+// 历史库未完成稿费归属迁移时，只停用相关展示，不按当前作品归属临时估算。
+function author_fee_points_available(): bool
+{
+	global $dsql;
+	static $available = null;
+	if ($available === null) {
+		$available = $dsql->isExist("select 1 from information_schema.COLUMNS
+			where TABLE_SCHEMA=database() and TABLE_NAME='ay_gf' and COLUMN_NAME='author_uid'");
+	}
+	return $available;
+}
+
 // 作者端首页数据：创作天数、累计字数、作品粉丝等
 function author_home_data(){
 	global $dsql;
@@ -478,7 +490,7 @@ function author_home_data(){
 		'fans'=>0,
 		'works'=>0,
 		'jinbi'=>0,
-		'author_points'=>0,
+		'author_points'=>null,
 		'author_title'=>'',
 		'author_honor'=>'',
 		'author_bio'=>'',
@@ -496,8 +508,10 @@ function author_home_data(){
 	$data['headpic']=ico($m['headpic']);
 	$data['sign']=(int)$m['sign'];
 	$data['jinbi']=(int)$m['jinbi'];
-	$feePoints=author_fee_points_data($uid);
-	$data['author_points']=$feePoints['total'];
+	if (author_fee_points_available()) {
+		$feePoints=author_fee_points_data($uid);
+		$data['author_points']=$feePoints['total'];
+	}
 	$data['author_title']=htmlspecialchars($m['author_title'],ENT_QUOTES,'UTF-8');
 	$data['author_honor']=htmlspecialchars($m['author_honor'],ENT_QUOTES,'UTF-8');
 	$data['author_bio']=htmlspecialchars($m['author_bio'],ENT_QUOTES,'UTF-8');
@@ -942,7 +956,7 @@ function hb($my=1){
 	// 作者端工作台：新版侧栏用户卡
 	if(defined('AUTHOR_LAYOUT')){
 		if($uid) membergid($score); // 只维护读者等级，不用于作者级别或展示。
-		$authorPoints=author_fee_points_data($uid);
+		$authorPoints=$uid && !author_fee_points_available() ? null : author_fee_points_data($uid);
 		$nickname=$nickname?:$username;
 		$nickname_aw=htmlspecialchars($nickname,ENT_QUOTES,'UTF-8');
 		$role='';
@@ -964,7 +978,7 @@ function hb($my=1){
 		$card.='<div class="aw-profile-name">'.$nickname_aw.'</div>';
 		$card.='<div class="aw-profile-roles">'.$role.'</div>';
 		$card.='<div class="aw-profile-stats">';
-		$card.='<div class="aw-profile-stat"><span>稿费分</span><strong>'.$authorPoints['total'].'</strong></div>';
+		$card.='<div class="aw-profile-stat"><span>稿费分</span><strong>'.($authorPoints['total'] ?? '—').'</strong></div>';
 		$card.='<div class="aw-profile-stat"><span>金币</span><strong><a href="'.pbcode('member','pay').'">'.$jinbi.'</a></strong></div>';
 		$card.='</div>';
 		if($uid){

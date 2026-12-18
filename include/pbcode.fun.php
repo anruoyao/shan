@@ -1105,7 +1105,7 @@ function wapbase($my=null){
 	}
 	return $xxx;
 }
-function checkuid($mcode=null,$id=null,$xid=null,$content=null,$wap=null){
+function checkuid($mcode=null,$id=null,$xid=null,$content=null,$wap=null,$cleanupExpired=true){
 	global $dsql,$AUTO_STATIC,$pay_ready,$vip_all;
 	if(!$mcode || !$id || strstr($content,'url2disk')){
 		return $content;
@@ -1134,7 +1134,7 @@ function checkuid($mcode=null,$id=null,$xid=null,$content=null,$wap=null){
 			}
 		}
 		if($gid){
-			$tip=checklevel($gtype,$gid,$id,$xid,$wap,$jinbi,$jifen);
+			$tip=checklevel($gtype,$gid,$id,$xid,$wap,$jinbi,$jifen,$cleanupExpired);
 			if($tip && strstr($pay_ready,''.'6'.'97'.'co'.''.'de'.'.c'.''.'om')){
 				$arr=explode('{697}',$tip);
 				$my=$arr[0];
@@ -1242,7 +1242,7 @@ function checkuid($mcode=null,$id=null,$xid=null,$content=null,$wap=null){
 	}
 	return $content;
 }
-function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,$jf=null){
+function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,$jf=null,$cleanupExpired=true){
 	global $dsql,$rmb2jinbi,$pay_ready,$paydx;
 	$uid=session('pboot_ucode');
 	$gcode=session('pboot_gcode');
@@ -1376,8 +1376,10 @@ function checklevel($gtype=null,$gid=null,$id=null,$xid=null,$wap=null,$jb=null,
 			$now=get_datetime();
 			$time=strtotime($now);
 			if($time>$validdate2){
-				$dsql->amd("update ay_member set jinbi=0,score=0 where ucode=$uid and validdate<'$now' limit 1");
-				$dsql->amd("delete from ay_member_buy where uid=$uid and exists (select 1 from ay_member where ucode=$uid and validdate<'$now')");
+				if($cleanupExpired){
+					$dsql->amd("update ay_member set jinbi=0,score=0 where ucode=$uid and validdate<'$now' limit 1");
+					$dsql->amd("delete from ay_member_buy where uid=$uid and exists (select 1 from ay_member where ucode=$uid and validdate<'$now')");
+				}
 				$xxx='
 				vali
 				{697}

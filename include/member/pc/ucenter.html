@@ -4,7 +4,8 @@
 global $dsql,$xxx_time,$xxx_jinbi,$pay_ka;
 $uid=session('pboot_ucode');
 $home=author_home_data();
-$level=author_level_data($home['author_points'],$home['sign'],$home['author_title'],$home['author_honor']);
+$hasAuthorPoints=$home['author_points']!==null;
+$level=author_level_data($home['author_points'] ?? 0,$home['sign'],$home['author_title'],$home['author_honor']);
 $hasPayKa=!empty($pay_ka);
 ?>
 <div class="aw-page-head">
@@ -17,7 +18,7 @@ $hasPayKa=!empty($pay_ka);
         <?php
         if($xxx_time && $xxx_jinbi){
             $adRow=$dsql->one("select id from ay_content where status=1 limit 1",1);
-            $adId=$adRow[id];
+            $adId=$adRow['id'] ?? null;
             if($adId){
                 $adHash=md5($adId.$xxx_jinbi);
                 $adType=file_exists(ROOT_PATH.'/include/chapter_pbcode_xyz/index.php')?'book':'content';
@@ -56,7 +57,7 @@ $hasPayKa=!empty($pay_ka);
     <div class="aw-author-main">
         <div class="aw-author-name">
             <?php echo $home['nickname'];?>
-            <span class="aw-lv">Lv<?php echo $level['level'];?></span>
+            <?php if($hasAuthorPoints):?><span class="aw-lv">Lv<?php echo $level['level'];?></span><?php endif;?>
             <span class="aw-badge <?php echo $home['sign_class'];?>"><?php echo $home['sign_label'];?></span>
             <?php if($level['title']):?><span class="aw-badge is-title"><?php echo $level['title'];?></span><?php endif;?>
             <?php foreach($level['honors'] as $honor):?><span class="aw-badge is-honor"><?php echo $honor;?></span><?php endforeach;?>
@@ -70,10 +71,15 @@ $hasPayKa=!empty($pay_ka);
             <strong><?php echo aw_num($home['words']);?></strong> 字，
             <strong><?php echo aw_num($home['fans']);?></strong> 粉丝
         </p>
+        <?php if(!$hasAuthorPoints):?>
+        <p class="aw-author-stats" role="status">当前数据库尚未完成稿费归属升级，稿费分和作家等级暂不可用。</p>
+        <?php endif;?>
         <div class="aw-author-links">
             <a href="<?php echo pbcode('member','info');?>"><?php echo aw_icon('edit');?>修改资料</a>
+            <?php if($hasAuthorPoints):?>
             <a href="<?php echo pbcode('member','author_level');?>"><?php echo aw_icon('star');?>作家等级</a>
             <a href="<?php echo pbcode('member','gf');?>"><?php echo aw_icon('wallet');?>查看稿费</a>
+            <?php endif;?>
             <a href="<?php echo pbcode('member','sign');?>"><?php echo aw_icon('star');?>申请作品签约</a>
             <a href="<?php echo pbcode('member','contracts');?>"><?php echo aw_icon('book');?>我的合同</a>
             <a href="<?php echo pbcode('member','yc_add');?>"><?php echo aw_icon('plus');?>发布新书</a>

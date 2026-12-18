@@ -15,6 +15,18 @@ class BookContractController extends Controller
             location(url('/admin/Index/index'));
         }
 
+        if (!$dsql->isExist("select 1 from information_schema.TABLES
+            where TABLE_SCHEMA=database() and TABLE_NAME='ay_book_contract' and TABLE_TYPE='BASE TABLE'")) {
+            header('Cache-Control: no-store');
+            if (isset($_GET['download'])) {
+                http_response_code(404);
+                exit('合同不存在或无权访问');
+            }
+            http_response_code(503);
+            $this->display('system/bookcontract-unavailable.html');
+            return;
+        }
+
         $type = isset($_GET['type']) ? (string) $_GET['type'] : 'signed';
         if (!in_array($type, array('signed', 'apply', 'unsigned', 'missing'), true)) {
             $type = 'signed';
