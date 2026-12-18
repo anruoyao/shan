@@ -22,14 +22,14 @@
     <script src="template/tpl/js/reader-rewards.js?v=20261217-2dd2b4d" defer></script>
     <?php } ?>
     <link rel="stylesheet" type="text/css" href="include/member/css/auth.css?v=20261201b" />
-    <link rel="stylesheet" type="text/css" href="template/tpl/css/auth-modal.css?v=20261123d" />
+    <?php if(($_GET['auth_modal'] ?? '')==='1'):?><link rel="stylesheet" type="text/css" href="template/tpl/css/auth-modal.css?v=20261218" /><?php endif;?>
     <script type="text/javascript" src="include/member/js/common.js?v=20261217-2dd2b4d"></script>
     <script type="text/javascript" src="include/member/js/ajax.js?v=20261208"></script>
     <?php if (($sh_reader_view ?? '') === 'history' && session('pboot_ucode')) { ?>
     <script>var authorCsrfToken = <?php echo json_encode(author_csrf_token());?>;</script>
     <?php } ?>
     <script type="text/javascript" src="include/member/js/big5.js"></script>
-    <script type="text/javascript" src="template/tpl/js/auth-modal.js?v=20261123e" defer></script>
+    <?php if(($_GET['auth_modal'] ?? '')==='1'):?><script type="text/javascript" src="template/tpl/js/auth-modal.js?v=20261218" defer></script><?php endif;?>
 </head>
 
 <body class="<?php echo isset($_GET['auth_modal']) && $_GET['auth_modal']==='1'?'auth-popup':'';?> <?php echo isset($sh_reader_view) ? 'ru-page ru-page--'.sh_reader_e($sh_reader_view) : (isset($my) && in_array($my,array('look','fav'),true)?'reader-shelf-page':'');?>">

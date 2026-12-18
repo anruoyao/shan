@@ -271,11 +271,16 @@
 
         reviewText.addEventListener('input', updateReviewLength);
         bookReviewForm.addEventListener('submit', async function (event) {
-            event.preventDefault();
-            if (typeof uid === 'undefined' || !Number(uid)) {
-                if (typeof openAuthModal === 'function') openAuthModal('login');
+            var authenticated = typeof uid !== 'undefined' && Number(uid);
+            if (!authenticated) {
+                // 需要登录的表单由共享弹窗处理；匿名评论则交回原生表单提交。
+                if (bookReviewForm.hasAttribute('data-auth-required')) {
+                    event.preventDefault();
+                    if (typeof openAuthModal === 'function') openAuthModal('login');
+                }
                 return;
             }
+            event.preventDefault();
             if (reviewSubmit.disabled) return;
             if (getcookie('ComMember_' + bookReviewForm.dataset.reviewBook) == 1) {
                 reviewStatus.textContent = '24 小时内只能发表一次书评。';

@@ -25,6 +25,10 @@ $login_status=$x['value'];
 $x=$dsql->one("select value from ay_config where name='register_statuss' limit 1",1);
 $register_status=$x['value'];
 if($x1=='member'){
+	if($x2==='login'){
+		require_once ROOT_PATH . '/include/member/include/auth-dialog.fun.php';
+		sh_member_auth_launch(sh_member_auth_return_url($_GET['backurl'] ?? ''));
+	}
 	require_once('include/member/index.php');
 }else if($x1=='pbcode'){
 	require_once('include/'.$x2.'/index.php');

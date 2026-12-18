@@ -1,3 +1,11 @@
+function wapOpenAuthModal(message) {
+    if (typeof window.openAuthModal !== 'function') {
+        return false;
+    }
+    window.openAuthModal('login', undefined, message);
+    return true;
+}
+
 function GetXmlHttpObject() {
     var xmlHttp = null;
     if (window.ActiveXObject) {
@@ -67,9 +75,11 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                 }
                 if (XID == 'f') {
                     if (cDATA == 'login') {
-                        alert('登录才可收藏哦！');
-                        var url = PC_URL + '?member/login/';
-                        location.href = url;
+                        if (!wapOpenAuthModal('登录才可收藏哦！')) {
+                            alert('登录才可收藏哦！');
+                            var url = PC_URL + '?member/login/';
+                            location.href = url;
+                        }
                     } else if (cDATA == 'ok') {
                         alert('成功收藏啦！');
                     }
@@ -197,8 +207,10 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                 }
                 if(XID=='sutodychapter'){
                     if(cDATA=='login'){
-                        var url='?member/login/';
-                        location.href=url;
+                        if (!wapOpenAuthModal('登录后才能开启自动订阅。')) {
+                            var url='?member/login/';
+                            location.href=url;
+                        }
                     }else if(cDATA=='ok'){
                         location.reload();
                     }else if(cDATA.indexOf('pay,http')>-1){
@@ -448,7 +460,9 @@ function pgsq() {
     if (!uid) {
         var x = confirm("临时书签已添加！\n立即登录会员，添加永久书签？");
         if (x) {
-            document.location.href = PC_URL + '?member/login/';
+            if (!wapOpenAuthModal('立即登录会员，添加永久书签？')) {
+                document.location.href = PC_URL + '?member/login/';
+            }
         }
         return false;
     }
@@ -573,8 +587,10 @@ function hf(id, re, go) {
         var recombtn = $id('recombtn');
         var x = recombtn.value;
         if (x == '未登录' || !uid) {
-            var url = PC_URL + '?member/login/';
-            location.href = url;
+            if (!wapOpenAuthModal('抱歉，登录会员才能评论哦！')) {
+                var url = PC_URL + '?member/login/';
+                location.href = url;
+            }
             return false;
         } else if (x != '提交回复') {
             return false;

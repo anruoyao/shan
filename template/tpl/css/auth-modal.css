@@ -155,6 +155,10 @@ body.auth-popup .auth-content .logreg {
     margin-top: 18px;
 }
 
+body.auth-popup .logtip[hidden] {
+    display: none;
+}
+
 @media (max-width: 600px) {
     .sh-auth-modal {
         padding: 40px 16px;

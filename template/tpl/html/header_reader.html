@@ -20,9 +20,8 @@ $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
 	<link rel="stylesheet" type="text/css" href="template/tpl/css/reader.css?v=20261217-2dd2b4d" />
 	<link rel="stylesheet" type="text/css" href="template/tpl/css/reader-pc.css?v=20261217-2dd2b4d" />
 	<?php if ($sh_is_home) { ?><link rel="stylesheet" type="text/css" href="template/tpl/css/reader-home.css?v=20261121a" /><?php } ?>
-	<link rel="stylesheet" type="text/css" href="template/tpl/css/auth-modal.css?v=20261121b" />
 	<script type="text/javascript" src="template/tpl/js/common.js?v=20261202a"></script>
-	<script type="text/javascript" src="template/tpl/js/ajax.js?v=20261208a"></script>
+	<script type="text/javascript" src="template/tpl/js/ajax.js?v=20261218"></script>
 	<script type="text/javascript">
 	var hash=window.location.hash;
 	if(hash == "#pc"){
@@ -84,9 +83,9 @@ $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
 					</button>
 					<input type="text" name="key" id="key" placeholder="搜索书名 / 作者" aria-label="搜索书名或作者" onclick="this.select()" autocomplete="off">
 				</div>
-				<a class="sh-top-link sh-top-link--pay" href="<?php echo sh_e(pbcode('member','pay'));?>">充值</a>
-				<a class="sh-top-link sh-top-link--author" href="<?php echo sh_e(pbcode('member','ucenter'));?>">作家专区</a>
-				<a class="sh-shelf-link" href="<?php echo sh_e(pbcode('member','fav'));?>">书架</a>
+				<a class="sh-top-link sh-top-link--pay" href="<?php echo sh_e(pbcode('member','pay'));?>"<?php echo session('pboot_ucode') ? '' : ' data-auth-required';?>>充值</a>
+				<a class="sh-top-link sh-top-link--author" href="<?php echo sh_e(pbcode('member','ucenter'));?>"<?php echo session('pboot_ucode') ? '' : ' data-auth-required';?>>作家专区</a>
+				<a class="sh-shelf-link" href="<?php echo sh_e(pbcode('member','fav'));?>"<?php echo session('pboot_ucode') ? '' : ' data-auth-required';?>>书架</a>
 				<div class="sh-user pc-login" id="loginInfo">
 					<img style="position:relative;top:1px;" src="template/tpl/image/loading.gif" />&nbsp;登录信息加载中...
 				</div>
@@ -102,9 +101,9 @@ $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
 			<a href="<?php echo pbcode('quanben');?>">完本</a>
 			<a href="<?php echo pbcode('tags');?>">标签</a>
 			<a href="app/" target="_blank">下载APP</a>
-			<a href="<?php echo sh_e(pbcode('member','pay'));?>">充值中心</a>
-			<a href="<?php echo sh_e(pbcode('member','ucenter'));?>">作家专区</a>
-			<a href="<?php echo sh_e(pbcode('member','fav'));?>">书架</a>
+			<a href="<?php echo sh_e(pbcode('member','pay'));?>"<?php echo session('pboot_ucode') ? '' : ' data-auth-required';?>>充值中心</a>
+			<a href="<?php echo sh_e(pbcode('member','ucenter'));?>"<?php echo session('pboot_ucode') ? '' : ' data-auth-required';?>>作家专区</a>
+			<a href="<?php echo sh_e(pbcode('member','fav'));?>"<?php echo session('pboot_ucode') ? '' : ' data-auth-required';?>>书架</a>
 			<a href="<?php echo pbcode('so');?>">搜索</a>
 			<a href="wap/" target="_blank">手机版</a>
 			<?php echo www_669977_NET_category();?>

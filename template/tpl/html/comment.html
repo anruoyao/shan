@@ -15,6 +15,7 @@ if($x==1){
 		<img src="'.$pcbaseall.'core/code.php" onclick="this.src=\''.$pcbaseall.'core/code.php?t=\'+(new Date).getTime()" height="26" />
 	</div>';
 }
+$sh_review_auth = !session('pboot_uid') && !\core\basic\Config::get('comment_anonymous') ? ' data-auth-required="login"' : '';
 $x1='
 <style>
 .CommentBox .c .ckc input { width: 250px }
@@ -24,7 +25,7 @@ $x1='
 </style>
 <div class="c mbl">
 	<div class="f">
-		<form name="formcomment" id="formcomment" method="post" action="'.pbcode('comment','add','','all').'&contentid='.$id.'" data-review-book="'.$id.'">
+		<form name="formcomment" id="formcomment" method="post" action="'.pbcode('comment','add','','all').'&contentid='.$id.'" data-review-book="'.$id.'"'.$sh_review_auth.'>
 			<div class="txt">
 				<div class="words_box">
 					<textarea name="comment" id="comment" maxlength="360" required rows="6" cols="58" tabindex="2" title="评论内容"></textarea>

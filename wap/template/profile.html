@@ -21,7 +21,7 @@ $is_directory = $profile['type'] === 'team' && !$profile['id'];
 </head>
 <body class="ru-page ru-page--profile">
 <main class="ru-main ru-profile">
-    <header class="ru-profile-topbar"><a href="<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/');?>" data-ru-back aria-label="返回"><?php echo sh_reader_icon('back');?></a><span><?php echo $is_directory ? '编辑与团队' : $profile_label;?></span><a href="<?php echo sh_reader_e(sh_reader_member_url('index'));?>" aria-label="个人中心"><?php echo sh_reader_icon('user');?></a></header>
+    <header class="ru-profile-topbar"><a href="<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/');?>" data-ru-back aria-label="返回"><?php echo sh_reader_icon('back');?></a><span><?php echo $is_directory ? '编辑与团队' : $profile_label;?></span><a href="<?php echo sh_reader_e(sh_reader_member_url('index'));?>"<?php if (!session('pboot_ucode')) { ?> data-auth-required="login"<?php } ?> aria-label="个人中心"><?php echo sh_reader_icon('user');?></a></header>
     <section class="ru-profile-hero" aria-labelledby="ru-profile-name">
         <div class="ru-profile-hero__avatar"><?php echo sh_reader_avatar($profile['avatar'], $profile['name']);?><?php if ($is_author && $profile['level'] !== null) { ?><span class="ru-level-badge">Lv<?php echo intval($profile['level']);?></span><?php } ?></div>
         <h1 id="ru-profile-name"><?php echo sh_reader_e($is_directory ? '编辑与团队' : $profile['name']);?></h1>
@@ -87,5 +87,6 @@ $is_directory = $profile['type'] === 'team' && !$profile['id'];
 </main>
 <?php require __DIR__ . '/reader-nav.html';?>
 <div class="ru-toast" id="ru-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<?php require ROOT_PATH . '/include/member/auth-modal.html';?>
 </body>
 </html>

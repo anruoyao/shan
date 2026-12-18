@@ -35,6 +35,7 @@
     </div>
 </div>
 <?php endif;?>
+<?php if(($_GET['auth_modal'] ?? '')!=='1') require ROOT_PATH . '/include/member/auth-modal.html';?>
 <script type="text/javascript">
 var imgs = document.querySelectorAll('img');
 if (typeof(IntersectionObserver) == 'function') {

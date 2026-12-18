@@ -15,6 +15,7 @@ use core\basic\Url;
 $x=ROOT_PATH.'/i'.'nc'.'l'.'ud'.'e/me'.'m'.'ber/inc'.'lude/m'.'e'.'mbe'.'r.f'.'u'.'n.php';
 require_once($x);
 require_once ROOT_PATH . '/include/member/include/book-contract.fun.php';
+require_once ROOT_PATH . '/include/member/include/auth-dialog.fun.php';
 
 class MemberController extends Controller
 {
@@ -48,10 +49,13 @@ class MemberController extends Controller
         }
     }
 
-    // 会员登录页面
+    // 独立登录页已移除；旧 GET 地址打开读者弹窗，POST 维持既有校验。
     public function login()
     {
         global $dsql;
+        $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+        $fetchDest = $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '';
+        $isFrame = ($_GET['auth_modal'] ?? '') === '1' && in_array($fetchDest, array('', 'iframe', 'frame'), true);
         // 已经登录时跳转到用户中心
         $uid=session('pboot_ucode');
         if ($uid) {
@@ -60,36 +64,18 @@ class MemberController extends Controller
             if($o){
                 session('pboot_uid',0);
                 session('pboot_ucode',0);
-            }else{
+            }elseif (!$isFrame || $isPost) {
                 location(pbcode('member','ucenter','','all'));
             }
         }
-        $home_url=pcbase('all');
-        $log_url=$_SERVER['HTTP_REFERER'];
-        if(!strstr($log_url,'login') && !strstr($log_url,'register')){
-            session('log_url',$log_url);
+        if (!$isPost && !$isFrame) {
+            sh_member_auth_launch(sh_member_auth_return_url($_GET['backurl'] ?? $_GET['auth_return'] ?? ''));
         }
-        $x=session('log_url');
-        if($x){
-            $log_url=$x;
-            $x=strstr($log_url,'//');
-            $x=str_replace('//','',$x);
-            $x=strstr($x,'/');
-            $x=ltrim($x,'/');
-            if(!$x){
-                $log_url=$home_url;
-            }else{
-                $x=trim($x,'/');
-                $x='/'.$x.'/';
-                if($x==pcbase()){
-                    $log_url=$home_url;
-                }
-            }
-        }else{
-            $log_url=$home_url;
-        }
+        $returnUrl = sh_member_auth_return_url($_POST['auth_return'] ?? $_GET['backurl'] ?? '');
+        $log_url = $returnUrl ?: sh_member_auth_return_url($_SERVER['HTTP_REFERER'] ?? '')
+            ?: sh_member_auth_return_url(session('log_url')) ?: pcbase('all');
         // 执行登录验证
-        if($_POST){
+        if($isPost){
             if ($this->config('login_status') === '0') {
                 error('系统已经关闭登录功能，请到后台开启再试！');
             }
@@ -147,12 +133,12 @@ class MemberController extends Controller
                 $register_time=$x['register_time'];
                 $register_time=strtotime($register_time);
                 $url=wapbase('all').'?login/'.$uid.'/'.$username.'/'.$register_time.'/';
-                $bu=post('bu');
-                if($bu){
-                    $wap=post('wap');
-                    $arr=explode('.',$bu);
+                $bu=sh_member_auth_book_ref($_POST['bu'] ?? '');
+                if($bu && !$returnUrl){
+                    $wap=($_POST['wap'] ?? '') === 'wap' ? 'wap' : '';
+                    $arr=explode('.',$bu,2);
                     $id=$arr[0];
-                    $xid=$arr[1];
+                    $xid=$arr[1] ?? '';
                     if($xid){
                         $log_url=pbcode('article',$xid,'','all','','',$wap);
                     }else{
@@ -171,8 +157,23 @@ class MemberController extends Controller
                 alert_back('账号密码错误，请核对后重试！', 0);
             }
         } else {
-            $this->tpl(__FUNCTION__);
+            header('Cache-Control: private, no-store');
+            $frameOrigins = array();
+            foreach (array(pcbase('all'), wapbase('all')) as $base) {
+                $origin = sh_member_auth_origin(parse_url($base) ?: array());
+                if ($origin !== '') $frameOrigins[] = $origin;
+            }
+            header("Content-Security-Policy: frame-ancestors 'self' " . implode(' ', array_unique($frameOrigins)));
+            $this->tpl('login-dialog');
         }
+    }
+
+    private function readerLoginRequired(): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !is_ajax()) {
+            sh_member_auth_launch(sh_member_auth_return_url($_SERVER['REQUEST_URI'] ?? ''));
+        }
+        error('未登录！', pbcode('member', 'login', '', 'all'), 3);
     }
 
     // 会员注册页面
@@ -389,9 +390,7 @@ class MemberController extends Controller
     {
         $uid=session('pboot_ucode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         $this->tpl(__FUNCTION__, is_mobile());
     }
@@ -434,9 +433,7 @@ class MemberController extends Controller
         global $dsql;
         $uid=session('pboot_ucode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         // 执行资料修改
         if ($_POST && session('pboot_uid')) {
@@ -699,9 +696,7 @@ class MemberController extends Controller
     {
         $uid=session('pboot_ucode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         $this->tpl(__FUNCTION__);
     }
@@ -710,9 +705,7 @@ class MemberController extends Controller
     {
         $uid=session('pboot_ucode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         $this->tpl(__FUNCTION__);
     }
@@ -721,9 +714,7 @@ class MemberController extends Controller
     {
         $uid=session('pboot_ucode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         $this->tpl(__FUNCTION__);
     }
@@ -1037,9 +1028,7 @@ class MemberController extends Controller
         global $dsql,$score,$scoreall,$pay_,$js;
         $uid=session('pboot_ucode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         if(!strstr($pay_ready,'6'.''.''.''.''.'9'.'7c'.'ode'.'.'.'co'.'m')){
             $x='暂未'.''.'开'.'启'.'VI'.'P等'.'级和'.'充'.'值'.'提'.'现'.'功能'."<br".">";
@@ -1060,9 +1049,7 @@ class MemberController extends Controller
         global $dsql,$pay_,$idx,$jb,$jball,$tx,$js,$rmb2jinbi,$tx2rmb,$tx2sxf;
         $uid=session('pboot_ucode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         $x=explode('__',$pay_ready);
         $x=$x[1];
@@ -1087,9 +1074,7 @@ class MemberController extends Controller
         $uid=session('pboot_ucode');
         $gcode=session('pboot_gcode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         if(!strstr($pay_ready,'6'.''.''.''.'9'.'7c'.'od'.'e'.'.'.'co'.'m')){
             $x='暂未'.''.'开'.'启'.'VI'.'P等级和'.'充'.'值'.'提'.'现'.'功能'."<br".">";
@@ -1124,9 +1109,7 @@ class MemberController extends Controller
     {
         $uid=session('pboot_ucode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         $this->tpl(__FUNCTION__);
     }
@@ -1135,9 +1118,7 @@ class MemberController extends Controller
     {
         $uid=session('pboot_ucode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         $this->tpl(__FUNCTION__);
     }
@@ -1152,9 +1133,7 @@ class MemberController extends Controller
         global $pay_ready;
         $uid=session('pboot_ucode');
         if (!$uid) {
-            $x='未登录！';
-            $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            $this->readerLoginRequired();
         }
         if(!strstr($pay_ready,'6'.''.''.''.'9'.'7c'.'od'.'e'.'.'.'co'.'m')){
             $x='暂未'.''.'开'.'启'.'VI'.'P等级和'.'充'.'值'.'提'.'现'.'功能'."<br".">";
@@ -1523,7 +1502,7 @@ class MemberController extends Controller
         // 作者中心已改版为响应式工作台，移动端同样使用 PC 模板，避免刷新后回退到旧版 WAP 页面
         $authorTpls=array('ucenter','yc','yc_add','yc_edit','yc_chapter','yc_comments','yc_gf','yc_info','info','author_level','gf','sign','contracts','drafts');
         $tplName=basename($template,'.html');
-        if(is_mobile() && ($forceWap || !in_array($tplName,$authorTpls,true))){
+        if($tplName !== 'login-dialog' && is_mobile() && ($forceWap || !in_array($tplName,$authorTpls,true))){
             $pw='wap';
         }else{
             $pw='pc';

@@ -31,7 +31,7 @@
         document.location.href = PC_URL + '?wap';
     }
     </script>
-    <script type="text/javascript" src="style/js/ajax.js"></script>
+    <script type="text/javascript" src="style/js/ajax.js?v=20261218"></script>
     <script type="text/javascript" src="style/js/big5.js"></script>
 </head>
 
@@ -47,7 +47,7 @@
         </a>
         <div class="header-operate">
             <div class="LoginBox mb<?php echo $login_status.$register_status;?>" id="LoginBox">
-                <a href="<?php echo pbcode('member','index','','all');?>" class="icon icon-person" title="用户登录">用户登录</a>
+                <a href="<?php echo pbcode('member','index','','all');?>" class="icon icon-person" title="用户登录"<?php if (!session('pboot_ucode')) { ?> data-auth-required="login"<?php } ?>>用户登录</a>
             </div>
             <a id="toggle-nav" href="javascript:shownav();" class="icon icon-more"></a>
         </div>

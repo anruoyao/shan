@@ -83,9 +83,8 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                 }
                 if (XID == 'f') {
                     if (cDATA == 'login') {
-                        alert('登录才可收藏哦！');
                         var url = '?member/login/';
-                        if (typeof openAuthModal === 'function') openAuthModal('login');
+                        if (typeof openAuthModal === 'function') openAuthModal('login', undefined, '登录后即可收藏作品。');
                         else location.href = url;
                     } else if (cDATA == 'ok') {
                         alert('成功收藏啦！');
@@ -242,7 +241,7 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                 if(XID=='sutodychapter'){
                     if(cDATA=='login'){
                         var url='?member/login/';
-                        if (typeof openAuthModal === 'function') openAuthModal('login');
+                        if (typeof openAuthModal === 'function') openAuthModal('login', undefined, '登录后可订阅并继续阅读。');
                         else location.href=url;
                     }else if(cDATA=='ok'){
                         location.reload();
@@ -631,7 +630,7 @@ function hf(id, re, go) {
         var x = recombtn.value;
         if (x == '未登录' || !uid) {
             var url = '?member/login/';
-            if (typeof openAuthModal === 'function') openAuthModal('login');
+            if (typeof openAuthModal === 'function') openAuthModal('login', undefined, '登录后即可回复。');
             else location.href = url;
             return false;
         } else if (x != '提交回复') {

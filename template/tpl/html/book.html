@@ -87,7 +87,7 @@ if (!empty($GLOBALS['pay_ready'])) {
 						<?php } ?>
 						<a class="sh-btn mb{pboot:loginstatus}{pboot:registerstatus}" href="javascript:vlof('f','<?php echo $sh_book_id;?>','');">收藏</a>
 						<?php if ($sh_subscribe_url) { ?>
-						<a class="sh-btn" href="<?php echo sh_e($sh_subscribe_url);?>">订阅</a>
+						<a class="sh-btn" href="<?php echo sh_e($sh_subscribe_url);?>"<?php echo session('pboot_ucode') ? '' : ' data-auth-required="login"';?>>订阅</a>
 						<?php } ?>
 						<a class="sh-btn" href="<?php echo sh_e($sh_url);?>#catalog">目录</a>
 						<?php if ($sh_down_txt) { ?>

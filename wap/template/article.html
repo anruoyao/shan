@@ -314,9 +314,13 @@ url2disknext(id, xid);
 <script type="text/javascript">
 function cgSubmit(){
     if(uid == 0 || !uid){
-        alert("抱歉，登录会员才能评论哦！");
-        var href="<?php echo pbcode('member','login');?>";
-        location.href=href;
+        if (typeof window.openAuthModal === 'function') {
+            window.openAuthModal('login', undefined, '抱歉，登录会员才能评论哦！');
+        } else {
+            alert("抱歉，登录会员才能评论哦！");
+            var href="<?php echo pbcode('member','login');?>";
+            location.href=href;
+        }
         return false;
     }
     var form = $id('formcomment');

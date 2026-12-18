@@ -8,11 +8,11 @@
         } catch (error) {
             value = String(url || '');
         }
-        var match = value.match(/(?:^|[/?&])(?:pbcode\/)?member\/(login|register)(?:\/|\.|[?&#]|$)/i);
+        var match = value.match(/(?:^|[/?&=])(?:pbcode\/)?member\/(login|register)(?:\/|\.|[?&#]|$)/i);
         return match ? match[1].toLowerCase() : '';
     }
 
-    function popupUrl(url, message) {
+    function popupUrl(url, message, returnUrl) {
         var target = new URL(url, window.location.href);
         var params = target.search.slice(1).split('&').filter(function (entry) {
             if (!entry) return false;
@@ -20,11 +20,12 @@
             try {
                 name = decodeURIComponent(name.replace(/\+/g, ' '));
             } catch (error) {}
-            return name !== 'auth_modal' && name !== 'auth_parent_origin' && name !== 'auth_message';
+            return name !== 'auth_modal' && name !== 'auth_parent_origin' && name !== 'auth_message' && name !== 'auth_return';
         });
         params.push('auth_modal=1');
         params.push('auth_parent_origin=' + encodeURIComponent(window.location.origin));
         if (message) params.push('auth_message=' + encodeURIComponent(message));
+        if (returnUrl) params.push('auth_return=' + encodeURIComponent(returnUrl));
         target.search = params.length ? '?' + params.join('&') : '';
         return target.href;
     }
@@ -33,11 +34,12 @@
     if (!modal) {
         if (document.body && document.body.classList.contains('auth-popup') && window.parent !== window) {
             function notifyParent(message) {
-                var targetOrigin = '*';
                 try {
-                    targetOrigin = new URLSearchParams(window.location.search).get('auth_parent_origin') || new URL(document.referrer).origin;
+                    var referrer = document.referrer ? new URL(document.referrer).origin : '';
+                    var declared = new URLSearchParams(window.location.search).get('auth_parent_origin');
+                    var targetOrigin = referrer || declared;
+                    if (targetOrigin && (!declared || declared === targetOrigin)) window.parent.postMessage(message, targetOrigin);
                 } catch (error) {}
-                window.parent.postMessage(message, targetOrigin);
             }
 
             window.shAuthPostMessage = notifyParent;
@@ -78,6 +80,8 @@
     var frame = document.getElementById('shAuthModalFrame');
     var closeButtons = modal.querySelectorAll('[data-auth-modal-close]');
     var previousFocus = null;
+    var returnUrl = '';
+    var mobileHome = new URL(modal.getAttribute('data-wap-home'), window.location.href);
     function isMobileModal() {
         return window.matchMedia('(max-width: 600px)').matches;
     }
@@ -108,25 +112,31 @@
         }
     }
 
-    function authLinkUrl(url, mode) {
-        var source;
+    function readerUrl(url) {
+        if (!url) return '';
         try {
-            source = new URL(url, window.location.href);
+            var target = new URL(url, window.location.href);
+            var origins = [window.location.origin, mobileHome.origin].concat(allowedAuthOrigins);
+            if ((target.protocol === 'http:' || target.protocol === 'https:') && origins.indexOf(target.origin) !== -1 &&
+                !target.username && !target.password && !authMode(target.href) && !/^#sh-login(?::|$)/.test(target.hash)) {
+                return target.href;
+            }
         } catch (error) {
-            return '';
+            // 目标地址无效时仍需正常打开弹窗。
         }
-        if (isAllowedAuthUrl(source.href)) return source.href;
-        if (source.origin !== window.location.origin) return '';
+        return '';
+    }
 
+    function authLinkUrl(url, mode) {
         var target = new URL(modal.getAttribute('data-' + mode + '-url'), window.location.href);
-        var extraParams = source.search.slice(1).split('&').filter(function (entry) {
-            if (!entry) return false;
-            var name = entry.split('=', 1)[0];
-            try {
-                name = decodeURIComponent(name.replace(/\+/g, ' '));
-            } catch (error) {}
-            return !/^(?:pbcode\/)?member\/(?:login|register)\/?$/i.test(name) &&
-                name !== 'auth_modal' && name !== 'auth_parent_origin' && name !== 'auth_message';
+        if (!url) return target.href;
+        var source = new URL(url, window.location.href);
+        if (source.origin !== window.location.origin && !isAllowedAuthUrl(source.href)) return '';
+        var extraParams = [];
+        // 旧路由使用 ?member/login/ 一类不带等号的查询段，保留原样。
+        ['bu', 'w', 'wap'].forEach(function (name) {
+            var value = source.searchParams.get(name) || new URL(frame.src).searchParams.get(name);
+            if (value) extraParams.push(name + '=' + encodeURIComponent(value));
         });
         if (extraParams.length) {
             target.search = target.search + (target.search ? '&' : '?') + extraParams.join('&');
@@ -136,17 +146,19 @@
 
     function setFrame(mode, url, message) {
         var fallback = modal.getAttribute('data-' + mode + '-url');
-        if (!isAllowedAuthUrl(url || fallback)) url = fallback;
+        var target = authLinkUrl(url || (!modal.hidden && frame.src !== 'about:blank' ? frame.src : ''), mode) || fallback;
         frame.title = mode === 'register' ? '注册账号' : '账号登录';
         frame.style.height = '';
         fitFrameToViewport();
-        frame.src = popupUrl(url || fallback, message || '');
+        frame.src = popupUrl(target, message || '', returnUrl);
     }
 
-    function openAuthModal(mode, url, message) {
+    function openAuthModal(mode, url, message, nextUrl) {
         mode = mode === 'register' ? 'register' : 'login';
         if (modal.hidden) {
             previousFocus = document.activeElement;
+            var backurl = url ? new URL(url, window.location.href).searchParams.get('backurl') : '';
+            returnUrl = readerUrl(nextUrl) || readerUrl(backurl) || (nextUrl === '' ? '' : window.location.href);
         }
         modal.hidden = false;
         modal.setAttribute('aria-hidden', 'false');
@@ -165,6 +177,7 @@
         document.documentElement.classList.remove('sh-auth-open');
         frame.src = 'about:blank';
         frame.style.height = '';
+        returnUrl = '';
         if (previousFocus && previousFocus.focus) previousFocus.focus();
     }
 
@@ -180,16 +193,31 @@
         window.visualViewport.addEventListener('resize', fitFrameToViewport);
     }
 
+    function requireFormLogin(event, form) {
+        if (!form || modal.contains(form) || !form.hasAttribute('data-auth-required')) return false;
+        event.preventDefault();
+        event.stopPropagation();
+        openAuthModal('login', undefined, '登录后即可发表评论。');
+        return true;
+    }
+
     document.addEventListener('click', function (event) {
+        if (event.defaultPrevented || event.button !== 0) return;
+        var submitControl = event.target.closest('button, input[type="submit"], input[type="image"]');
+        if (submitControl && /^(submit|image)$/.test(submitControl.type) && requireFormLogin(event, submitControl.form)) return;
         var link = event.target.closest('a[href]');
         if (!link || modal.contains(link)) return;
-        var mode = authMode(link.href);
+        var requiresAuth = link.hasAttribute('data-auth-required');
+        var mode = requiresAuth ? 'login' : authMode(link.href);
         if (!mode) return;
-        var url = authLinkUrl(link.href, mode);
-        if (!url) return;
+        if (!requiresAuth && !authLinkUrl(link.href, mode)) return;
         event.preventDefault();
-        openAuthModal(mode, url);
+        openAuthModal(mode, requiresAuth ? '' : link.href, '', requiresAuth ? link.href : undefined);
     });
+
+    document.addEventListener('submit', function (event) {
+        if (!event.defaultPrevented) requireFormLogin(event, event.target);
+    }, true);
 
     document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') closeAuthModal();
@@ -218,21 +246,41 @@
         } else if (message.type === 'sh-auth-switch' && (message.mode === 'login' || message.mode === 'register')) {
             setFrame(message.mode, message.url, message.message);
         } else if (message.type === 'sh-auth-login') {
-            var syncFrame = document.createElement('iframe');
-            syncFrame.setAttribute('aria-hidden', 'true');
-            syncFrame.tabIndex = -1;
-            syncFrame.style.cssText = 'position:absolute;width:1px;height:1px;left:-9999px;border:0;';
-            syncFrame.src = message.syncUrl || 'about:blank';
-            document.body.appendChild(syncFrame);
-            window.setTimeout(function () {
-                syncFrame.remove();
+            var landing = readerUrl(message.url) || returnUrl || window.location.href;
+            function completeLogin() {
                 closeAuthModal();
-                if (message.url) {
-                    window.location.assign(message.url);
-                } else {
-                    window.location.reload();
+                if (landing === window.location.href) window.location.reload();
+                else window.location.assign(landing);
+            }
+            try {
+                var sync = new URL(message.syncUrl, mobileHome.href);
+                var route = sync.search.split('&', 1)[0];
+                if (sync.origin === mobileHome.origin && sync.pathname === mobileHome.pathname &&
+                    /^\?login\/\d+\/[^/]+\/\d+\/$/.test(route)) {
+                    sync.search = route;
+                    // 保留现有会话同步，但不运行同步响应中的顶层跳转。
+                    var request = fetch(sync.href, {credentials: 'include', mode: 'no-cors', redirect: 'error'});
+                    Promise.race([request, new Promise(function (resolve) { window.setTimeout(resolve, 1600); })])
+                        .then(completeLogin, completeLogin);
+                    return;
                 }
-            }, 700);
+            } catch (error) {}
+            completeLogin();
         }
     });
+
+    function openLegacyLogin() {
+        var hash = window.location.hash;
+        if (hash !== '#sh-login' && hash.indexOf('#sh-login:') !== 0) return;
+        var context = new URLSearchParams(hash.slice('#sh-login:'.length));
+        var landing = readerUrl(context.get('return'));
+        var target = new URL(modal.getAttribute('data-login-url'), window.location.href);
+        ['bu', 'w', 'wap'].forEach(function (name) {
+            if (context.has(name)) target.search += '&' + name + '=' + encodeURIComponent(context.get(name));
+        });
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+        openAuthModal('login', target.href, '', landing || (context.has('bu') ? '' : window.location.href));
+    }
+    openLegacyLogin();
+    window.addEventListener('hashchange', openLegacyLogin);
 })();

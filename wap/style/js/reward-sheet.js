@@ -221,7 +221,11 @@
 
     function openSheet(tab) {
         if (!owner) {
-            if (loginUrl) window.location.assign(loginUrl);
+            if (typeof window.openAuthModal === 'function') {
+                window.openAuthModal('login', undefined, '登录后才能继续。');
+            } else if (loginUrl) {
+                window.location.assign(loginUrl);
+            }
             return;
         }
         if (!state.submitting) {

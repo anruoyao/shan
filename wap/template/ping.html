@@ -35,10 +35,11 @@ if($x==1){
 		</style>
         <div class="c mbl">
             <div class="f">
-                <form name="formcomment" id="formcomment" method="post" action="<?php echo pbcode('comment','add','','all').'&contentid='.$id;?>" onsubmit="return cgSubmit();">
+                <form name="formcomment" id="formcomment" method="post" action="<?php echo pbcode('comment','add','','all').'&contentid='.$id;?>"
+                    <?php if (!session('pboot_uid') && !\core\basic\Config::get('comment_anonymous')) { ?>data-auth-required="login"<?php } ?>>
                     <div class="txt">
                         <div class="words_box">
-                            <textarea name="comment" id="comment" required rows="6" cols="58" tabindex="2" title="书评内容" onchange="cgCount(this)" onkeyup="cgCount(this)"></textarea>
+                            <textarea name="comment" id="comment" required maxlength="360" rows="6" cols="58" tabindex="2" title="书评内容"></textarea>
                         </div>
                     </div>
                     <?php echo $checkcode;?>
@@ -49,6 +50,11 @@ if($x==1){
                         <div class="div_r">剩余字数：<b id="cgNum">360</b>/360</div>
                     </div>
                 </form>
+                <script>
+                document.getElementById('comment').addEventListener('input', function () {
+                    document.getElementById('cgNum').textContent = this.maxLength - this.value.length;
+                });
+                </script>
             </div>
         </div>
         <div class="recomment" id="recomment"></div>
