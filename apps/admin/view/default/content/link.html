@@ -8,7 +8,7 @@
         </ul>
         <div class="layui-tab-content">
             <div class="layui-tab-item layui-show">
-                <form action="{url./admin/Link/mod}" method="post" class="layui-form">
+                <form action="{url./admin/Link/mod}" method="post" class="layui-form" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <table class="layui-table">
                         <thead>
@@ -59,7 +59,7 @@
                 <div class="page">{$pagebar}</div>
             </div>
             <div class="layui-tab-item">
-                <form action="{url./admin/Link/add}" method="post" class="layui-form">
+                <form action="{url./admin/Link/add}" method="post" class="layui-form" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <div class="layui-form-item">
                         <label class="layui-form-label">分组</label>
@@ -118,7 +118,7 @@
         </ul>
         <div class="layui-tab-content">
             <div class="layui-tab-item layui-show">
-                <form action="{url./admin/Link/mod/id/'.[$get.id].'}{$backurl}" method="post" class="layui-form">
+                <form action="{url./admin/Link/mod/id/'.[$get.id].'}{$backurl}" method="post" class="layui-form" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <div class="layui-form-item">
                         <label class="layui-form-label">分组</label>

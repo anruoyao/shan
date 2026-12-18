@@ -11,6 +11,8 @@ namespace app\admin\controller\content;
 use core\basic\Controller;
 use app\admin\model\content\SingleModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class SingleController extends Controller
 {
 
@@ -174,7 +176,7 @@ class SingleController extends Controller
             $status = post('status', 'int');
             
             if (! $title) {
-                alert_back('单页内容标题不能为空！');
+                sh_site_notice_alert_back('单页内容标题不能为空！');
             }
             
             // 自动提起前一百个字符为描述
@@ -232,16 +234,19 @@ class SingleController extends Controller
                 
                 $this->log('修改单页内容' . $id . '成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('修改成功！', base64_decode($backurl));
+                    sh_site_notice_success('修改成功！', base64_decode($backurl));
                 } else {
                     $url='/admin/Single/index/mcode/1';
                     $x=$_SERVER['HTTP_REFERER'];
                     if(strstr($x,'f=inner')){
                         $url=$x;
                     }
-                    success('修改成功！', url($url));
+                    sh_site_notice_success('修改成功！', url($url));
                 }
             } else {
+                if (sh_site_notice_requested()) {
+                    sh_site_notice_error('未保存更改。');
+                }
                 location(- 1);
             }
         } else {

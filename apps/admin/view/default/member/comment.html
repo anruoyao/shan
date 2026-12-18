@@ -31,7 +31,7 @@
                 </div>
             </form>
             
-            <form action="{url./admin/MemberComment/mod}" method="post"  id="contentForm" name="contentForm" class="layui-form" onkeydown="if(event.keyCode==13) return false;">
+            <form action="{url./admin/MemberComment/mod}" method="post"  id="contentForm" name="contentForm" class="layui-form" onkeydown="if(event.keyCode==13) return false;" data-sh-notice-form>
 		  		<input type="hidden" name="formcheck" value="{$formcheck}" > 
 		  		<table class="layui-table">
 		  			<thead>
@@ -76,7 +76,7 @@
 		  		<div class="layui-btn-group">
                    
                     {if(check_level('del'))}
-			     		<button type="submit" name="submit" onclick="return setDelAction();" class="layui-btn layui-btn-sm">删除</button>
+                        <button type="submit" name="submit" onclick="return setDelAction(this);" class="layui-btn layui-btn-sm">删除</button>
 			     	{/if}
 			     	
 			     	{if(check_level('mod'))}
@@ -85,10 +85,16 @@
 			     	 {/if}
 		     	 </div>
 		     	<script>
-		     		function setDelAction(){
-		     			document.contentForm.action = "{url./admin/MemberComment/del}"; 
-		     			return confirm("您确定要删除选中的评论么？");
-		     		}
+                    function setDelAction(button){
+                        if (!confirm("您确定要删除选中的评论么？")) return false;
+                        var action = "{url./admin/MemberComment/del}";
+                        if ('formAction' in button) {
+                            button.formAction = action;
+                        } else {
+                            document.contentForm.action = action;
+                        }
+                        return true;
+                    }
 		     	</script>
 		     	{/if}
 		  	</form> 

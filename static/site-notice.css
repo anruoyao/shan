@@ -1,0 +1,106 @@
+.sh-site-notice {
+    --notice-accent: #236452;
+    position: fixed;
+    z-index: 2147483000;
+    top: max(18px, env(safe-area-inset-top));
+    right: max(20px, env(safe-area-inset-right));
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: min(390px, calc(100vw - 40px));
+    min-height: 50px;
+    padding: 10px 12px 10px 15px;
+    border: 1px solid #d5dfd9;
+    border-inline-start: 3px solid var(--notice-accent);
+    border-radius: 10px;
+    background: #fcfdfb;
+    color: #213b34;
+    box-shadow: 0 8px 26px rgb(24 47 39 / 14%);
+    font: 500 14px/1.55 "PingFang SC", "Microsoft YaHei", sans-serif;
+    text-align: start;
+    animation: sh-notice-in 170ms ease-out;
+}
+
+.sh-site-notice[hidden] {
+    display: none;
+}
+
+.sh-site-notice[data-kind="error"] {
+    --notice-accent: #a13d32;
+    background: #fffbf7;
+    border-color: #efd9cf;
+    border-inline-start-color: var(--notice-accent);
+    color: #602c24;
+}
+
+.sh-site-notice__icon {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    color: white;
+    background: var(--notice-accent);
+    font: 700 14px/22px "Segoe UI Symbol", sans-serif;
+    text-align: center;
+}
+
+.sh-site-notice__message {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.sh-site-notice__close {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: 400 21px/1 sans-serif;
+    cursor: pointer;
+}
+
+.sh-site-notice__close:hover,
+.sh-site-notice__close:focus-visible {
+    background: rgb(38 64 56 / 9%);
+    outline: 1px solid var(--notice-accent);
+}
+
+.sh-notice-fallback .sh-site-notice {
+    position: relative;
+    inset: auto;
+    margin: 28px auto;
+}
+
+.sh-site-notice__back {
+    flex: none;
+    color: var(--notice-accent);
+    text-decoration: underline;
+}
+
+form[data-sh-notice-form][aria-busy="true"] {
+    opacity: .72;
+}
+
+@media (max-width: 540px) {
+    .sh-site-notice {
+        inset-inline: 12px;
+        margin-inline: auto;
+        max-width: calc(100% - 24px);
+    }
+}
+
+@keyframes sh-notice-in {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sh-site-notice { animation: none; }
+}

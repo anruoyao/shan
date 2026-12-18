@@ -20,16 +20,18 @@
     <?php if($isMemberLayout || defined('READER_SUBSCRIPTION_LAYOUT')):?>
     <link rel="stylesheet" type="text/css" href="include/member/css/reader-pc.css?v=20261217-2dd2b4d" />
     <?php endif;?>
-    <script type="text/javascript" src="include/member/js/common.js?v=20261217-2dd2b4d"></script>
+    <script type="text/javascript" src="include/member/js/common.js?v=20261218-notice"></script>
     <script type="text/javascript" src="include/member/js/ajax.js?v=20261208"></script>
     <?php if(($GLOBALS['my'] ?? '')==='yc' || (($GLOBALS['my'] ?? '')==='look' && session('pboot_ucode'))):?>
     <script type="text/javascript">var authorCsrfToken = <?php echo json_encode(author_csrf_token());?>;</script>
     <?php endif;?>
     <?php if($isAuthPopup):?><script type="text/javascript" src="template/tpl/js/auth-modal.js?v=20261218" defer></script><?php endif;?>
     <?php if($isMemberLayout):?><script type="text/javascript" src="template/tpl/js/reader-rewards.js?v=20261217-2dd2b4d" defer></script><?php endif;?>
+    <?php require_once ROOT_PATH.'/include/site-notice.fun.php'; sh_site_notice_assets(); ?>
 </head>
 
 <body class="<?php echo $isFlatLayout?'author-v2':'';?> <?php echo $isMemberLayout?'member-v2':'';?> <?php echo $isAuthPopup?'auth-popup':'';?>">
+<?php sh_site_notice_noscript(); ?>
 <?php if($isFlatLayout):?>
     <?php echo author_topbar($isMemberLayout?'member':'author');?>
     <div class="aw-layout">

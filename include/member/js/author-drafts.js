@@ -166,6 +166,7 @@
                 var field = form.querySelector('[name="' + name + '"]');
                 if (field) field.addEventListener('input', schedule);
             });
+            var dirtyBeforeSubmit = false;
             form.addEventListener('submit', function (event) {
                 if (event.defaultPrevented) return;
                 if (waitingToSubmit || (saving && !config.draftId)) {
@@ -180,9 +181,14 @@
                     });
                     return;
                 }
+                if (!submitted) dirtyBeforeSubmit = dirty;
                 submitted = true;
                 window.clearTimeout(timer);
                 dirty = false;
+            });
+            form.addEventListener('sh-site-notice:failed', function () {
+                submitted = false;
+                if (dirtyBeforeSubmit) schedule();
             });
             window.addEventListener('pagehide', function () {
                 if (dirty && !saving) save();

@@ -26,13 +26,14 @@ class MessageController extends Controller
     public function index()
     {
         if ($_POST) {
+            require_once ROOT_PATH . '/include/site-notice.fun.php';
             
             if ($this->config('message_status') === '0') {
                 error('系统已经关闭留言功能，请到后台开启再试！');
             }
             
             if (time() - session('lastsub') < 10) {
-                alert_back('您提交太频繁了，请稍后再试！');
+                sh_site_notice_error('您提交太频繁了，请稍后再试！');
             }
             
             // 需登录
@@ -48,17 +49,17 @@ class MessageController extends Controller
             $checkcode = strtolower(post('checkcode', 'var'));
             if ($this->config('message_check_code') !== '0') {
                 if (! $checkcode) {
-                    alert_back('验证码不能为空！');
+                    sh_site_notice_error('验证码不能为空！');
                 }
                 
                 if ($checkcode != session('checkcode')) {
-                    alert_back('验证码错误！');
+                    sh_site_notice_error('验证码错误！');
                 }
             }
             
             // 读取字段
             if (! $form = $this->model->getFormField(1)) {
-                alert_back('留言表单不存在任何字段，请核对后重试！');
+                sh_site_notice_error('留言表单不存在任何字段，请核对后重试！');
             }
             
             // 接收数据
@@ -70,7 +71,7 @@ class MessageController extends Controller
                 }
                 $field_data = preg_replace_r('/pboot:if/i', '', $field_data);
                 if ($value->required && ! $field_data) {
-                    alert_back($value->description . '不能为空！');
+                    sh_site_notice_error($value->description . '不能为空！');
                 } else {
                     $data[$value->name] = $field_data;
                     $mail_body .= $value->description . '：' . $field_data . '<br>';
@@ -100,10 +101,14 @@ class MessageController extends Controller
                     $mail_body .= '<br>来自网站 ' . get_http_url() . ' （' . date('Y-m-d H:i:s') . '）';
                     sendmail($this->config(), $this->config('message_send_to'), $mail_subject, $mail_body);
                 }
-                alert_location('提交成功！', '-1', 1);
+                if (sh_site_notice_legacy_json()) {
+                    alert_location('提交成功！', '-1', 1);
+                }
+                $back = sh_site_notice_target($_SERVER['HTTP_REFERER'] ?? '') ?: pcbase();
+                sh_site_notice_success('提交成功！', $back, 1);
             } else {
                 $this->log('留言提交失败！');
-                alert_back('提交失败！');
+                sh_site_notice_error('提交失败！');
             }
         } else {
             alert_back('提交失败，请使用POST方式提交！');

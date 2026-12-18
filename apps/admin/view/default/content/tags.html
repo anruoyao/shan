@@ -89,7 +89,7 @@
 	  		<div class="page">{$pagebox3}</div>
 	  	</div>
 	  	<div class="layui-tab-item">
-	  		 <form action="{url./admin/Tags/add}" method="post" class="layui-form">
+             <form action="{url./admin/Tags/add}" method="post" class="layui-form" data-sh-notice-form>
 	  		 	<input type="hidden" name="formcheck" value="{$formcheck}" > 
 
                 <div class="layui-form-item">
@@ -174,7 +174,7 @@
 		  </ul>
 		  <div class="layui-tab-content">
 		  	<div class="layui-tab-item layui-show">
-		  		 <form action="{url./admin/Tags/mod/id/'.[$get.id].'}{$backurl}" method="post" class="layui-form">
+                 <form action="{url./admin/Tags/mod/id/'.[$get.id].'}{$backurl}" method="post" class="layui-form" data-sh-notice-form>
 		  		 	<input type="hidden" name="formcheck" value="{$formcheck}" > 
 
 	                <div class="layui-form-item">
@@ -211,7 +211,7 @@
 			  </ul>
 			  <div class="layui-tab-content">
 			  	<div class="layui-tab-item layui-show">
-			  		 <form action="{url./admin/Tags/mod/id2/'.[$get.id2].'}{$backurl}" method="post" class="layui-form">
+                     <form action="{url./admin/Tags/mod/id2/'.[$get.id2].'}{$backurl}" method="post" class="layui-form" data-sh-notice-form>
 			  		 	<input type="hidden" name="formcheck" value="{$formcheck}" > 
 
 		                <div class="layui-form-item">
@@ -242,7 +242,7 @@
 			  </ul>
 			  <div class="layui-tab-content">
 			  	<div class="layui-tab-item layui-show">
-			  		 <form action="{url./admin/Tags/mod/id3/'.[$get.id3].'}{$backurl}" method="post" class="layui-form">
+                     <form action="{url./admin/Tags/mod/id3/'.[$get.id3].'}{$backurl}" method="post" class="layui-form" data-sh-notice-form>
 			  		 	<input type="hidden" name="formcheck" value="{$formcheck}" > 
 
 		                <div class="layui-form-item">

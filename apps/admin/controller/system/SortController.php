@@ -3,6 +3,8 @@ namespace app\admin\controller\system;
 use core\basic\Controller;
 use core\basic\Config;
 use core\basic\Model;
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class SortController extends Controller
 {
 	public function index(){
@@ -707,7 +709,7 @@ class SortController extends Controller
 			$id_=post('id_');
 			$zt_=post('zt_');
 			if(!$id_ || !$zt_){
-				error('请勾选专题分类！',$go2url);
+				sh_site_notice_error('请勾选专题分类！',$go2url);
 			}
 			foreach($zt_ as $xx){
 				$zt.=$xx.',';
@@ -728,7 +730,7 @@ class SortController extends Controller
 					$dsql->amd("insert into ay_ztlist ($x1) values ($x2)");
 				}
 			}
-			success('设置成功！',$go2url);
+			sh_site_notice_success('设置成功！',$go2url);
 		}
         if($_POST){
         	$submit=post('submit');
@@ -753,9 +755,9 @@ class SortController extends Controller
                         	}
                         	$dsql->amd("update $x set sorting=$v where $idx=$k limit 1");
                         }
-                        success('修改成功！',-1);
+                        sh_site_notice_success('修改成功！',-1);
                     }else{
-                        alert_back('排序失败，无任何内容！');
+                        sh_site_notice_alert_back('排序失败，无任何内容！');
                     }
                     break;
                 case 'del':
@@ -789,12 +791,12 @@ class SortController extends Controller
 			        		$dsql->amd("update ay_697_content set cjon=0,chapter=$count,update_time=0 where id=$id limit 1");
                         }
                         if($o){
-                        	success('删除成功！',-1);
+                            sh_site_notice_success('删除成功！',-1);
                         }else{
-                        	error('部分项目删除失败...',-1);
+                            sh_site_notice_error('部分项目删除失败...',-1);
                         }
                     }else{
-                        alert_back('请选择要删除的项目！');
+                        sh_site_notice_alert_back('请选择要删除的项目！');
                     }
                     break;
                 case 'status_1':
@@ -1358,11 +1360,11 @@ class SortController extends Controller
 	            $vip_xxx=gpvar('vip_xxx');
 	            
 	            if (! $scode) {
-	                alert_back('内容分类不能为空！');
+	                sh_site_notice_alert_back('内容分类不能为空！');
 	            }
 	            
 	            if (! $title) {
-	                alert_back('文章标题不能为空！');
+	                sh_site_notice_alert_back('文章标题不能为空！');
 	            }
 	            
 	            if ($filename && ! preg_match('/^[a-zA-Z0-9\-]+$/', $filename)) {
@@ -1473,16 +1475,16 @@ class SortController extends Controller
 		            	$backurl='?p=/Sort/index/scode/'.$scode;
 		            }
 		            $backurl=str_replace('&amp;','&',$backurl);
-					success('修改成功！',$backurl);
+					sh_site_notice_success('修改成功！',$backurl);
 	    		}else{
-					error('修改失败...',-1);
+					sh_site_notice_error('修改失败...',-1);
 	    		}
 	    	}else{
 	            $xtitle=gpvar('xtitle');
 	            $content=$_POST['content'];
 	            $content=preg_replace('/<(p|P)(.*?)>/','<p>',$content);
 	            if (!$xtitle) {
-	                alert_back('章节名称不能为空！');
+	                sh_site_notice_alert_back('章节名称不能为空！');
 	            }
 
 	            $content=str_replace('\\','\\\\',$content);
@@ -1507,7 +1509,7 @@ class SortController extends Controller
 	            	$backurl='?p=/Sort/index/id/'.$id;
 	            }
 	            $backurl=str_replace('&amp;','&',$backurl);
-				success('修改成功！',$backurl);
+				sh_site_notice_success('修改成功！',$backurl);
 	    	}
         }
         if($pan){
@@ -1704,7 +1706,7 @@ class SortController extends Controller
 	            $x=$dsql->one("select id from ay_content where title='$title' limit 1",1);
 	            $o=$x[id];
 	            if($o){
-	            	alert_back('内容重复！标题为“'.$title.'”的内容已经存在...');
+	                sh_site_notice_alert_back('内容重复！标题为“'.$title.'”的内容已经存在...');
 	            }
 	            $titlecolor=gpvar('titlecolor');
 	            $subtitle=gpvar('subtitle');
@@ -1753,10 +1755,10 @@ class SortController extends Controller
 	            	$zt=','.$zt.',';
 	            }
 	            if (! $scode) {
-	                alert_back('内容分类不能为空！');
+	                sh_site_notice_alert_back('内容分类不能为空！');
 	            }
 	            if (! $title) {
-	                alert_back('文章标题不能为空！');
+	                sh_site_notice_alert_back('文章标题不能为空！');
 	            }
 	            if ($filename && ! preg_match('/^[a-zA-Z0-9\-]+$/', $filename)) {
 	                // alert_back('内容URL名称只允许字母、数字、横线组成!');
@@ -1894,16 +1896,16 @@ class SortController extends Controller
 		            	$backurl='?p=/Sort/index/scode/'.$x;
 		            }
 		            $backurl=str_replace('&amp;','&',$backurl);
-					success('修改成功！',$backurl);
+					sh_site_notice_success('修改成功！',$backurl);
 	    		}else{
-					error('修改失败...',-1);
+					sh_site_notice_error('修改失败...',-1);
 	    		}
 	    	}else{
 	            $xtitle=gpvar('xtitle');
 	            $content=$_POST['content'];
 	            $content=preg_replace('/<(p|P)(.*?)>/','<p>',$content);
 	            if (!$xtitle) {
-	                alert_back('章节名称不能为空！');
+	                sh_site_notice_alert_back('章节名称不能为空！');
 	            }
 
 	            $content=str_replace('\\','\\\\',$content);
@@ -1935,9 +1937,9 @@ class SortController extends Controller
 		            	$backurl='?p=/Sort/index/id/'.$chapter;
 		            }
 		            $backurl=str_replace('&amp;','&',$backurl);
-					success('修改成功！',$backurl);
+					sh_site_notice_success('修改成功！',$backurl);
 	    		}else{
-					error('修改失败...',-1);
+					sh_site_notice_error('修改失败...',-1);
 	    		}
 	    	}
         }

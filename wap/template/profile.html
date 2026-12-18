@@ -1,4 +1,6 @@
 <?php
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+sh_site_notice_flash();
 $profile = $sh_reader_profile;
 $is_author = $profile['type'] === 'author';
 $is_user = $profile['type'] === 'user';
@@ -18,8 +20,10 @@ $is_directory = $profile['type'] === 'team' && !$profile['id'];
     <link rel="stylesheet" href="style/css/reader-ui.css?v=20261209a">
     <link rel="stylesheet" href="style/css/reader-nav.css?v=20261129c">
     <script src="style/js/reader-ui.js?v=20261209a" defer></script>
+    <?php sh_site_notice_assets(); ?>
 </head>
 <body class="ru-page ru-page--profile">
+<?php sh_site_notice_noscript(); ?>
 <main class="ru-main ru-profile">
     <header class="ru-profile-topbar"><a href="<?php echo sh_reader_e(rtrim(wapbase('all'), '/') . '/');?>" data-ru-back aria-label="返回"><?php echo sh_reader_icon('back');?></a><span><?php echo $is_directory ? '编辑与团队' : $profile_label;?></span><a href="<?php echo sh_reader_e(sh_reader_member_url('index'));?>"<?php if (!session('pboot_ucode')) { ?> data-auth-required="login"<?php } ?> aria-label="个人中心"><?php echo sh_reader_icon('user');?></a></header>
     <section class="ru-profile-hero" aria-labelledby="ru-profile-name">

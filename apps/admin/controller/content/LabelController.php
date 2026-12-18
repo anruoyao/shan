@@ -11,6 +11,8 @@ namespace app\admin\controller\content;
 use core\basic\Controller;
 use app\admin\model\content\LabelModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class LabelController extends Controller
 {
 
@@ -33,7 +35,7 @@ class LabelController extends Controller
                     $this->model->modValue($key, $data);
                 }
             }
-            success('修改成功！', url('admin/Label/index'));
+            sh_site_notice_success('修改成功！', url('admin/Label/index'));
         }
         $this->assign('list', true);
         $this->assign('labels', $this->model->getList());
@@ -50,20 +52,20 @@ class LabelController extends Controller
             $type = post('type');
             
             if (! $name) {
-                alert_back('标签名称不能为空！');
+                sh_site_notice_alert_back('标签名称不能为空！');
             }
             
             if (! $description) {
-                alert_back('标题描述不能为空！');
+                sh_site_notice_alert_back('标题描述不能为空！');
             }
             
             if (! $type) {
-                alert_back('标签类型不能为空！');
+                sh_site_notice_alert_back('标签类型不能为空！');
             }
             
             // 检查标签名称
             if ($this->model->checkLabel("name='$name'")) {
-                alert_back('该自定义标签称已经存在，不能再使用！');
+                sh_site_notice_alert_back('该自定义标签称已经存在，不能再使用！');
             }
             
             // 构建数据
@@ -80,13 +82,13 @@ class LabelController extends Controller
             if ($this->model->addLabel($data)) {
                 $this->log('修改自定义标签' . $name . '成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('新增成功！', base64_decode($backurl));
+                    sh_site_notice_success('新增成功！', base64_decode($backurl));
                 } else {
-                    success('新增成功！', url('admin/Label/index' . get_tab('t2'), false));
+                    sh_site_notice_success('新增成功！', url('admin/Label/index' . get_tab('t2'), false));
                 }
             } else {
                 $this->log('新增自定义标签' . $name . '失败！');
-                error('新增失败！', url('admin/Label/index' . get_tab('t2'), false));
+                sh_site_notice_error('新增失败！', url('admin/Label/index' . get_tab('t2'), false));
             }
         }
     }
@@ -99,7 +101,7 @@ class LabelController extends Controller
         }
         if ($this->model->delLabel($id)) {
             $this->log('删除自定义标签' . $id . '成功！');
-            success('删除成功！', url('admin/Label/index' . get_tab('t2'), false));
+            sh_site_notice_success('删除成功！', url('admin/Label/index' . get_tab('t2'), false));
         } else {
             $this->log('删除自定义标签' . $id . '失败！');
             error('删除失败！', - 1);
@@ -110,7 +112,7 @@ class LabelController extends Controller
     public function mod()
     {
         if (! $id = get('id', 'int')) {
-            error('传递的参数值错误！', - 1);
+            sh_site_notice_error('传递的参数值错误！', - 1);
         }
         
         // 修改操作
@@ -121,20 +123,20 @@ class LabelController extends Controller
             $type = post('type');
             
             if (! $name) {
-                alert_back('标签名称不能为空！');
+                sh_site_notice_alert_back('标签名称不能为空！');
             }
             
             if (! $description) {
-                alert_back('标签描述不能为空！');
+                sh_site_notice_alert_back('标签描述不能为空！');
             }
             
             if (! $type) {
-                alert_back('标签类型不能为空！');
+                sh_site_notice_alert_back('标签类型不能为空！');
             }
             
             // 检查标签名称
             if ($this->model->checkLabel("name='$name' AND id<>$id")) {
-                alert_back('该自定义标签名称已经存在，不能再使用！');
+                sh_site_notice_alert_back('该自定义标签名称已经存在，不能再使用！');
             }
             
             // 构建数据
@@ -148,8 +150,11 @@ class LabelController extends Controller
             // 执行添加
             if ($this->model->modLabel($id, $data)) {
                 $this->log('修改自定义标签字段' . $id . '成功！');
-                success('修改成功！', url('admin/Label/index' . get_tab('t2'), false));
+                sh_site_notice_success('修改成功！', url('admin/Label/index' . get_tab('t2'), false));
             } else {
+                if (sh_site_notice_requested()) {
+                    sh_site_notice_error('未保存更改。');
+                }
                 location(- 1);
             }
         } else {

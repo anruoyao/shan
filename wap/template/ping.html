@@ -35,7 +35,7 @@ if($x==1){
 		</style>
         <div class="c mbl">
             <div class="f">
-                <form name="formcomment" id="formcomment" method="post" action="<?php echo pbcode('comment','add','','all').'&contentid='.$id;?>"
+                <form name="formcomment" id="formcomment" method="post" action="<?php echo pbcode('comment','add','','all').'&contentid='.$id;?>" data-sh-notice-form
                     <?php if (!session('pboot_uid') && !\core\basic\Config::get('comment_anonymous')) { ?>data-auth-required="login"<?php } ?>>
                     <div class="txt">
                         <div class="words_box">

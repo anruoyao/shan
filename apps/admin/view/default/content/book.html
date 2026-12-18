@@ -181,14 +181,14 @@
                     </div>
                     <div class="layui-btn-group">
                         {if(check_level('mod'))}
-                        <button type="submit" name="submit" value="copy" class="layui-btn layui-btn-sm">复制</button>
-                        <button type="submit" name="submit" value="move" class="layui-btn layui-btn-sm">移动</button>
+                        <button type="submit" name="submit" value="copy" class="layui-btn layui-btn-sm" data-sh-notice-submit>复制</button>
+                        <button type="submit" name="submit" value="move" class="layui-btn layui-btn-sm" data-sh-notice-submit>移动</button>
                         {/if}
                         {if(check_level('del'))}
-                        <button type="submit" name="submit" onclick="return setDelAction();" class="layui-btn layui-btn-sm">批量删除</button>
+                        <button type="submit" name="submit" onclick="return setDelAction(this);" class="layui-btn layui-btn-sm" data-sh-notice-submit>批量删除</button>
                         {/if}
                         {if(check_level('mod'))}
-                        <button type="submit" name="submit" value="sorting" class="layui-btn layui-btn-sm">保存排序</button>
+                        <button type="submit" name="submit" value="sorting" class="layui-btn layui-btn-sm" data-sh-notice-submit>保存排序</button>
                         {if([$baidu_zz_token])}
                         <button type="submit" name="submit" value="baiduzz" class="layui-btn layui-btn-sm">百度普通推送</button>
                         {/if}
@@ -198,10 +198,16 @@
                         {/if}
                     </div>
                     <script>
-                        function setDelAction(){
-			     			document.contentForm.action = "{url./admin/Content/del}"; 
-			     			return confirm("您确定要删除选中的内容么？");
-			     		}
+                        function setDelAction(button){
+                            if (!confirm("您确定要删除选中的内容么？")) return false;
+                            var action = "{url./admin/Content/del}";
+                            if ('formAction' in button) {
+                                button.formAction = action;
+                            } else {
+                                document.contentForm.action = action;
+                            }
+                            return true;
+                        }
 			     	</script>
                     <div class="page">
                         {$pagebar}
@@ -209,7 +215,7 @@
                 </form>
             </div>
             <div class="layui-tab-item">
-                <form action="{url./admin/Content/add/mcode/'.get('mcode').'}" method="post" class="layui-form" lay-filter="content" id="edit">
+                <form action="{url./admin/Content/add/mcode/'.get('mcode').'}" method="post" class="layui-form" lay-filter="content" id="edit" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <div class="layui-tab">
                         <ul class="layui-tab-title">
@@ -478,7 +484,7 @@
         </ul>
         <div class="layui-tab-content">
             <div class="layui-tab-item layui-show">
-                <form action="{url./admin/Content/mod/id/'.[$get.id].'}{$backurl}" method="post" class="layui-form" id="edit">
+                <form action="{url./admin/Content/mod/id/'.[$get.id].'}{$backurl}" method="post" class="layui-form" id="edit" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <div class="layui-tab">
                         <ul class="layui-tab-title">

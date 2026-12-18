@@ -11,6 +11,8 @@ namespace app\admin\controller\system;
 use core\basic\Controller;
 use app\admin\model\system\TypeModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class TypeController extends Controller
 {
 
@@ -55,15 +57,15 @@ class TypeController extends Controller
             }
             
             if (! $name) {
-                alert_back('类型名不能为空！');
+                sh_site_notice_alert_back('类型名不能为空！');
             }
             
             if (! $item) {
-                alert_back('类型项名称不能为空！');
+                sh_site_notice_alert_back('类型项名称不能为空！');
             }
             
             if (is_null($value)) {
-                alert_back('类型项值不能为空！');
+                sh_site_notice_alert_back('类型项值不能为空！');
             }
             
             // 构建数据
@@ -81,13 +83,13 @@ class TypeController extends Controller
             if ($this->model->addType($data)) {
                 $this->log('新增类型' . $tcode . '-' . $item . '成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('新增成功！', base64_decode($backurl));
+                    sh_site_notice_success('新增成功！', base64_decode($backurl));
                 } else {
-                    success('新增成功！', url('/admin/Type/index'));
+                    sh_site_notice_success('新增成功！', url('/admin/Type/index'));
                 }
             } else {
                 $this->log('新增类型' . $tcode . '-' . $item . '失败！');
-                error('新增失败！', - 1);
+                sh_site_notice_error('新增失败！', - 1);
             }
         }
     }
@@ -115,7 +117,7 @@ class TypeController extends Controller
     public function mod()
     {
         if (! $id = get('id', 'int')) {
-            error('传递的参数值错误！', - 1);
+            sh_site_notice_error('传递的参数值错误！', - 1);
         }
         
         // 修改操作
@@ -127,15 +129,15 @@ class TypeController extends Controller
             $sorting = post('sorting', 'int');
             
             if (! $name) {
-                alert_back('类型名不能为空！');
+                sh_site_notice_alert_back('类型名不能为空！');
             }
             
             if (! $item) {
-                alert_back('类型项名称不能为空！');
+                sh_site_notice_alert_back('类型项名称不能为空！');
             }
             
             if (is_null($value)) {
-                alert_back('类型项值不能为空！');
+                sh_site_notice_alert_back('类型项值不能为空！');
             }
             
             // 构建数据
@@ -151,11 +153,14 @@ class TypeController extends Controller
             if ($this->model->modType($id, $data)) {
                 $this->log('修改类型项' . $id . '成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('修改成功！', base64_decode($backurl));
+                    sh_site_notice_success('修改成功！', base64_decode($backurl));
                 } else {
-                    success('修改成功！', url('/admin/Type/index'));
+                    sh_site_notice_success('修改成功！', url('/admin/Type/index'));
                 }
             } else {
+                if (sh_site_notice_requested()) {
+                    sh_site_notice_error('未保存更改。');
+                }
                 location(- 1);
             }
         } else {

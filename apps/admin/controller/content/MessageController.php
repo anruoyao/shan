@@ -11,6 +11,8 @@ namespace app\admin\controller\content;
 use core\basic\Controller;
 use app\admin\model\content\MessageModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class MessageController extends Controller
 {
 
@@ -59,7 +61,7 @@ class MessageController extends Controller
     public function mod()
     {
         if (! $id = get('id', 'int')) {
-            error('传递的参数值错误！', - 1);
+            sh_site_notice_error('传递的参数值错误！', - 1);
         }
         
         // 单独修改状态
@@ -88,11 +90,14 @@ class MessageController extends Controller
             if ($this->model->modMessage($id, $data)) {
                 $this->log('修改留言' . $id . '成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('修改成功！', base64_decode($backurl));
+                    sh_site_notice_success('修改成功！', base64_decode($backurl));
                 } else {
-                    success('修改成功！', url('/admin/Message/index'));
+                    sh_site_notice_success('修改成功！', url('/admin/Message/index'));
                 }
             } else {
+                if (sh_site_notice_requested()) {
+                    sh_site_notice_error('未保存更改。');
+                }
                 location(- 1);
             }
         } else {

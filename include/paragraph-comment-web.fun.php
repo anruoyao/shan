@@ -138,6 +138,7 @@ function sh_paragraph_web_display($dsql, bool $wap): string
 
 function sh_paragraph_web_publish($dsql, bool $wap): void
 {
+    require_once ROOT_PATH . '/include/site-notice.fun.php';
     $xid = sh_paragraph_id($_GET['xid'] ?? $_POST['xid'] ?? null);
     $idx = sh_paragraph_id($_POST['idx'] ?? null, 1, SH_PARAGRAPH_COMMENT_DELETED_BIT - 1);
     $url = $xid && $idx ? pbcode('article', $xid) . '#xidcmt_' . $xid . '_' . $idx : './';
@@ -147,11 +148,15 @@ function sh_paragraph_web_publish($dsql, bool $wap): void
             throw new ShParagraphCommentException('章节或段落参数有误', 400);
         }
         sh_paragraph_web_check_chapter($dsql, $xid, $wap);
-        sh_paragraph_publish($dsql, $xid, $idx, $uid, $_POST['comment'] ?? '', 360, $_FILES['image'] ?? null);
     } catch (ShParagraphCommentException $exception) {
         error($exception->getMessage(), $url, 3);
     }
-    success('评论已发表', $url, 3);
+    try {
+        sh_paragraph_publish($dsql, $xid, $idx, $uid, $_POST['comment'] ?? '', 360, $_FILES['image'] ?? null);
+    } catch (ShParagraphCommentException $exception) {
+        sh_site_notice_error($exception->getMessage(), $url, 3);
+    }
+    sh_site_notice_success('评论已发表', $url, 3);
 }
 
 function sh_paragraph_web_thread($dsql, bool $wap): void
@@ -182,6 +187,7 @@ function sh_paragraph_web_thread($dsql, bool $wap): void
     if (!$isPost && in_array($_GET['go'] ?? '', array('go', 'del'), true)) {
         exit('reload');
     }
+    require_once ROOT_PATH . '/include/site-notice.fun.php';
     $url = 'ajax.php?my=hf&pp=1&id=' . $id;
     $back = $idx ? pbcode('article', $xid) . '#xidcmt_' . $xid . '_' . $idx : 'ajax.php?my=chapter_discussion&xid=' . $xid;
     $message = '';
@@ -199,10 +205,16 @@ function sh_paragraph_web_thread($dsql, bool $wap): void
             } else {
                 sh_paragraph_reply_save($dsql, $id, $replyTo, $uid, $_POST['text'] ?? null, $xid, $idx);
             }
+            if (!sh_site_notice_legacy_json()) {
+                sh_site_notice_success(isset($_POST['delete_reply']) ? '回复已删除' : '回复已发表', $url);
+            }
             header('Location: ' . $url, true, 303);
             exit;
         } catch (ShParagraphCommentException $exception) {
             $message = $exception->getMessage();
+            if (sh_site_notice_requested()) {
+                sh_site_notice_error($message);
+            }
         }
     }
     $images = sh_paragraph_images($dsql, array($id));
@@ -214,9 +226,13 @@ function sh_paragraph_web_thread($dsql, bool $wap): void
     }
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: private, no-store');
-    echo '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        . '<title>评论回复</title><style>body{margin:0;background:#f7f5f1;color:#292623;font:16px/1.6 system-ui,sans-serif}main{max-width:720px;margin:24px auto;padding:0 16px}article,form{background:#fff;padding:16px;margin:12px 0;border-radius:10px}time{font-size:.85rem;color:#626262}p,blockquote{white-space:pre-wrap;overflow-wrap:anywhere}blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #c5b7a5;color:#56514b}a{color:#843c32}textarea{display:block;width:100%;box-sizing:border-box;font:inherit;margin:8px 0;padding:8px}button{font:inherit;padding:6px 18px}nav{display:flex;gap:16px}</style><main>'
-        . '<a href="' . sh_paragraph_web_escape($back) . '">返回' . ($idx ? '段评' : '本章说') . '</a><h1>评论回复</h1>'
+    sh_site_notice_flash();
+    echo '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+        . '<title>评论回复</title><style>body{margin:0;background:#f7f5f1;color:#292623;font:16px/1.6 system-ui,sans-serif}main{max-width:720px;margin:24px auto;padding:0 16px}article,form{background:#fff;padding:16px;margin:12px 0;border-radius:10px}time{font-size:.85rem;color:#626262}p,blockquote{white-space:pre-wrap;overflow-wrap:anywhere}blockquote{margin:8px 0;padding-left:12px;border-left:3px solid #c5b7a5;color:#56514b}a{color:#843c32}textarea{display:block;width:100%;box-sizing:border-box;font:inherit;margin:8px 0;padding:8px}button{font:inherit;padding:6px 18px}nav{display:flex;gap:16px}</style>';
+    sh_site_notice_assets();
+    echo '</head><body>';
+    sh_site_notice_noscript();
+    echo '<main><a href="' . sh_paragraph_web_escape($back) . '">返回' . ($idx ? '段评' : '本章说') . '</a><h1>评论回复</h1>'
         . '<article><strong>' . sh_paragraph_web_name($root['nickname']) . '</strong> <time>' . sh_paragraph_web_escape($root['update_time']) . '</time>'
         . ($root['comment'] === '' ? '' : '<p>' . sh_paragraph_web_text($root['comment']) . '</p>') . sh_paragraph_web_image($images[$id] ?? null) . '</article>';
     if ($message !== '') {
@@ -224,7 +240,7 @@ function sh_paragraph_web_thread($dsql, bool $wap): void
     }
     if ($uid && (!$replyTo || $quote)) {
         $action = $url . ($replyTo ? '&reply_to=' . $replyTo : '');
-        echo '<form method="post" id="reply" action="' . sh_paragraph_web_escape($action) . '"><input type="hidden" name="paragraph_csrf" value="'
+        echo '<form method="post" id="reply" action="' . sh_paragraph_web_escape($action) . '" data-sh-notice-form><input type="hidden" name="paragraph_csrf" value="'
             . sh_paragraph_web_escape(sh_paragraph_web_token()) . '">';
         if ($quote) {
             echo '<blockquote>' . sh_paragraph_web_name($quote['nickname']) . '：' . sh_paragraph_web_text($quote['comment']) . '</blockquote> '
@@ -253,7 +269,7 @@ function sh_paragraph_web_thread($dsql, bool $wap): void
         if ($uid && $uid === (int) $row['uid']) {
             $deleteUrl = $url . ($before ? '&before=' . $before : '');
             echo '<form method="post" action="' . sh_paragraph_web_escape($deleteUrl)
-                . '"><input type="hidden" name="paragraph_csrf" value="' . sh_paragraph_web_escape(sh_paragraph_web_token())
+                . '" data-sh-notice-form><input type="hidden" name="paragraph_csrf" value="' . sh_paragraph_web_escape(sh_paragraph_web_token())
                 . '"><button name="delete_reply" value="' . (int) $row['reid'] . '">删除回复</button></form>';
         }
         echo '</article>';
@@ -265,6 +281,6 @@ function sh_paragraph_web_thread($dsql, bool $wap): void
     if (count($replies) > 20) {
         echo '<a href="' . sh_paragraph_web_escape($url . '&before=' . (int) $replies[19]['reid']) . '">更早回复</a>';
     }
-    echo '</nav></main></html>';
+    echo '</nav></main></body></html>';
     exit;
 }

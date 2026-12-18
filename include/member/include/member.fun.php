@@ -36,6 +36,10 @@ function author_csrf_valid(){
 function author_require_csrf(){
 	if(!author_csrf_valid()){
 		http_response_code(403);
+		if(($_SERVER['HTTP_X_SHBOOK_NOTICE'] ?? '')==='1'){
+			require_once dirname(__DIR__,2).'/site-notice.fun.php';
+			if(sh_site_notice_requested()) sh_site_notice_error('请求验证失败，请刷新页面后重试！');
+		}
 		error('请求验证失败，请刷新页面后重试！',-1,3);
 	}
 }
@@ -2708,13 +2712,14 @@ function yc_fun(){
 }
 function yc_add_fun($uid,$book){
     global $dsql;
+    require_once dirname(__DIR__,2).'/site-notice.fun.php';
     $title=trim(strip_tags(author_post_text('yctitle')));
     $content=str_replace(array('script','iframe','href','src'),'',author_post_text('yccontent'));
     $scode=author_object_id($_POST['ycscode'] ?? null);
     $bookId=(int)($book['id'] ?? 0);
     if(!$title || !$content || !$scode || ($bookId && author_object_id($_POST['ycid'] ?? null)!==$bookId)){
         $dsql->query('ROLLBACK');
-        error('数据有误！',-1,3);
+        sh_site_notice_error('数据有误！',-1,3);
     }
 
     $member=$dsql->one("select sign,nickname from ay_member where ucode=$uid limit 1",1);
@@ -2724,7 +2729,7 @@ function yc_add_fun($uid,$book){
         $duplicate=$dsql->query("select xid from ay_article where id=$bookId and xtitle=$sqlTitle limit 1")->fetch_assoc();
         if($duplicate){
             $dsql->query('ROLLBACK');
-            error('已存在相同标题！',-1,3);
+            sh_site_notice_error('已存在相同标题！',-1,3);
         }
         $publishAt=trim(strip_tags(author_post_text('ycupdate')));
         if($publishAt!==''){
@@ -2733,7 +2738,7 @@ function yc_add_fun($uid,$book){
                 ?DateTimeImmutable::createFromFormat('!'.$format,$publishAt):false;
             if(!$scheduled || $scheduled->format($format)!==$publishAt || (int)$scheduled->format('Y')<1000){
                 $dsql->query('ROLLBACK');
-                error('预约时间格式有误！',-1,3);
+                sh_site_notice_error('预约时间格式有误！',-1,3);
             }
             $publishAt=$scheduled->format('Y-m-d H:i:s');
         }
@@ -2761,7 +2766,7 @@ function yc_add_fun($uid,$book){
             select id,$sqlTitle,$sqlContent,255,$status,0,0,0,0,0,$sqlAuthorSay$publicationValue from ay_content where id=$bookId and uid=$uid");
         if(!$ok){
             $dsql->query('ROLLBACK');
-            error('发布失败！',-1,3);
+            sh_site_notice_error('发布失败！',-1,3);
         }
         $xid=$dsql->insertId();
         if($publishAt!==''){
@@ -2770,7 +2775,7 @@ function yc_add_fun($uid,$book){
             if(!$dsql->amd("insert into ay_member_add_update (xid,update_time) values ($xid,$sqlPublishAt)") ||
                 !$dsql->amd("update ay_article set status=$appointmentStatus where xid=$xid and status=4 limit 1")){
                 $dsql->query('ROLLBACK');
-                error('预约发布失败，请删除未完成的章节后重试！',-1,3);
+                sh_site_notice_error('预约发布失败，请删除未完成的章节后重试！',-1,3);
             }
         }
         $monthly=explode(',',(string)($book['num_zs_month'] ?? ''));
@@ -2795,7 +2800,7 @@ function yc_add_fun($uid,$book){
         $tags=implode(',',array_filter(array_map('trim',explode(',',$tags)),'strlen'));
         if(mb_strlen($tags,'UTF-8')>500){
             $dsql->query('ROLLBACK');
-            error('作品标签最多填写 500 字！',-1,3);
+            sh_site_notice_error('作品标签最多填写 500 字！',-1,3);
         }
         $sqlTags=author_sql_text($tags);
         $sqlNickname=author_sql_text($member['nickname'] ?? '');
@@ -2809,7 +2814,7 @@ function yc_add_fun($uid,$book){
             values ('cn',$scode,$sqlTitle,'#333333',$sqlNickname,'','$time',$sqlContent,$sqlDescription,255,2,'$time','$time',4,$uid,$mcode,$sqlSubtitle,$sqlFilename,$sqlTags)");
         if(!$ok){
             $dsql->query('ROLLBACK');
-            error('发布失败！',-1,3);
+            sh_site_notice_error('发布失败！',-1,3);
         }
         $newBookId=(int)$dsql->insertId();
         if($mcode===18 && isset($_POST['character_editor'])){
@@ -2823,7 +2828,7 @@ function yc_add_fun($uid,$book){
                 $dsql->query('ROLLBACK');
                 // 兼容不能回滚 INSERT 的旧版作品表，只清理本次新增的待审核作品。
                 $dsql->amd("delete from ay_content where id=$newBookId and uid=$uid and status=2 limit 1");
-                error($exception instanceof ShBookCharacterEditException ? $exception->getMessage() : '角色卡保存失败，请稍后重试。',-1,3);
+                sh_site_notice_error($exception instanceof ShBookCharacterEditException ? $exception->getMessage() : '角色卡保存失败，请稍后重试。',-1,3);
             }
         }
         uf($_FILES['ycico'] ?? null,$scode,$newBookId);
@@ -2831,18 +2836,19 @@ function yc_add_fun($uid,$book){
     }
     $dsql->amd("update ay_member set sign=1 where ucode=$uid and sign=0 limit 1");
     $dsql->query('COMMIT');
-    success('发布成功！',$url,3);
+    sh_site_notice_success('发布成功！',$url,3);
 }
 
 function yc_edit_fun($uid,$book,$chapter){
     global $dsql;
+    require_once dirname(__DIR__,2).'/site-notice.fun.php';
     $bookId=(int)$book['id'];
     $title=trim(strip_tags(author_post_text('yctitle')));
     $content=str_replace(array('script','iframe','href','src'),'',author_post_text('yccontent'));
     $scode=author_object_id($_POST['ycscode'] ?? null);
     if(!$title || !$content || !$scode){
         $dsql->query('ROLLBACK');
-        error('数据有误！',-1,3);
+        sh_site_notice_error('数据有误！',-1,3);
     }
     $sqlTitle=author_sql_text($title);
     if($chapter){
@@ -2876,7 +2882,7 @@ function yc_edit_fun($uid,$book,$chapter){
             where $target");
         if(!$ok && !$dsql->query("select a.xid from ay_article a inner join ay_content c on c.id=a.id where $target")->fetch_assoc()){
             $dsql->query('ROLLBACK');
-            error('章节不能修改，请检查预约发布状态！',-1,3);
+            sh_site_notice_error('章节不能修改，请检查预约发布状态！',-1,3);
         }
         $bookWords=author_locked_book_word_count($uid,$bookId,(int)($book['subscode'] ?? 0));
         $dsql->amd("update ay_content set subscode=$bookWords where id=$bookId and uid=$uid limit 1");
@@ -2900,7 +2906,7 @@ function yc_edit_fun($uid,$book,$chapter){
         $url=pbcode('member','yc');
     }
     $dsql->query('COMMIT');
-    success('修改成功！',$url,3);
+    sh_site_notice_success('修改成功！',$url,3);
 }
 function vip_fun(){
     global $dsql,$score,$scoreall,$pay_,$pay_ready;

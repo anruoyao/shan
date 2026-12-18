@@ -19,7 +19,7 @@
             <div class="loc">{$pbarr.loc}</div>
             {if([$dbarr.mcode]==18)}
             <div class="layui-tab-item layui-show">
-                <form action="?p=/Sort/edit/{$pbarr.idx}/{$pbarr.idcur}" method="post" class="layui-form" id="edit">
+                <form action="?p=/Sort/edit/{$pbarr.idx}/{$pbarr.idcur}" method="post" class="layui-form" id="edit" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <input type="hidden" name="backurl" value="<?php echo $_SERVER['HTTP_REFERER'];?>">
                     <div class="layui-tab">
@@ -225,7 +225,7 @@
             {/if}
             {if([$pbarr.idx]=='xid')}
             <div class="layui-tab-item layui-show">
-                <form action="?p=/Sort/edit/{$pbarr.idx}/{$pbarr.idcur}" method="post" class="layui-form" id="edit">
+                <form action="?p=/Sort/edit/{$pbarr.idx}/{$pbarr.idcur}" method="post" class="layui-form" id="edit" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <input type="hidden" name="backurl" value="<?php echo $_SERVER['HTTP_REFERER'];?>">
                     <input type="hidden" name="scode" value="{$dbarr.scode}">
@@ -268,7 +268,7 @@
             {/if}
             {if([$dbarr.mcode]!=18 && [$dbarr.mcode]!=19 && ![$pbarr.pan] && [$pbarr.idx]=='id')}
             <div class="layui-tab-item layui-show">
-                <form action="?p=/Sort/edit/{$pbarr.idx}/{$pbarr.idcur}" method="post" class="layui-form" id="edit">
+                <form action="?p=/Sort/edit/{$pbarr.idx}/{$pbarr.idcur}" method="post" class="layui-form" id="edit" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <input type="hidden" name="backurl" value="<?php echo $_SERVER['HTTP_REFERER'];?>">
                     <div class="layui-tab">
@@ -526,7 +526,7 @@
             {/if}
             {if([$dbarr.mcode]==19)}
             <div class="layui-tab-item layui-show">
-                <form action="?p=/Sort/edit/{$pbarr.idx}/{$pbarr.idcur}" method="post" class="layui-form" id="edit">
+                <form action="?p=/Sort/edit/{$pbarr.idx}/{$pbarr.idcur}" method="post" class="layui-form" id="edit" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <input type="hidden" name="backurl" value="<?php echo $_SERVER['HTTP_REFERER'];?>">
                     <div class="layui-tab">

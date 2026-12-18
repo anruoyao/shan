@@ -30,37 +30,38 @@ class FormController extends Controller
         }
         
         if ($_POST) {
+            require_once ROOT_PATH . '/include/site-notice.fun.php';
             
             if ($this->config('form_status') === '0') {
                 error('系统已经关闭表单功能，请到后台开启再试！');
             }
             
             if (time() - session('lastsub') < 10) {
-                alert_back('您提交太频繁了，请稍后再试！');
+                sh_site_notice_error('您提交太频繁了，请稍后再试！');
             }
             
             if (! $fcode = get('fcode', 'var')) {
-                alert_back('传递的表单编码有误！');
+                sh_site_notice_error('传递的表单编码有误！');
             }
             
             if ($fcode == 1) {
-                alert_back('表单提交地址有误，留言提交请使用留言专用地址!');
+                sh_site_notice_error('表单提交地址有误，留言提交请使用留言专用地址!');
             }
             
             // 验证码验证
             $checkcode = strtolower(post('checkcode', 'var'));
             if ($this->config('form_check_code') !== '0') {
                 if (! $checkcode) {
-                    alert_back('验证码不能为空！');
+                    sh_site_notice_error('验证码不能为空！');
                 }
                 if ($checkcode != session('checkcode')) {
-                    alert_back('验证码错误！');
+                    sh_site_notice_error('验证码错误！');
                 }
             }
             
             // 读取字段
             if (! $form = $this->model->getFormField($fcode)) {
-                alert_back('接收表单不存在任何字段，请核对后重试！');
+                sh_site_notice_error('接收表单不存在任何字段，请核对后重试！');
             }
             
             // 接收数据
@@ -72,7 +73,7 @@ class FormController extends Controller
                 }
                 $field_data = preg_replace_r('/pboot:if/i', '', $field_data);
                 if ($value->required && ! $field_data) {
-                    alert_back($value->description . '不能为空！');
+                    sh_site_notice_error($value->description . '不能为空！');
                 } else {
                     $data[$value->name] = $field_data;
                     $mail_body .= $value->description . '：' . $field_data . '<br>';
@@ -93,10 +94,14 @@ class FormController extends Controller
                     $mail_body .= '<br>来自网站 ' . get_http_url() . ' （' . date('Y-m-d H:i:s') . '）';
                     sendmail($this->config(), $this->config('message_send_to'), $mail_subject, $mail_body);
                 }
-                alert_location('提交成功！', '-1', 1);
+                if (sh_site_notice_legacy_json()) {
+                    alert_location('提交成功！', '-1', 1);
+                }
+                $back = sh_site_notice_target($_SERVER['HTTP_REFERER'] ?? '') ?: pcbase();
+                sh_site_notice_success('提交成功！', $back, 1);
             } else {
                 $this->log('提交表单数据失败！');
-                alert_back('提交失败！');
+                sh_site_notice_error('提交失败！');
             }
         } else {
             alert_back('提交失败，请使用POST方式提交！');

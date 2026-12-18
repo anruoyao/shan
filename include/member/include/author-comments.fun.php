@@ -102,13 +102,14 @@ function author_comments_page($dsql, $uid, $bookId)
         $type = 'book';
     }
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
+        require_once dirname(__DIR__, 2) . '/site-notice.fun.php';
         try {
             $message = author_comments_mutate($dsql, $uid, $bookId, $type, $_POST);
         } catch (InvalidArgumentException | RuntimeException $exception) {
-            error($exception->getMessage(), author_book_url('yc_comments', $bookId) . '&type=' . $type, 3);
+            sh_site_notice_error($exception->getMessage(), author_book_url('yc_comments', $bookId) . '&type=' . $type, 3);
             return array();
         }
-        success($message, author_book_url('yc_comments', $bookId) . '&type=' . $type, 1);
+        sh_site_notice_success($message, author_book_url('yc_comments', $bookId) . '&type=' . $type, 1);
     }
     return author_comments_data($dsql, $uid, $bookId, $type, $_GET['comment_page'] ?? 1);
 }

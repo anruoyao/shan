@@ -11,6 +11,8 @@ namespace app\admin\controller\content;
 use core\basic\Controller;
 use app\admin\model\content\TagsModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class TagsController extends Controller
 {
 
@@ -163,7 +165,7 @@ class TagsController extends Controller
             $rep=trim($rep);
             
             if (!$tags && !$jin && !$rep) {
-                alert_back('关键词或近义词，至少填写一个！');
+                sh_site_notice_alert_back('关键词或近义词，至少填写一个！');
             }
 
             if($tags){
@@ -241,7 +243,7 @@ class TagsController extends Controller
             }else{
                 $url='?p=/Tags/index';
             }
-            success($x,$url,3);
+            sh_site_notice_success($x,$url,3);
         }
     }
 
@@ -382,11 +384,11 @@ class TagsController extends Controller
                 $link = post('link');
                 
                 if (! $name) {
-                    alert_back('名称不能为空！');
+                    sh_site_notice_alert_back('名称不能为空！');
                 }
                 
                 if (! $link) {
-                    alert_back('链接不能为空！');
+                    sh_site_notice_alert_back('链接不能为空！');
                 }
                 
                 // 构建数据
@@ -400,11 +402,14 @@ class TagsController extends Controller
                 if ($this->model->modTags($id, $data)) {
                     $this->log('修改文章内链' . $id . '成功！');
                     if (! ! $backurl = get('backurl')) {
-                        success('修改成功！', base64_decode($backurl));
+                        sh_site_notice_success('修改成功！', base64_decode($backurl));
                     } else {
-                        success('修改成功！', url('/admin/Tags/index'));
+                        sh_site_notice_success('修改成功！', url('/admin/Tags/index'));
                     }
                 } else {
+                    if (sh_site_notice_requested()) {
+                        sh_site_notice_error('未保存更改。');
+                    }
                     location(- 1);
                 }
             }
@@ -412,7 +417,7 @@ class TagsController extends Controller
                 $key = post('key');
                 $key=str_replace(array('，','|'),',',$key);
                 $dsql->amd("update ay_jin set `key`='$key' where id=$id2 limit 1");
-                success('修改成功！', '?p=/Tags/index#tab=t2',3);
+                sh_site_notice_success('修改成功！', '?p=/Tags/index#tab=t2',3);
             }
             if($id3){
                 $key1 = post('key1');
@@ -420,7 +425,7 @@ class TagsController extends Controller
                 $key1=str_replace(array('，','|'),',',$key1);
                 $key2=str_replace(array('，','|'),',',$key2);
                 $dsql->amd("update ay_rep set key1='$key1',key2='$key2' where id=$id3 limit 1");
-                success('修改成功！', '?p=/Tags/index#tab=t3',3);
+                sh_site_notice_success('修改成功！', '?p=/Tags/index#tab=t3',3);
             }
         } else {
             // 调取修改内容

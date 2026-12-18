@@ -1,6 +1,6 @@
 <section id="book-characters" class="aw-character-section aw-field--full" aria-labelledby="book-characters-title" data-character-editor data-limit="<?php echo SH_BOOK_CHARACTER_LIMIT;?>" data-avatar-limit="<?php echo SH_BOOK_CHARACTER_AVATAR_BYTES;?>">
     <?php if(empty($newBookCharacters)):?>
-    <form class="aw-form-card" action="<?php echo sh_book_character_e(author_book_url('yc_characters', $id));?>" method="post" enctype="multipart/form-data">
+    <form class="aw-form-card" action="<?php echo sh_book_character_e(author_book_url('yc_characters', $id));?>" method="post" enctype="multipart/form-data" data-sh-notice-form>
         <input type="hidden" name="author_csrf_token" value="<?php echo sh_book_character_e(author_csrf_token());?>">
         <input type="hidden" name="characters_revision" value="<?php echo (int) $bookCharacterEditor['revision'];?>">
     <?php else:?>

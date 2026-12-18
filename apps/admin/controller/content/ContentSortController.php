@@ -11,6 +11,8 @@ namespace app\admin\controller\content;
 use core\basic\Controller;
 use app\admin\model\content\ContentSortModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class ContentSortController extends Controller
 {
 
@@ -138,11 +140,11 @@ class ContentSortController extends Controller
                 }
                 
                 if (! $mcode) {
-                    alert_back('栏目模型必须选择！');
+                    sh_site_notice_alert_back('栏目模型必须选择！');
                 }
                 
                 if (! $type) {
-                    alert_back('栏目类型不能为空！');
+                    sh_site_notice_alert_back('栏目类型不能为空！');
                 }
                 
                 $names = explode(',', $multiplename);
@@ -202,7 +204,7 @@ class ContentSortController extends Controller
                 $def3 = post('def3');
                 
                 if (! $scode) {
-                    alert_back('编码不能为空！');
+                    sh_site_notice_alert_back('编码不能为空！');
                 }
                 
                 if (! $pcode) { // 父编码默认为0
@@ -210,23 +212,23 @@ class ContentSortController extends Controller
                 }
                 
                 if (! $name) {
-                    alert_back('栏目名不能为空！');
+                    sh_site_notice_alert_back('栏目名不能为空！');
                 }
                 
                 if (! $mcode) {
-                    alert_back('栏目模型必须选择！');
+                    sh_site_notice_alert_back('栏目模型必须选择！');
                 }
                 
                 if (! $type) {
-                    alert_back('栏目类型不能为空！');
+                    sh_site_notice_alert_back('栏目类型不能为空！');
                 }
                 
                 if ($filename && ! preg_match('/^[a-zA-Z0-9\-]+$/', $filename)) {
-                    alert_back('URL名称只允许字母、数字、横线组成!');
+                    sh_site_notice_alert_back('URL名称只允许字母、数字、横线组成!');
                 }
                 
                 if ($filename && $this->model->checkUrlname($filename)) {
-                    alert_back('URL名称与模型URL名称冲突，请换一个名称！');
+                    sh_site_notice_alert_back('URL名称与模型URL名称冲突，请换一个名称！');
                 }
                 
                 // 缩放缩略图
@@ -236,7 +238,7 @@ class ContentSortController extends Controller
                 
                 // 检查编码
                 if ($this->model->checkSort("scode='$scode'")) {
-                    alert_back('该内容栏目编号已经存在，不能再使用！');
+                    sh_site_notice_alert_back('该内容栏目编号已经存在，不能再使用！');
                 }
                 
                 // 检查自定义URL名称
@@ -288,10 +290,10 @@ class ContentSortController extends Controller
                     }
                 }
                 $this->log('新增数据内容栏目' . $scode . '成功！');
-                success('新增成功！', url('/admin/ContentSort/index'));
+                sh_site_notice_success('新增成功！', url('/admin/ContentSort/index'));
             } else {
                 $this->log('新增数据内容栏目' . $scode . '失败！');
-                error('新增失败！', - 1);
+                sh_site_notice_error('新增失败！', - 1);
             }
         }
     }
@@ -329,13 +331,13 @@ class ContentSortController extends Controller
             if (! ! $list = post('list')) {
                 if ($this->model->delSortList($list)) {
                     $this->log('批量删除栏目成功！');
-                    success('批量删除成功！', - 1);
+                    sh_site_notice_success('批量删除成功！', - 1);
                 } else {
                     $this->log('批量删除栏目失败！');
-                    error('批量删除失败！', - 1);
+                    sh_site_notice_error('批量删除失败！', - 1);
                 }
             } else {
-                alert_back('请选择要删除的栏目！');
+                sh_site_notice_alert_back('请选择要删除的栏目！');
             }
         }
         
@@ -366,9 +368,9 @@ class ContentSortController extends Controller
                             $this->model->modSortSorting($value, "sorting=" . $sorting[$key]);
                         }
                         $this->log('批量修改栏目排序成功！');
-                        success('修改成功！', - 1);
+                        sh_site_notice_success('修改成功！', - 1);
                     } else {
-                        alert_back('排序失败，无任何内容！');
+                        sh_site_notice_alert_back('排序失败，无任何内容！');
                     }
                     break;
                 case 'status_1':
@@ -380,9 +382,9 @@ class ContentSortController extends Controller
                             }
                             $dsql->amd("update ay_content_sort set status=1 where scode=$v limit 1");
                         }
-                        success('设置成功！',-1);
+                        sh_site_notice_success('设置成功！',-1);
                     }else{
-                        alert_back('请选择要设置的项目！');
+                        sh_site_notice_alert_back('请选择要设置的项目！');
                     }
                     break;
                 case 'status_0':
@@ -394,9 +396,9 @@ class ContentSortController extends Controller
                             }
                             $dsql->amd("update ay_content_sort set status=0 where scode=$v limit 1");
                         }
-                        success('设置成功！',-1);
+                        sh_site_notice_success('设置成功！',-1);
                     }else{
-                        alert_back('请选择要设置的项目！');
+                        sh_site_notice_alert_back('请选择要设置的项目！');
                     }
                     break;
             }
@@ -457,23 +459,23 @@ class ContentSortController extends Controller
             }
             
             if (! $name) {
-                alert_back('栏目名不能为空！');
+                sh_site_notice_alert_back('栏目名不能为空！');
             }
             
             if (! $mcode) {
-                alert_back('栏目模型必须选择！');
+                sh_site_notice_alert_back('栏目模型必须选择！');
             }
             
             if (! $type) {
-                alert_back('栏目类型不能为空！');
+                sh_site_notice_alert_back('栏目类型不能为空！');
             }
             
             if ($filename && ! preg_match('/^[a-zA-Z0-9\-]+$/', $filename)) {
-                alert_back('URL名称只允许字母、数字、横线组成!');
+                sh_site_notice_alert_back('URL名称只允许字母、数字、横线组成!');
             }
             
             if ($filename && $this->model->checkUrlname($filename)) {
-                alert_back('URL名称与模型URL名称冲突，请换一个名称！');
+                sh_site_notice_alert_back('URL名称与模型URL名称冲突，请换一个名称！');
             }
             
             // 缩放缩略图
@@ -522,8 +524,11 @@ class ContentSortController extends Controller
                 }
                 
                 $this->log('修改数据内容栏目' . $scode . '成功！');
-                success('修改成功！', url('/admin/ContentSort/index'));
+                sh_site_notice_success('修改成功！', url('/admin/ContentSort/index'));
             } else {
+                if (sh_site_notice_requested()) {
+                    sh_site_notice_error('未保存更改。');
+                }
                 location(- 1);
             }
         } else { // 调取修改内容

@@ -12,6 +12,8 @@ use core\basic\Controller;
 use app\admin\model\content\ContentModel;
 use app\admin\model\content\ContentSortModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class ContentController extends Controller
 {
 
@@ -150,15 +152,15 @@ class ContentController extends Controller
             $mcode=gpvar('mcode');
             
             if (! $scode) {
-                alert_back('内容分类不能为空！');
+                sh_site_notice_alert_back('内容分类不能为空！');
             }
             
             if (! $title) {
-                alert_back('文章标题不能为空！');
+                sh_site_notice_alert_back('文章标题不能为空！');
             }
             
             if ($filename && ! preg_match('/^[a-zA-Z0-9\-]+$/', $filename)) {
-                alert_back('内容URL名称只允许字母、数字、横线组成!');
+                sh_site_notice_alert_back('内容URL名称只允许字母、数字、横线组成!');
             }
             
             // 自动提起前一百个字符为描述
@@ -230,9 +232,9 @@ class ContentController extends Controller
                             if ($this->model->checkContentid($data2['contentid'])) {
                                 $this->log('新增文章成功！');
                                 if (! ! $backurl = get('backurl')) {
-                                    success('新增成功！', base64_decode($backurl));
+                                    sh_site_notice_success('新增成功！', base64_decode($backurl));
                                 } else {
-                                    success('新增成功！', url('/admin/Content/index/mcode/' . get('mcode')));
+                                    sh_site_notice_success('新增成功！', url('/admin/Content/index/mcode/' . get('mcode')));
                                 }
                             }
                         }
@@ -260,24 +262,24 @@ class ContentController extends Controller
                     if (! $this->model->addContentExt($data2)) {
                         $this->model->delContent($id);
                         $this->log('新增文章失败！');
-                        error('新增失败！', - 1);
+                        sh_site_notice_error('新增失败！', - 1);
                     }
                 }
                 
                 $this->log('新增文章成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('新增成功！', base64_decode($backurl));
+                    sh_site_notice_success('新增成功！', base64_decode($backurl));
                 } else {
                     $url='/admin/Content/index/mcode/' . get('mcode');
                     $x=$_SERVER['HTTP_REFERER'];
                     if(strstr($x,'f=inner')){
                         $url.='&f=inner';
                     }
-                    success('新增成功！', url($url));
+                    sh_site_notice_success('新增成功！', url($url));
                 }
             } else {
                 $this->log('新增文章失败！');
-                error('新增失败！', - 1);
+                sh_site_notice_error('新增失败！', - 1);
             }
         }
     }
@@ -439,13 +441,13 @@ class ContentController extends Controller
                 if ($this->model->delContentList($list)) {
                     $this->model->delContentExtList($list);
                     $this->log('批量删除文章成功！');
-                    success('批量删除成功！', - 1);
+                    sh_site_notice_success('批量删除成功！', - 1);
                 } else {
                     $this->log('批量删除文章失败！');
-                    error('批量删除失败！', - 1);
+                    sh_site_notice_error('批量删除失败！', - 1);
                 }
             } else {
-                alert_back('请选择要删除的内容！');
+                sh_site_notice_alert_back('请选择要删除的内容！');
             }
         }
         
@@ -478,42 +480,42 @@ class ContentController extends Controller
                             $this->model->modContent($value, "sorting=" . $sorting[$key]);
                         }
                         $this->log('修改内容排序成功！');
-                        success('修改成功！', - 1);
+                        sh_site_notice_success('修改成功！', - 1);
                     } else {
-                        alert_back('排序失败，无任何内容！');
+                        sh_site_notice_alert_back('排序失败，无任何内容！');
                     }
                     break;
                 case 'copy':
                     $list = post('list');
                     $scode = post('scode');
                     if (! $list) {
-                        alert_back('请选择要复制的内容！');
+                        sh_site_notice_alert_back('请选择要复制的内容！');
                     }
                     if (! $scode) {
-                        alert_back('请选择目标栏目！');
+                        sh_site_notice_alert_back('请选择目标栏目！');
                     }
                     if ($this->model->copyContent($list, $scode)) {
                         $this->log('复制内容成功！');
-                        success('复制内容成功！', - 1);
+                        sh_site_notice_success('复制内容成功！', - 1);
                     } else {
-                        alert_back('复制内容失败！');
+                        sh_site_notice_alert_back('复制内容失败！');
                     }
                     break;
                 case 'move':
                     $list = post('list');
                     $scode = post('scode');
                     if (! $list) {
-                        alert_back('请选择要移动的内容！');
+                        sh_site_notice_alert_back('请选择要移动的内容！');
                     }
                     if (! $scode) {
-                        alert_back('请选择目标栏目！');
+                        sh_site_notice_alert_back('请选择目标栏目！');
                     }
                     
                     if ($this->model->modContent($list, "scode='" . $scode . "'")) {
                         $this->log('移动内容成功！');
-                        success('移动内容成功！', - 1);
+                        sh_site_notice_success('移动内容成功！', - 1);
                     } else {
-                        alert_back('移动内容失败！');
+                        sh_site_notice_alert_back('移动内容失败！');
                     }
                     break;
                 case 'baiduzz':
@@ -637,15 +639,15 @@ class ContentController extends Controller
             // $tpl = post('tpl');
             
             if (! $scode) {
-                alert_back('内容分类不能为空！');
+                sh_site_notice_alert_back('内容分类不能为空！');
             }
             
             if (! $title) {
-                alert_back('文章标题不能为空！');
+                sh_site_notice_alert_back('文章标题不能为空！');
             }
             
             if ($filename && ! preg_match('/^[a-zA-Z0-9\-]+$/', $filename)) {
-                alert_back('内容URL名称只允许字母、数字、横线组成!');
+                sh_site_notice_alert_back('内容URL名称只允许字母、数字、横线组成!');
             }
             
             // 自动提起前一百个字符为描述
@@ -733,11 +735,14 @@ class ContentController extends Controller
                 
                 $this->log('修改文章' . $id . '成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('修改成功！', base64_decode($backurl));
+                    sh_site_notice_success('修改成功！', base64_decode($backurl));
                 } else {
-                    success('修改成功！', url('/admin/Content/index/mcode/2'));
+                    sh_site_notice_success('修改成功！', url('/admin/Content/index/mcode/2'));
                 }
             } else {
+                if (sh_site_notice_requested()) {
+                    sh_site_notice_error('未保存更改。');
+                }
                 location(- 1);
             }
         } else {

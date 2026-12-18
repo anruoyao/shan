@@ -291,7 +291,7 @@ url2disknext(id, xid);
         </div>
         <ul class="ulc" id="ulrec"></ul>
         <div class="ulc_bg" id="ulc_bg" onclick="hf()"></div>
-        <form name="formcomment" id="formcomment" method="post" enctype="multipart/form-data" action="ajax.php?my=idxcmt&amp;xid=<?php echo (int) $xid;?>" onsubmit="return cgSubmit();">
+        <form name="formcomment" id="formcomment" method="post" enctype="multipart/form-data" action="ajax.php?my=idxcmt&amp;xid=<?php echo (int) $xid;?>" onsubmit="return cgSubmit(event);" data-sh-notice-form>
             <div class="recbox" id="recbox">
                 <input type="hidden" name="idx" id="idx" value="">
                 <textarea class="recom" id="comment" name="comment" maxlength="360" placeholder="填写评论"></textarea>
@@ -312,7 +312,7 @@ url2disknext(id, xid);
     <div class="recomment_bg" id="recomment_bg" onclick="hf()"></div>
 </div>
 <script type="text/javascript">
-function cgSubmit(){
+function cgSubmit(event){
     if(uid == 0 || !uid){
         if (typeof window.openAuthModal === 'function') {
             window.openAuthModal('login', undefined, '抱歉，登录会员才能评论哦！');
@@ -328,20 +328,21 @@ function cgSubmit(){
     var file = input && input.files[0];
     if (!$id('idx').value) return false;
     if (!$id('comment').value.trim() && !file) {
-        alert('请输入评论内容或添加图片。');
+        wapReaderNotice('error', '请输入评论内容或添加图片。');
         return false;
     }
     if (!file) return true;
     if (file.type ? !/^image\/(jpeg|png|webp)$/.test(file.type) : !/\.(jpe?g|png|webp)$/i.test(file.name)) {
-        alert('请选择 JPEG、PNG 或 WebP 图片。');
+        wapReaderNotice('error', '请选择 JPEG、PNG 或 WebP 图片。');
         return false;
     }
     if (file.size > 4 * 1024 * 1024) {
-        alert('图片大小不能超过 4 MiB。');
+        wapReaderNotice('error', '图片大小不能超过 4 MiB。');
         return false;
     }
     var button = $id('recombtn');
     if (button.disabled) return false;
+    var originalSubmitter = event.submitter;
     var action = form.action;
     var paragraph = $id('idx').value;
     var url = URL.createObjectURL(file);
@@ -353,10 +354,10 @@ function cgSubmit(){
         if (form.action !== action || $id('idx').value !== paragraph || input.files[0] !== file
             || $id('recomment').style.display !== 'block') return;
         if (event.type === 'error') {
-            alert('无法读取所选图片。');
+            wapReaderNotice('error', '无法读取所选图片。');
         } else if (Math.max(image.naturalWidth, image.naturalHeight) > 4096) {
-            alert('图片最长边不能超过 4096 像素。');
-        } else {
+            wapReaderNotice('error', '图片最长边不能超过 4096 像素。');
+        } else if (!window.ShSiteNotice || !window.ShSiteNotice.submit(form, originalSubmitter)) {
             form.submit();
         }
     };
@@ -364,11 +365,18 @@ function cgSubmit(){
     return false;
 }
 
-if(hash.indexOf('xidcmt')>-1){
-    var arr=hash.split('_');
-    var xid=arr[1];
-    var idx=arr[2];
-    xidcmt('event',xid,idx);
-}
+(function () {
+    var openedAnchor = '';
+    function openLinkedParagraph(anchor) {
+        var match = /^#xidcmt_(\d+)_(\d+)$/.exec(anchor);
+        if (!match || anchor === openedAnchor) return;
+        openedAnchor = anchor;
+        xidcmt('event', match[1], match[2]);
+    }
+    openLinkedParagraph(hash);
+    window.addEventListener('sh-site-notice:anchor', function (event) {
+        if (event.detail) openLinkedParagraph(event.detail.hash);
+    });
+}());
 </script>
 <script src="/static/reading-progress.js?v=20261208b" defer></script>

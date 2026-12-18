@@ -16,6 +16,7 @@ $x=ROOT_PATH.'/i'.'nc'.'l'.'ud'.'e/me'.'m'.'ber/inc'.'lude/m'.'e'.'mbe'.'r.f'.'u
 require_once($x);
 require_once ROOT_PATH . '/include/member/include/book-contract.fun.php';
 require_once ROOT_PATH . '/include/member/include/auth-dialog.fun.php';
+require_once ROOT_PATH . '/include/site-notice.fun.php';
 
 class MemberController extends Controller
 {
@@ -173,7 +174,7 @@ class MemberController extends Controller
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !is_ajax()) {
             sh_member_auth_launch(sh_member_auth_return_url($_SERVER['REQUEST_URI'] ?? ''));
         }
-        error('未登录！', pbcode('member', 'login', '', 'all'), 3);
+        sh_site_notice_login_required('未登录！', pbcode('member', 'login', '', 'all'), 3);
     }
 
     // 会员注册页面
@@ -448,13 +449,13 @@ class MemberController extends Controller
 
             $nickname=trim(strip_tags(post('nickname')));
             if(!$nickname){
-                alert_back('请输入公开展示的笔名！');
+                sh_site_notice_alert_back('请输入公开展示的笔名！');
             }
             if(mb_strlen($nickname,'UTF-8')>25){
-                alert_back('笔名不能超过25个字符！');
+                sh_site_notice_alert_back('笔名不能超过25个字符！');
             }
             if(preg_match('/^1[0-9]{10}$/',$nickname)){
-                alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
+                sh_site_notice_alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
             }
             $useremail=post('useremail');
             $usermobile=post('usermobile');
@@ -464,19 +465,19 @@ class MemberController extends Controller
 
             if ($useremail) { // 邮箱校验
                 if (! preg_match('/^[\w]+@[\w\.]+\.[a-zA-Z]+$/', $useremail)) {
-                    alert_back('邮箱格式不正确，请输入正确的邮箱账号！');
+                    sh_site_notice_alert_back('邮箱格式不正确，请输入正确的邮箱账号！');
                 }
                 if ($this->model->checkUsername("(useremail='$useremail' OR username='$useremail') AND id<>'" . session('pboot_uid') . "'")) {
-                    alert_back('您输入的邮箱已被注册！');
+                    sh_site_notice_alert_back('您输入的邮箱已被注册！');
                 }
             }
 
             if ($usermobile) { // 手机检验
                 if (! preg_match('/^1[0-9]{10}$/', $usermobile)) {
-                    alert_back('手机格式不正确，请输入正确的手机号码！');
+                    sh_site_notice_alert_back('手机格式不正确，请输入正确的手机号码！');
                 }
                 if ($this->model->checkUsername("(usermobile='$usermobile' OR username='$usermobile') AND id<>'" . session('pboot_uid') . "'")) {
-                    alert_back('您输入的手机号码已被注册！');
+                    sh_site_notice_alert_back('您输入的手机号码已被注册！');
                 }
             }
 
@@ -490,7 +491,7 @@ class MemberController extends Controller
             // 密码修改
             if ($password) {
                 if ($password != $rpassword) {
-                    alert_back('确认密码不正确！');
+                    sh_site_notice_alert_back('确认密码不正确！');
                 } else {
                     $data['password']=md5(md5($password));
                 }
@@ -505,7 +506,7 @@ class MemberController extends Controller
                     }
                     $field_data=preg_replace_r('pboot:if', '', $field_data);
                     if ($value->required && ! $field_data) {
-                        alert_back($value->description . '不能为空！');
+                        sh_site_notice_alert_back($value->description . '不能为空！');
                     } else {
                         $data[$value->name]=$field_data;
                     }
@@ -535,7 +536,7 @@ class MemberController extends Controller
             $dsql->amd("update ay_content set author=$sqlNickname where uid=$uid and gtype=4");
             uf($headpic,'headpic',$uid);
             $x='修改成功！';
-            success($x,-1,3);
+            sh_site_notice_success($x,-1,3,pbcode('member','umodify'));
         } else {
             global $username,$nickname,$useremail,$headpic,$usermobile;
             $x=$dsql->one("select * from ay_member where ucode=$uid limit 1",1);
@@ -742,7 +743,7 @@ class MemberController extends Controller
         if (!$uid) {
             $x='未登录！';
             $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            sh_site_notice_login_required($x,$url,3);
         }
         $isPost=($_SERVER['REQUEST_METHOD'] ?? '')==='POST';
         if($isPost){
@@ -751,7 +752,7 @@ class MemberController extends Controller
                 $units=array(''=>1,'K'=>1024,'M'=>1048576,'G'=>1073741824);
                 $maxBytes=(int)$size[1]*$units[strtoupper($size[2])];
                 if($maxBytes>0 && (int)($_SERVER['CONTENT_LENGTH'] ?? 0)>$maxBytes){
-                    error('提交的内容和图片总大小超过站点限制，请缩小封面或角色头像后重试。',-1,3);
+                    sh_site_notice_error('提交的内容和图片总大小超过站点限制，请缩小封面或角色头像后重试。',-1,3);
                 }
             }
             author_require_csrf();
@@ -855,15 +856,15 @@ class MemberController extends Controller
         $muted=author_post_text('muted');
         if(!$draftId || !in_array($muted,array('0','1'),true)){
             http_response_code(400);
-            error('草稿提醒参数有误。',pbcode('member','drafts'),3);
+            sh_site_notice_error('草稿提醒参数有误。',pbcode('member','drafts'),3);
         }
         author_require_book($uid,$bookId);
         if(!author_draft_set_muted($uid,$bookId,$draftId,$muted==='1')){
             http_response_code(404);
-            error('草稿不存在或无法更新提醒。',pbcode('member','drafts'),3);
+            sh_site_notice_error('草稿不存在或无法更新提醒。',pbcode('member','drafts'),3);
         }
         if(is_ajax()) json(1,array('muted'=>$muted==='1'));
-        success($muted==='1'?'已关闭草稿提醒':'已恢复草稿提醒',pbcode('member','drafts'),1);
+        sh_site_notice_success($muted==='1'?'已关闭草稿提醒':'已恢复草稿提醒',pbcode('member','drafts'),1);
     }
 
     public function draft_delete()
@@ -874,9 +875,9 @@ class MemberController extends Controller
         $draftId=author_object_id($_POST['draft_id'] ?? null);
         if(!$draftId || !author_draft_delete($uid,$draftId)){
             http_response_code(404);
-            error('草稿不存在或删除失败！',pbcode('member','drafts'),3);
+            sh_site_notice_error('草稿不存在或删除失败！',pbcode('member','drafts'),3);
         }
-        success('草稿已删除',pbcode('member','drafts'),2);
+        sh_site_notice_success('草稿已删除',pbcode('member','drafts'),2);
     }
 
     public function yc_edit()
@@ -886,7 +887,7 @@ class MemberController extends Controller
         if (!$uid) {
             $x='未登录！';
             $url=pbcode('member','login','','all');
-            error($x,$url,3);
+            sh_site_notice_login_required($x,$url,3);
         }
         $bookId=author_object_id($page);
         $isPost=($_SERVER['REQUEST_METHOD'] ?? '')==='POST';
@@ -894,7 +895,7 @@ class MemberController extends Controller
             author_require_csrf();
             if(!$bookId || author_object_id($_POST['ycid'] ?? null)!==$bookId){
                 http_response_code(400);
-                error('数据有误！',-1,3);
+                sh_site_notice_error('数据有误！',-1,3);
             }
             $dsql->query('START TRANSACTION');
         }
@@ -936,7 +937,7 @@ class MemberController extends Controller
         }
         if(!$_POST && !empty($_SERVER['CONTENT_LENGTH'])){
             http_response_code(413);
-            error('提交内容过大，请缩小头像或分批保存。',-1,3);
+            sh_site_notice_error('提交内容过大，请缩小头像或分批保存。',-1,3);
         }
         author_require_csrf();
         $book=author_require_book($uid,$page);
@@ -944,24 +945,24 @@ class MemberController extends Controller
         $back=author_book_url('yc_edit',$bookId).'#book-characters';
         if((int)$book['mcode']!==18){
             http_response_code(400);
-            error('只有小说作品可以设置角色卡。',$back,3);
+            sh_site_notice_error('只有小说作品可以设置角色卡。',$back,3);
         }
         require_once ROOT_PATH.'/include/book-characters.fun.php';
         if(!sh_book_characters_ready($dsql)){
             http_response_code(503);
-            error('角色卡暂不可用，请稍后重试。',$back,3);
+            sh_site_notice_error('角色卡暂不可用，请稍后重试。',$back,3);
         }
         $dsql->query('START TRANSACTION');
         try {
             sh_book_characters_save($dsql,$bookId,$uid,$_POST,$_FILES['character_avatar'] ?? array());
         } catch (\ShBookCharacterEditException $exception) {
             $dsql->query('ROLLBACK');
-            error($exception->getMessage(),$back,3);
+            sh_site_notice_error($exception->getMessage(),$back,3);
         } catch (\Throwable $exception) {
             $dsql->query('ROLLBACK');
-            error('角色卡保存失败，请稍后重试。',$back,3);
+            sh_site_notice_error('角色卡保存失败，请稍后重试。',$back,3);
         }
-        success('角色卡已保存。',$back,1);
+        sh_site_notice_success('角色卡已保存。',$back,1);
     }
 
     public function yc_chapter()
@@ -997,7 +998,7 @@ class MemberController extends Controller
         $xids=is_string($xidRaw)?array_map('author_object_id',explode(',',$xidRaw)):array();
         if(!$xids || in_array(0,$xids,true)){
             http_response_code(400);
-            error('数据有误！',-1,3);
+            sh_site_notice_error('数据有误！',-1,3);
         }
         $xids=array_unique($xids);
         $xidSql=implode(',',$xids);
@@ -1014,12 +1015,12 @@ class MemberController extends Controller
         $deleted=$dsql->amd("delete a from ay_article a inner join ay_content c on c.id=a.id where a.id=$bookId and a.xid in ($xidSql) and c.uid=$uid");
         if($deleted!==count($xids)){
             $dsql->query('ROLLBACK');
-            error('删除失败！',author_book_url('yc_chapter',$bookId),3);
+            sh_site_notice_error('删除失败！',author_book_url('yc_chapter',$bookId),3);
         }
         $bookWords=author_locked_book_word_count($uid,$bookId,(int)($book['subscode'] ?? 0));
         $dsql->amd("update ay_content set subscode=$bookWords where id=$bookId and uid=$uid limit 1");
         $dsql->query('COMMIT');
-        success('删除成功！',author_book_url('yc_chapter',$bookId),3);
+        sh_site_notice_success('删除成功！',author_book_url('yc_chapter',$bookId),3);
     }
 
     public function vip()
@@ -1412,16 +1413,16 @@ class MemberController extends Controller
             $author_bio=str_replace(array("'",'"'),'',$author_bio);
             $idcard=str_replace(array("'",'"'),'',$idcard);
             if(!$nickname){
-                alert_back('请输入笔名！');
+                sh_site_notice_alert_back('请输入笔名！');
             }
             if(!$email || mb_strlen($email,'UTF-8')>100 || !preg_match('/^[A-Z0-9.!#$%&*+\/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+$/i',$email) || filter_var($email,FILTER_VALIDATE_EMAIL)===false){
-                alert_back('请输入有效的电子邮箱！');
+                sh_site_notice_alert_back('请输入有效的电子邮箱！');
             }
             if(preg_match('/^1[0-9]{10}$/',$nickname)){
-                alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
+                sh_site_notice_alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
             }
             if($idcard && !preg_match('/(^\d{15}$)|(^\d{17}[\dXx]$)/',$idcard)){
-                alert_back('身份证号格式不正确！');
+                sh_site_notice_alert_back('身份证号格式不正确！');
             }
             if(mb_strlen($author_bio,'UTF-8')>500){
                 $author_bio=mb_substr($author_bio,0,500,'UTF-8');
@@ -1441,7 +1442,7 @@ class MemberController extends Controller
 
             if ($usermobile) { // 手机检验
                 if (! preg_match('/^1[0-9]{10}$/', $usermobile)) {
-                    alert_back('手机格式不正确，请输入正确的手机号码！');
+                    sh_site_notice_alert_back('手机格式不正确，请输入正确的手机号码！');
                 }
                 // if ($this->model->checkUsername("(usermobile='$usermobile' OR username='$usermobile') AND id<>'" . session('pboot_uid') . "'")) {
                 //     alert_back('您输入的手机号码已被注册！');
@@ -1472,7 +1473,7 @@ class MemberController extends Controller
             uf_($wximg,$uid);
             uf($headpic,'headpic',$uid);
             $x='修改成功！';
-            success($x,-1,3);
+            sh_site_notice_success($x,-1,3,pbcode('member','info'));
         } else {
             global $xingming,$email,$usermobile,$yh_ka,$yh_ming,$yh_hang,$wximg,$qq,$nickname,$author_bio,$idcard,$headpic;
             $x=$dsql->one("select * from ay_member where ucode=$uid limit 1",1);

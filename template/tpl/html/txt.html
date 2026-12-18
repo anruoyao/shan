@@ -1,3 +1,4 @@
+<?php require_once ROOT_PATH . '/include/site-notice.fun.php'; sh_site_notice_flash(); ?>
 <!DOCTYPE html>
 <html lang="en">
 
@@ -13,10 +14,12 @@
     var jslang = "<?php if(defined('LANG')){echo LANG;};?>";
     </script>
     <script type="text/javascript" src="template/tpl/js/common.js"></script>
-    <script type="text/javascript" src="template/tpl/js/ajax.js"></script>
+    <script type="text/javascript" src="template/tpl/js/ajax.js?v=20261218-notice"></script>
+    <?php sh_site_notice_assets(); ?>
 </head>
 
 <body id="Body">
+    <?php sh_site_notice_noscript(); ?>
     <script type="text/javascript">
     var w = document.documentElement.clientWidth;
     if (w < 697) {

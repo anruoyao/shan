@@ -11,6 +11,8 @@ namespace app\admin\controller\content;
 use core\basic\Controller;
 use app\admin\model\content\LinkModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class LinkController extends Controller
 {
 
@@ -56,11 +58,11 @@ class LinkController extends Controller
             }
             
             if (! $name) {
-                alert_back('名称不能为空！');
+                sh_site_notice_alert_back('名称不能为空！');
             }
             
             if (! $link) {
-                alert_back('链接不能为空！');
+                sh_site_notice_alert_back('链接不能为空！');
             }
             
             if (! $sorting) {
@@ -88,13 +90,13 @@ class LinkController extends Controller
             if ($this->model->addLink($data)) {
                 $this->log('新增友情链接成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('新增成功！', base64_decode($backurl));
+                    sh_site_notice_success('新增成功！', base64_decode($backurl));
                 } else {
-                    success('新增成功！', url('/admin/Link/index'));
+                    sh_site_notice_success('新增成功！', url('/admin/Link/index'));
                 }
             } else {
                 $this->log('新增友情链接失败！');
-                error('新增失败！', - 1);
+                sh_site_notice_error('新增失败！', - 1);
             }
         }
     }
@@ -130,9 +132,9 @@ class LinkController extends Controller
                             $this->model->modLink($value, "sorting=" . $sorting[$key]);
                         }
                         $this->log('批量修改链接排序成功！');
-                        success('修改成功！', - 1);
+                        sh_site_notice_success('修改成功！', - 1);
                     } else {
-                        alert_back('排序失败，无任何内容！');
+                        sh_site_notice_alert_back('排序失败，无任何内容！');
                     }
                     break;
                 case 'del':
@@ -145,19 +147,19 @@ class LinkController extends Controller
                             $o=$dsql->amd("delete from ay_link where id=$v limit 1");
                         }
                         if($o){
-                            success('删除成功！',-1);
+                            sh_site_notice_success('删除成功！',-1);
                         }else{
-                            error('部分项目删除失败...',-1);
+                            sh_site_notice_error('部分项目删除失败...',-1);
                         }
                     }else{
-                        alert_back('请选择要删除的项目！');
+                        sh_site_notice_alert_back('请选择要删除的项目！');
                     }
                     break;
             }
         }
         
         if (! $id = get('id', 'int')) {
-            error('传递的参数值错误！', - 1);
+            sh_site_notice_error('传递的参数值错误！', - 1);
         }
         
         // 单独修改状态
@@ -184,11 +186,11 @@ class LinkController extends Controller
             }
             
             if (! $name) {
-                alert_back('名称不能为空！');
+                sh_site_notice_alert_back('名称不能为空！');
             }
             
             if (! $link) {
-                alert_back('链接不能为空！');
+                sh_site_notice_alert_back('链接不能为空！');
             }
             
             // logo图缩放
@@ -210,11 +212,14 @@ class LinkController extends Controller
             if ($this->model->modLink($id, $data)) {
                 $this->log('修改友情链接' . $id . '成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('修改成功！', base64_decode($backurl));
+                    sh_site_notice_success('修改成功！', base64_decode($backurl));
                 } else {
-                    success('修改成功！', url('/admin/Link/index'));
+                    sh_site_notice_success('修改成功！', url('/admin/Link/index'));
                 }
             } else {
+                if (sh_site_notice_requested()) {
+                    sh_site_notice_error('未保存更改。');
+                }
                 location(- 1);
             }
         } else {

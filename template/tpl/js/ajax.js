@@ -1,3 +1,8 @@
+function pcReaderNotice(kind, message) {
+    if (window.ShSiteNotice) window.ShSiteNotice.show(kind, message);
+    else alert(message);
+}
+
 function GetXmlHttpObject() {
     var xmlHttp = null;
     if (window.ActiveXObject) {
@@ -59,7 +64,7 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                             } else {
                                 var x = '成功贡献一个热度！';
                             }
-                            alert(x);
+                            pcReaderNotice(c == '1' ? 'error' : 'success', x);
                         }
                         setcookie(XID + ELSE, '1');
                     }
@@ -78,7 +83,7 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                     if (c == '1') {
                         x = '已经推荐或加油过啦！';
                     }
-                    alert(x);
+                    pcReaderNotice(c == '1' ? 'error' : 'success', x);
                     setcookie('lo' + ELSE, '1');
                 }
                 if (XID == 'f') {
@@ -87,7 +92,7 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                         if (typeof openAuthModal === 'function') openAuthModal('login', undefined, '登录后即可收藏作品。');
                         else location.href = url;
                     } else if (cDATA == 'ok') {
-                        alert('成功收藏啦！');
+                        pcReaderNotice('success', '成功收藏啦！');
                     }
                 }
                 if (XID == 'NewAdmin') {
@@ -160,10 +165,10 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                         if (ELSE == 'go') {
                             var recombtn = $id('recombtn');
                             if (cDATA == 're') {
-                                alert('您今天已经回复过啦！');
+                                pcReaderNotice('error', '您今天已经回复过啦！');
                                 recombtn.value = '提交回复';
                             } else if (cDATA == 'zj') {
-                                alert('不能回复自己哦！');
+                                pcReaderNotice('error', '不能回复自己哦！');
                                 recombtn.value = '提交回复';
                             } else {
                                 recombtn.value = '回复成功';
@@ -637,7 +642,7 @@ function hf(id, re, go) {
             return false;
         } else {
             if (!recom) {
-                alert('还未填写要回复信息哦！');
+                pcReaderNotice('error', '还未填写要回复信息哦！');
                 return false;
             }
             recombtn.value = '提交中...';

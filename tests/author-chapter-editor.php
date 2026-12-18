@@ -59,13 +59,14 @@ check_chapter_editor(strpos(file_get_contents($root . '/include/member/pc/yc_add
 $addTemplate = file_get_contents($root . '/include/member/pc/yc_add.html');
 check_chapter_editor(strpos($addTemplate, '$article?$chapterDraftTitle:\'\'') !== false, '新增章节标题不得默认回填作品标题');
 check_chapter_editor(strpos($addTemplate, '后续新增章节不会自动沿用或提醒之前的预约') !== false, '定时发布区域应提示作者留意已预约时间');
-check_chapter_editor(strpos($addTemplate, 'author-drafts.js?v=20261206b') !== false, '自动保存脚本应使用更新后的缓存版本');
+check_chapter_editor(strpos($addTemplate, 'author-drafts.js?v=20261218-notice') !== false, '自动保存脚本应使用更新后的缓存版本');
 check_chapter_editor(substr_count($addTemplate, 'data-draft-save-state') === 2, '编辑器顶部和底部都应显示保存状态');
 check_chapter_editor(strpos($addTemplate, 'id="chapterDraftPicker"') !== false, '新章节应提供草稿选择弹窗');
 check_chapter_editor(strpos($addTemplate, 'id="draftSaveState" role="status"') !== false, '新增章节编辑器应显示自动保存状态');
 check_chapter_editor(trim(file_get_contents($root . '/include/member/wap/yc_add.html')) === '{include file=../../../include/member/pc/yc_add.html}', 'WAP 应共用支持自动保存的新增章节模板');
 $draftScript = file_get_contents($root . '/include/member/js/author-drafts.js');
 check_chapter_editor(strpos($draftScript, 'setTimeout(save, 3000)') !== false, '草稿自动保存应在输入停顿 3 秒后执行');
+check_chapter_editor(strpos($draftScript, 'sh-site-notice:failed') !== false, '发布失败后应恢复草稿保存与离开保护');
 $chapterTemplate = file_get_contents($root . '/include/member/pc/yc_chapter.html');
 check_chapter_editor(strpos($chapterTemplate, 'toggleChapterOrder') !== false, '章节管理应提供倒序操作');
 check_chapter_editor(strpos($chapterTemplate, '恢复顺序') !== false, '章节倒序后应可以恢复原顺序');

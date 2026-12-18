@@ -14,7 +14,7 @@
                 <a href="?p=/Ad/index/pw/2"{if([$pw]==2)} style="color:red"{else}{/if}>手机版</a>
             </div>
             <div class="layui-tab-item layui-show">
-                <form action="{url./admin/Ad/mod}" method="post" class="layui-form">
+                <form action="{url./admin/Ad/mod}" method="post" class="layui-form" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <table class="layui-table">
                         <thead>
@@ -39,7 +39,7 @@
                 </form>
             </div>
             <div class="layui-tab-item">
-                <form action="{url./admin/Ad/add}" method="post" class="layui-form">
+                <form action="{url./admin/Ad/add}" method="post" class="layui-form" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <div class="layui-form-item">
                         <label class="layui-form-label">广告位名称</label>

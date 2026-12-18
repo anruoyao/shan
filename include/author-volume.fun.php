@@ -34,13 +34,14 @@ function sh_author_volume_ids($value)
 function sh_author_volume_post($dsql, $book)
 {
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !isset($_POST['volume_action'])) return;
+    require_once __DIR__ . '/site-notice.fun.php';
     author_require_csrf();
     $uid = author_object_id(session('pboot_ucode'));
     $bookId = (int) $book['id'];
     $back = author_book_url('yc_chapter', $bookId);
     if (!sh_author_volume_ready($dsql)) {
         http_response_code(503);
-        error('分卷功能尚未完成数据库升级。', $back, 3);
+        sh_site_notice_error('分卷功能尚未完成数据库升级。', $back, 3);
         return;
     }
     try {
@@ -92,10 +93,10 @@ function sh_author_volume_post($dsql, $book)
     } catch (Throwable $exception) {
         if (isset($db)) $db->rollback();
         $message = $exception instanceof InvalidArgumentException ? $exception->getMessage() : '分卷保存失败，请稍后重试。';
-        error($message, $back, 3);
+        sh_site_notice_error($message, $back, 3);
         return;
     }
-    success('分卷已保存。', $back, 1);
+    sh_site_notice_success('分卷已保存。', $back, 1);
 }
 
 function sh_author_volume_data($dsql, $book)

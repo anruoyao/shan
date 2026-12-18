@@ -3,6 +3,8 @@ namespace app\admin\controller\system;
 use core\basic\Controller;
 use core\basic\Config;
 use core\basic\Model;
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class AdController extends Controller
 {
 	public function index(){
@@ -78,7 +80,7 @@ class AdController extends Controller
 		$adtype=gpvar('adtype');
 		$adstatus=gpvar('adstatus');
 		if(!$adname){
-			error('传递的参数值错误！',-1);
+			sh_site_notice_error('传递的参数值错误！',-1);
     	}
 		$create_time=get_datetime();
 		$x1="adname,adbody,adtype,adstatus,create_time";
@@ -86,10 +88,10 @@ class AdController extends Controller
 		$x=$dsql->amd("insert into ay_ad ($x1) values ($x2)",usedbname());
 		if($x){
 			$this->log('新增广告位成功！');
-			success('新增广告位成功！',-1);
+			sh_site_notice_success('新增广告位成功！',-1);
     	}else{
 			$this->log('新增广告位失败！');
-			error('新增广告位失败！',-1);
+			sh_site_notice_error('新增广告位失败！',-1);
     	}
     }
 	public function del(){
@@ -109,7 +111,7 @@ class AdController extends Controller
 	public function edit(){
 		global $dsql;
 		if(! $id=get('id','int')){
-			error('传递的参数值错误！',-1);
+			sh_site_notice_error('传递的参数值错误！',-1);
     	}
 		if($_POST){
 			$adname=gpvar('adname');
@@ -128,10 +130,10 @@ class AdController extends Controller
 				}else{
 					$url='?p=/Ad/index';
 				}
-				success('编辑广告位成功！',$url);
+				sh_site_notice_success('编辑广告位成功！',$url);
     		}else{
 				$this->log('编辑广告位失败！');
-				error('编辑广告位失败！',-1);
+				sh_site_notice_error('编辑广告位失败！',-1);
     		}
     	}
 		$x=$dsql->one("select * from ay_ad where id=$id limit 1",0,usedbname());
@@ -151,9 +153,9 @@ class AdController extends Controller
 	                    	}
 	                    	$dsql->amd("update ay_ad set adstatus=1 where id=$v limit 1");
 	                    }
-	                    success('设置成功！',-1);
+	                    sh_site_notice_success('设置成功！',-1);
 	                }else{
-	                    alert_back('请选择要设置的项目！');
+	                    sh_site_notice_alert_back('请选择要设置的项目！');
 	                }
 	                break;
 	            case 'adstatus_0':
@@ -165,9 +167,9 @@ class AdController extends Controller
 	                    	}
 	                    	$dsql->amd("update ay_ad set adstatus=0 where id=$v limit 1");
 	                    }
-	                    success('设置成功！',-1);
+	                    sh_site_notice_success('设置成功！',-1);
 	                }else{
-	                    alert_back('请选择要设置的项目！');
+	                    sh_site_notice_alert_back('请选择要设置的项目！');
 	                }
 	                break;
                 case 'del':
@@ -180,12 +182,12 @@ class AdController extends Controller
                         	$o=$dsql->amd("delete from ay_ad where id=$v limit 1");
                         }
                         if($o){
-                        	success('删除成功！',-1);
+                            sh_site_notice_success('删除成功！',-1);
                         }else{
-                        	error('部分项目删除失败...',-1);
+                            sh_site_notice_error('部分项目删除失败...',-1);
                         }
                     }else{
-                        alert_back('请选择要删除的项目！');
+                        sh_site_notice_alert_back('请选择要删除的项目！');
                     }
                     break;
                 case 'adbody':
@@ -201,9 +203,9 @@ class AdController extends Controller
                         		$dsql->amd("update ay_ad set adbody='' where id=$v limit 1");
                         	}
                         }
-                        success('清空成功！',-1);
+                        sh_site_notice_success('清空成功！',-1);
                     }else{
-                        alert_back('请选择要清空的项目！');
+                        sh_site_notice_alert_back('请选择要清空的项目！');
                     }
                     break;
             }

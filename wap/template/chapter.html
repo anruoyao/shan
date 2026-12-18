@@ -1,4 +1,6 @@
 <?php
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+sh_site_notice_flash();
 $sh_wap_chapter_hot_url = pbcode('paihang');
 $sh_wap_chapter_history_url = pbcode('member', 'look', '', 'all');
 $sh_wap_chapter_shelf_url = pbcode('member', 'fav', '', 'all');
@@ -14,8 +16,10 @@ $sh_wap_chapter_shelf_url = pbcode('member', 'fav', '', 'all');
 	<link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
 	<link rel="stylesheet" type="text/css" href="style/css/common.css" />
 	<link rel="stylesheet" href="style/css/chapter-ui.css?v=20261215c" />
+	<?php sh_site_notice_assets(); ?>
 </head>
 <body class="chapter-directory-page">
+	<?php sh_site_notice_noscript(); ?>
 	<header class="chapter-directory-nav" aria-label="目录导航">
 		<a class="chapter-directory-nav__back" href="javascript:history.go(-1)" aria-label="返回"></a>
 		<nav class="chapter-directory-tabs">

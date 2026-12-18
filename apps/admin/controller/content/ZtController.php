@@ -11,6 +11,8 @@ namespace app\admin\controller\content;
 use core\basic\Controller;
 use app\admin\model\content\ContentSortModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class ZtController extends Controller
 {
 
@@ -184,7 +186,7 @@ class ZtController extends Controller
                 }
                 
                 if (! $name) {
-                    alert_back('专题名不能为空！');
+                    sh_site_notice_alert_back('专题名不能为空！');
                 }
 
                 if(!$filename){
@@ -193,7 +195,7 @@ class ZtController extends Controller
                 }
                 
                 if ($filename && ! preg_match('/^[a-zA-Z0-9\-]+$/', $filename)) {
-                    alert_back('URL名称只允许字母、数字、横线组成!');
+                    sh_site_notice_alert_back('URL名称只允许字母、数字、横线组成!');
                 }
                 
                 // 检查自定义URL名称
@@ -227,16 +229,16 @@ class ZtController extends Controller
                 $x2=trim($x2,',');
                 $o=$dsql->amd("insert into ay_zt ($x1) values ($x2)");
                 if(!$o){
-                    error('新增失败！', - 1);
+                    sh_site_notice_error('新增失败！', - 1);
                 }
             }
             
             // 执行添加
             if ($o) {
                 $url='?p=/Zt/index';
-                success('新增成功！',$url);
+                sh_site_notice_success('新增成功！',$url);
             } else {
-                error('新增失败！', - 1);
+                sh_site_notice_error('新增失败！', - 1);
             }
         }
     }
@@ -276,18 +278,18 @@ class ZtController extends Controller
                 foreach($list as $xx){
                     $o=$dsql->amd("delete from ay_zt where scode=$xx or pcode=$xx");
                     if(!$o){
-                        error('批量删除失败！', - 1);
+                        sh_site_notice_error('批量删除失败！', - 1);
                     }
                     $x=','.$xx.',';
                     $dsql->amd("delete from ay_ztlist where zt like '%$x%'");
                 }
                 if ($o) {
-                    success('批量删除成功！', - 1);
+                    sh_site_notice_success('批量删除成功！', - 1);
                 } else {
-                    error('批量删除失败！', - 1);
+                    sh_site_notice_error('批量删除失败！', - 1);
                 }
             } else {
-                alert_back('请选择要删除的专题！');
+                sh_site_notice_alert_back('请选择要删除的专题！');
             }
         }
         
@@ -320,9 +322,9 @@ class ZtController extends Controller
                             $scode=$listall[$key];
                             $dsql->amd("update ay_zt set sorting=$value where scode=$scode limit 1");
                         }
-                        success('修改成功！', - 1);
+                        sh_site_notice_success('修改成功！', - 1);
                     } else {
-                        alert_back('排序失败，无任何内容！');
+                        sh_site_notice_alert_back('排序失败，无任何内容！');
                     }
                     break;
                 case 'status_1':
@@ -334,9 +336,9 @@ class ZtController extends Controller
                             }
                             $dsql->amd("update ay_zt set status=1 where scode=$v limit 1");
                         }
-                        success('设置成功！',-1);
+                        sh_site_notice_success('设置成功！',-1);
                     }else{
-                        alert_back('请选择要设置的项目！');
+                        sh_site_notice_alert_back('请选择要设置的项目！');
                     }
                     break;
                 case 'status_0':
@@ -348,9 +350,9 @@ class ZtController extends Controller
                             }
                             $dsql->amd("update ay_zt set status=0 where scode=$v limit 1");
                         }
-                        success('设置成功！',-1);
+                        sh_site_notice_success('设置成功！',-1);
                     }else{
-                        alert_back('请选择要设置的项目！');
+                        sh_site_notice_alert_back('请选择要设置的项目！');
                     }
                     break;
                 case 'zt_0':
@@ -394,9 +396,9 @@ class ZtController extends Controller
                                 }
                             }
                         }
-                        success('移除成功！',-1);
+                        sh_site_notice_success('移除成功！',-1);
                     }else{
-                        alert_back('请选择要移除的项目！');
+                        sh_site_notice_alert_back('请选择要移除的项目！');
                     }
                     break;
             }
@@ -433,11 +435,11 @@ class ZtController extends Controller
             }
             
             if (! $name) {
-                alert_back('专题名不能为空！');
+                sh_site_notice_alert_back('专题名不能为空！');
             }
             
             if ($filename && ! preg_match('/^[a-zA-Z0-9\-]+$/', $filename)) {
-                alert_back('URL名称只允许字母、数字、横线组成!');
+                sh_site_notice_alert_back('URL名称只允许字母、数字、横线组成!');
             }
             
             // 构建数据
@@ -457,7 +459,7 @@ class ZtController extends Controller
             $xxx=trim($xxx,',');
             $dsql->amd("update ay_zt set $xxx where scode=$scode limit 1");
             $url='?p=/Zt/index';
-            success('修改成功！',$url);
+            sh_site_notice_success('修改成功！',$url);
         } else { // 调取修改内容
             $this->assign('mod', true);
             $sort=$dsql->one("select * from ay_zt where scode=$scode limit 1",1);

@@ -11,6 +11,8 @@ namespace app\admin\controller\member;
 use core\basic\Controller;
 use app\admin\model\member\MemberCommentModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class MemberCommentController extends Controller
 {
 
@@ -108,12 +110,12 @@ class MemberCommentController extends Controller
         if($_POST){
             $list = post('list');
             if(!$list){
-                error('未选择操作的项目！',-1);
+                sh_site_notice_error('未选择操作的项目！',-1);
             }
             foreach($list as $xx){
                 $dsql->amd("delete from ay_member_comment_re where reid=$xx limit 1");
             }
-            success('删除成功！', - 1);
+            sh_site_notice_success('删除成功！', - 1);
         }
         if($status && is_numeric($status)){
             $value=get('value','int');
@@ -221,13 +223,13 @@ class MemberCommentController extends Controller
             if (! ! $list = post('list')) {
                 if ($this->model->delCommentList($list)) {
                     $this->log('批量删除评论成功！');
-                    success('删除成功！', - 1);
+                    sh_site_notice_success('删除成功！', - 1);
                 } else {
                     $this->log('批量删除评论失败！');
-                    error('删除失败！', - 1);
+                    sh_site_notice_error('删除失败！', - 1);
                 }
             } else {
-                alert_back('请选择要删除的评论！');
+                sh_site_notice_alert_back('请选择要删除的评论！');
             }
         }
         
@@ -252,18 +254,18 @@ class MemberCommentController extends Controller
                 case 'verify1':
                     $list = post('list');
                     if (! $list) {
-                        alert_back('请选择要操作的评论！');
+                        sh_site_notice_alert_back('请选择要操作的评论！');
                     }
                     $this->model->modCommentList($list, "status=1");
-                    success('审核成功！', - 1);
+                    sh_site_notice_success('审核成功！', - 1);
                     break;
                 case 'verify0':
                     $list = post('list');
                     if (! $list) {
-                        alert_back('请选择要操作的评论！');
+                        sh_site_notice_alert_back('请选择要操作的评论！');
                     }
                     $this->model->modCommentList($list, "status=0");
-                    success('禁用成功！', - 1);
+                    sh_site_notice_success('禁用成功！', - 1);
                     break;
             }
         }

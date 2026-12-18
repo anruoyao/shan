@@ -1,4 +1,6 @@
 <?php
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+sh_site_notice_flash();
 require_once(ROOT_PATH . '/include/reader.fun.php');
 $sh_tpl = isset($GLOBALS['template']) ? $GLOBALS['template'] : '';
 $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
@@ -21,7 +23,7 @@ $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
 	<link rel="stylesheet" type="text/css" href="template/tpl/css/reader-pc.css?v=20261217-2dd2b4d" />
 	<?php if ($sh_is_home) { ?><link rel="stylesheet" type="text/css" href="template/tpl/css/reader-home.css?v=20261121a" /><?php } ?>
 	<script type="text/javascript" src="template/tpl/js/common.js?v=20261202a"></script>
-	<script type="text/javascript" src="template/tpl/js/ajax.js?v=20261218"></script>
+	<script type="text/javascript" src="template/tpl/js/ajax.js?v=20261218-notice"></script>
 	<script type="text/javascript">
 	var hash=window.location.hash;
 	if(hash == "#pc"){
@@ -38,8 +40,10 @@ $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
 	}
 	</script>
 	<script type="text/javascript" src="template/tpl/js/croll.js?v=20261119"></script>
+	<?php sh_site_notice_assets(); ?>
 </head>
 <body id="Body" class="sh-body">
+	<?php sh_site_notice_noscript(); ?>
 	<header class="sh-header" id="header">
 		<?php
 		$sh_topad = axd(37);

@@ -11,6 +11,8 @@ namespace app\admin\controller\content;
 use core\basic\Controller;
 use app\admin\model\content\CompanyModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class CompanyController extends Controller
 {
 
@@ -53,16 +55,22 @@ class CompanyController extends Controller
         if ($this->model->checkCompany()) {
             if ($this->model->modCompany($data)) {
                 $this->log('修改公司信息成功！');
-                success('修改成功！', - 1);
+                sh_site_notice_success('修改成功！', - 1);
             } else {
+                if (sh_site_notice_requested()) {
+                    sh_site_notice_error('未保存更改。');
+                }
                 location(- 1);
             }
         } else {
             $data['acode'] = session('acode');
             if ($this->model->addCompany($data)) {
                 $this->log('修改公司信息成功！');
-                success('修改成功！', - 1);
+                sh_site_notice_success('修改成功！', - 1);
             } else {
+                if (sh_site_notice_requested()) {
+                    sh_site_notice_error('未保存更改。');
+                }
                 location(- 1);
             }
         }

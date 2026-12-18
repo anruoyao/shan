@@ -21,6 +21,11 @@ function getcookie(name) {
     return null;
 }
 
+function memberNoticeError(message) {
+    if (window.ShSiteNotice) window.ShSiteNotice.show('error', message);
+    else alert(message);
+}
+
 function checkyc() {
     var yt = $id('yctitle');
     var ytv = yt.value;
@@ -31,12 +36,12 @@ function checkyc() {
     if (!ytv) {
         yt.focus();
         window.scrollTo(0, 0);
-        alert('请输入标题！');
+        memberNoticeError('请输入标题！');
         return false;
     } else if (!ysv || ysv == '0') {
         ys.focus();
         window.scrollTo(0, 0);
-        alert('请选择栏目！')
+        memberNoticeError('请选择栏目！');
         return false;
     }
 }
@@ -98,8 +103,9 @@ function imgsrc(img) {
 
 function ycimgx(x) {
     var file = x.files[0];
+    if (!file) return false;
     if (!/image\/\w+/.test(file.type)) {
-        alert('请上传一张图片~');
+        memberNoticeError('请上传一张图片~');
         return false;
     }
     var reader = new FileReader();
@@ -121,17 +127,17 @@ function selectall(my) {
     }
     if (my !== 'yclist') return;
     if (!selected.length) {
-        alert('请勾选需要删除的章节！');
+        memberNoticeError('请勾选需要删除的章节！');
         return;
     }
     var form = $id('yc-delete-form');
     var input = $id('yc-delete-xid');
     if (!form || !input) {
-        alert('请刷新页面后重试！');
+        memberNoticeError('请刷新页面后重试！');
         return;
     }
     input.value = selected.join(',');
-    form.submit();
+    if (!window.ShSiteNotice || !window.ShSiteNotice.submit(form)) form.submit();
 }
 
 function cke(x) {

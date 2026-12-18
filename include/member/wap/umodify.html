@@ -14,7 +14,7 @@ foreach($arr as $v){
             <a href="<?php echo pbcode('member','umodify');?>">修改资料</a>
         </div>
         <div class="mbox">
-            <form class="yccontent umo" method="post" action="{pboot:umodify}" enctype="multipart/form-data" onsubmit="return umo(this);">
+            <form class="yccontent umo" method="post" action="{pboot:umodify}" enctype="multipart/form-data" onsubmit="return umo(this);" data-sh-notice-form>
                 <div class="box">
                     <div class="t">账号：</div>
                     <input type="text" disabled="disabled" autocomplete="off" value="<?php echo $username;?>">
@@ -70,14 +70,14 @@ function umo(obj) {
     rpassword = trim(rpassword);
     if (!nickname) {
         $id('nickname').focus();
-        alert('请输入昵称！');
+        memberNoticeError('请输入昵称！');
         return false;
     }
     if (useremail) {
         var x = cke(useremail);
         if (!x) {
             $id('useremail').focus();
-            alert('请输入正确的邮箱！');
+            memberNoticeError('请输入正确的邮箱！');
             return false;
         }
     }
@@ -85,14 +85,14 @@ function umo(obj) {
         var x = ckp(usermobile);
         if (!x) {
             $id('usermobile').focus();
-            alert('请输入正确的手机号码！');
+            memberNoticeError('请输入正确的手机号码！');
             return false;
         }
     }
     if (password || rpassword) {
         if (password != rpassword) {
             $id('password').focus();
-            alert('两次密码输入不一致！');
+            memberNoticeError('两次密码输入不一致！');
             return false;
         }
     }

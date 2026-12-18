@@ -32,13 +32,14 @@ class CommentController extends Controller
     public function add()
     {
         if ($_POST) {
+            require_once ROOT_PATH . '/include/site-notice.fun.php';
             
             if ($this->config('comment_status') === '0') {
                 error('系统已经关闭评论功能，请到后台开启再试！');
             }
             
             if (time() - session('lastsub') < 10) {
-                alert_back('您提交太频繁了，请稍后再试！');
+                sh_site_notice_error('您提交太频繁了，请稍后再试！');
             }
             
             if (! session('pboot_uid') && ! $this->config('comment_anonymous')) {
@@ -53,11 +54,11 @@ class CommentController extends Controller
             $checkcode = strtolower(post('checkcode', 'var'));
             if ($this->config('comment_check_code') !== '0') {
                 if (! $checkcode) {
-                    alert_back('验证码不能为空！');
+                    sh_site_notice_error('验证码不能为空！');
                 }
                 
                 if ($checkcode != session('checkcode')) {
-                    alert_back('验证码错误！');
+                    sh_site_notice_error('验证码错误！');
                 }
             }
             
@@ -65,7 +66,7 @@ class CommentController extends Controller
             
             $status = $this->config('comment_verify') === '0' ? 1 : 0;
             if (! $contentid = request('contentid', 'int')) {
-                alert_back('文章ID未能正常获取，请使用POST或URL参数传递！');
+                sh_site_notice_error('文章ID未能正常获取，请使用POST或URL参数传递！');
             }
             
             $comment = post('comment');
@@ -103,14 +104,15 @@ class CommentController extends Controller
                     $mail_body .= '<br>来自网站 ' . get_http_url() . ' （' . date('Y-m-d H:i:s') . '）';
                     sendmail($this->config(), $this->config('message_send_to'), $mail_subject, $mail_body);
                 }
-                if ($status) {
-                    alert_location('评论提交成功！', '-1', 1);
-                } else {
-                    alert_location('评论提交成功,请等待管理员审核！', '-1', 1);
+                $message = $status ? '评论提交成功！' : '评论提交成功,请等待管理员审核！';
+                if (sh_site_notice_legacy_json()) {
+                    alert_location($message, '-1', 1);
                 }
+                $back = sh_site_notice_target($_SERVER['HTTP_REFERER'] ?? '') ?: pcbase();
+                sh_site_notice_success($message, $back, 1);
             } else {
                 $this->log('文章评论提交失败！');
-                alert_back('提交失败！');
+                sh_site_notice_error('提交失败！');
             }
         } else {
             alert_back('提交失败，请使用POST方式提交！');

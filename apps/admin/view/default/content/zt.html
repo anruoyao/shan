@@ -14,7 +14,7 @@
                 <button class="layui-btn" lay-submit>搜索</button>
             </form>
             <div class="layui-tab-item layui-show">
-                <form action="{url./admin/Zt/mod}" method="post" id="sortForm" name="sortForm">
+                <form action="{url./admin/Zt/mod}" method="post" id="sortForm" name="sortForm" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <table class="layui-table" id="sortTable">
                         <thead>
@@ -35,16 +35,22 @@
                     <div class="layui-btn-group">
                         <button type="button" onclick="selectall()" class="layui-btn layui-btn-sm">全选</button>
                         <button type="submit" name="submit" value="sorting" class="layui-btn layui-btn-sm">保存排序</button>
-                        <button type="submit" name="submit" onclick="return setDelAction();" class="layui-btn layui-btn-sm">批量删除</button>
+                        <button type="submit" name="submit" onclick="return setDelAction(this);" class="layui-btn layui-btn-sm">批量删除</button>
                         <button type="submit" name="submit" value="status_1" class="layui-btn layui-btn-sm">状态开</button>
                         <button type="submit" name="submit" value="status_0" class="layui-btn layui-btn-sm">状态关</button>
                         <button type="submit" name="submit" value="zt_0" class="layui-btn layui-btn-sm">移除内容</button>
                     </div>
                     <script>
-                    function setDelAction(){
-		     			document.sortForm.action = "{url./admin/Zt/del}"; 
-		     			return confirm("您确定要删除选中的专题么？");
-		     		}
+                    function setDelAction(button){
+                        if (!confirm("您确定要删除选中的专题么？")) return false;
+                        var action = "{url./admin/Zt/del}";
+                        if ('formAction' in button) {
+                            button.formAction = action;
+                        } else {
+                            document.sortForm.action = action;
+                        }
+                        return true;
+                    }
 					function selectall() {
 					    var list = document.getElementsByName('list[]');
 					    var c = list[0].checked;
@@ -61,7 +67,7 @@
                 </form>
             </div>
             <div class="layui-tab-item">
-                <form action="{url./admin/Zt/add}" method="post" class="layui-form" lay-filter="sort">
+                <form action="{url./admin/Zt/add}" method="post" class="layui-form" lay-filter="sort" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <div class="layui-tab">
                         <div class="layui-tab-content">
@@ -125,7 +131,7 @@
             </div>
             <!-- 批量新增 -->
             <div class="layui-tab-item">
-                <form action="{url./admin/Zt/add}" method="post" class="layui-form" lay-filter="sort">
+                <form action="{url./admin/Zt/add}" method="post" class="layui-form" lay-filter="sort" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <div class="layui-form-item" style="margin-top:20px">
                         <label class="layui-form-label">父专题</label>
@@ -170,7 +176,7 @@
                 <a href="?p=/Zt/index"><i class="fa fa-home"></i>专题管理</a>&nbsp;&gt;&nbsp;修改&nbsp;“<a href="?p=/Zt/mod/scode/{$sort.scode}{$backurl}">{$sort.name}</a>”
             </div>
             <div class="layui-tab-item layui-show">
-                <form action="{url./admin/Zt/mod/scode/'.[$sort.scode].'}{$backurl}" method="post" class="layui-form" lay-filter="sort">
+                <form action="{url./admin/Zt/mod/scode/'.[$sort.scode].'}{$backurl}" method="post" class="layui-form" lay-filter="sort" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <div class="layui-tab">
                         <div class="layui-tab-content">
@@ -273,8 +279,8 @@
                     </table>
                     <div class="layui-btn-group">
                         <button type="button" onclick="selectall()" class="layui-btn layui-btn-sm">全选</button>
-                        <button type="submit" name="submit" value="sorting" class="layui-btn layui-btn-sm">保存排序</button>
-                        <button type="submit" name="submit" value="del" onclick="return del();" class="layui-btn layui-btn-sm">批量删除</button>
+                        <button type="submit" name="submit" value="sorting" class="layui-btn layui-btn-sm" data-sh-notice-submit>保存排序</button>
+                        <button type="submit" name="submit" value="del" onclick="return del();" class="layui-btn layui-btn-sm" data-sh-notice-submit>批量删除</button>
                         <button type="submit" name="submit" value="status_1" class="layui-btn layui-btn-sm">状态开</button>
                         <button type="submit" name="submit" value="status_0" class="layui-btn layui-btn-sm">状态关</button>
                         <button type="submit" name="submit" value="istop_1" class="layui-btn layui-btn-sm">置顶开</button>

@@ -11,6 +11,8 @@ namespace app\admin\controller\content;
 use core\basic\Controller;
 use app\admin\model\content\SlideModel;
 
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class SlideController extends Controller
 {
 
@@ -57,7 +59,7 @@ class SlideController extends Controller
             }
             
             if (! $pic) {
-                alert_back('图片不能为空！');
+                sh_site_notice_alert_back('图片不能为空！');
             }
             
             // 构建数据
@@ -77,13 +79,13 @@ class SlideController extends Controller
             if ($this->model->addSlide($data)) {
                 $this->log('新增轮播图成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('新增成功！', base64_decode($backurl));
+                    sh_site_notice_success('新增成功！', base64_decode($backurl));
                 } else {
-                    success('新增成功！', url('/admin/Slide/index'));
+                    sh_site_notice_success('新增成功！', url('/admin/Slide/index'));
                 }
             } else {
                 $this->log('新增轮播图失败！');
-                error('新增失败！', - 1);
+                sh_site_notice_error('新增失败！', - 1);
             }
         }
     }
@@ -119,16 +121,16 @@ class SlideController extends Controller
                             $this->model->modSlide($value, "sorting=" . $sorting[$key]);
                         }
                         $this->log('批量修改轮播图排序成功！');
-                        success('修改成功！', - 1);
+                        sh_site_notice_success('修改成功！', - 1);
                     } else {
-                        alert_back('排序失败，无任何内容！');
+                        sh_site_notice_alert_back('排序失败，无任何内容！');
                     }
                     break;
             }
         }
         
         if (! $id = get('id', 'int')) {
-            error('传递的参数值错误！', - 1);
+            sh_site_notice_error('传递的参数值错误！', - 1);
         }
         
         // 单独修改状态
@@ -156,7 +158,7 @@ class SlideController extends Controller
             }
             
             if (! $pic) {
-                alert_back('图片不能为空！');
+                sh_site_notice_alert_back('图片不能为空！');
             }
             
             // 构建数据
@@ -174,11 +176,14 @@ class SlideController extends Controller
             if ($this->model->modSlide($id, $data)) {
                 $this->log('修改轮播图' . $id . '成功！');
                 if (! ! $backurl = get('backurl')) {
-                    success('修改成功！', base64_decode($backurl));
+                    sh_site_notice_success('修改成功！', base64_decode($backurl));
                 } else {
-                    success('修改成功！', url('/admin/Slide/index'));
+                    sh_site_notice_success('修改成功！', url('/admin/Slide/index'));
                 }
             } else {
+                if (sh_site_notice_requested()) {
+                    sh_site_notice_error('未保存更改。');
+                }
                 location(- 1);
             }
         } else {

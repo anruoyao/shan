@@ -6,6 +6,8 @@ use core\basic\Controller;
 /**
  * App 版本管理：发布 App 新版本，供 App 端检查更新。
  */
+require_once ROOT_PATH . '/include/site-notice.fun.php';
+
 class AppController extends Controller
 {
     // 版本列表
@@ -67,13 +69,13 @@ class AppController extends Controller
         $status = intval(gpvar('status')) === 0 ? 0 : 1;
 
         if (! $versionName) {
-            alert_back('版本号不能为空！');
+            sh_site_notice_alert_back('版本号不能为空！');
         }
         if ($versionCode <= 0) {
-            alert_back('版本序号必须为大于 0 的整数！');
+            sh_site_notice_alert_back('版本序号必须为大于 0 的整数！');
         }
         if (! $downloadUrl) {
-            alert_back('下载地址不能为空！');
+            sh_site_notice_alert_back('下载地址不能为空！');
         }
 
         $now = get_datetime();
@@ -84,10 +86,10 @@ class AppController extends Controller
         $result = $dsql->amd($sql, usedbname());
         if ($result) {
             $this->log('新增 App 版本 ' . $versionName . ' 成功！');
-            success('新增版本成功！', '?p=/App/index');
+            sh_site_notice_success('新增版本成功！', '?p=/App/index');
         } else {
             $this->log('新增 App 版本 ' . $versionName . ' 失败！');
-            error('新增版本失败！', -1);
+            sh_site_notice_error('新增版本失败！', -1);
         }
     }
 
@@ -98,7 +100,7 @@ class AppController extends Controller
 
         $id = get('id', 'int');
         if (! $id) {
-            error('传递的参数值错误！', -1);
+            sh_site_notice_error('传递的参数值错误！', -1);
         }
 
         if ($_POST) {
@@ -110,13 +112,13 @@ class AppController extends Controller
             $status = intval(gpvar('status')) === 0 ? 0 : 1;
 
             if (! $versionName) {
-                alert_back('版本号不能为空！');
+                sh_site_notice_alert_back('版本号不能为空！');
             }
             if ($versionCode <= 0) {
-                alert_back('版本序号必须为大于 0 的整数！');
+                sh_site_notice_alert_back('版本序号必须为大于 0 的整数！');
             }
             if (! $downloadUrl) {
-                alert_back('下载地址不能为空！');
+                sh_site_notice_alert_back('下载地址不能为空！');
             }
 
             $now = get_datetime();
@@ -127,10 +129,10 @@ class AppController extends Controller
             $result = $dsql->amd($sql, usedbname());
             if ($result) {
                 $this->log('编辑 App 版本 ' . $versionName . ' 成功！');
-                success('编辑版本成功！', '?p=/App/index');
+                sh_site_notice_success('编辑版本成功！', '?p=/App/index');
             } else {
                 $this->log('编辑 App 版本 ' . $versionName . ' 失败！');
-                error('编辑版本失败！', -1);
+                sh_site_notice_error('编辑版本失败！', -1);
             }
         }
 

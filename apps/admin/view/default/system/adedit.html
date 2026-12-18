@@ -6,7 +6,7 @@
         </ul>
         <div class="layui-tab-content">
             <div class="layui-tab-item layui-show">
-                <form action="{url./admin/Ad/edit/id}/{$dtarr->id}" method="post" class="layui-form">
+                <form action="{url./admin/Ad/edit/id}/{$dtarr->id}" method="post" class="layui-form" data-sh-notice-form>
                     <input type="hidden" name="formcheck" value="{$formcheck}">
                     <input type="hidden" name="gobackurl" value="<?php echo $_SERVER['HTTP_REFERER'];?>">
                     <div class="layui-form-item">

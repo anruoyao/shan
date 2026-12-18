@@ -125,8 +125,8 @@
                     <div class="layui-btn-group">
                         {if(![$pbarr.pan])}
                         <button type="button" onclick="selectall()" class="layui-btn layui-btn-sm">全选</button>
-                        <button type="submit" name="submit" value="sorting" class="layui-btn layui-btn-sm">保存排序</button>
-                        <button type="submit" name="submit" value="del" onclick="return del();" class="layui-btn layui-btn-sm">批量删除</button>
+                        <button type="submit" name="submit" value="sorting" class="layui-btn layui-btn-sm" data-sh-notice-submit>保存排序</button>
+                        <button type="submit" name="submit" value="del" onclick="return del();" class="layui-btn layui-btn-sm" data-sh-notice-submit>批量删除</button>
                         <button type="submit" name="submit" value="status_1" class="layui-btn layui-btn-sm">状态开</button>
                         <button type="submit" name="submit" value="status_0" class="layui-btn layui-btn-sm">状态关</button>
                         {if(![$pbarr.xid])}

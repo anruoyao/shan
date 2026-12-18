@@ -1,3 +1,4 @@
+<?php require_once ROOT_PATH . '/include/site-notice.fun.php'; sh_site_notice_flash(); ?>
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -9,8 +10,10 @@
     <link rel="shortcut icon" href="favicon.ico" type="image/x-icon">
     <link rel="stylesheet" href="style/css/search-ui.css?v=20261128a">
     <script src="style/js/search.js?v=20261128a" defer></script>
+    <?php sh_site_notice_assets(); ?>
 </head>
 <body class="wap-search" data-search-url="<?php echo sh_wap_search_e(sh_wap_search_url());?>" data-search-query="<?php echo sh_wap_search_e($key);?>" data-history-enabled="<?php echo $sh_wap_search_settings['history_enabled'];?>" data-history-limit="<?php echo intval($sh_wap_search_settings['history_limit']);?>">
+    <?php sh_site_notice_noscript(); ?>
     <svg class="search-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
         <symbol id="search-icon" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></symbol>
         <symbol id="search-book" viewBox="0 0 24 24"><path d="M6 3h12v18H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 0v14h12M7 20h11M9 6h6"/></symbol>
