@@ -113,6 +113,8 @@ function ycimgx(x) {
     reader.onload = function(e) {
         $id('ycico2').value = x.value;
         $id('ycimg').src = this.result;
+        var remove = $id('wximg_remove');
+        if (remove) remove.value = '0';
     }
 }
 

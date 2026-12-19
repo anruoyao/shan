@@ -1571,60 +1571,89 @@ function maindomain(){
 	}
 	return $xxx;
 }
+function sh_upload_image_info($file){
+	if(!is_array($file)){
+		return null;
+	}
+	$error=$file['error'] ?? UPLOAD_ERR_NO_FILE;
+	if(!is_int($error) && !is_string($error)){
+		return false;
+	}
+	$error=(int)$error;
+	if($error===UPLOAD_ERR_NO_FILE){
+		return null;
+	}
+	if($error!==UPLOAD_ERR_OK){
+		return false;
+	}
+	$tmp=$file['tmp_name'] ?? '';
+	$name=is_string($file['name'] ?? null)?$file['name']:'';
+	if(!is_string($tmp) || $tmp===''){
+		return false;
+	}
+	$size=@filesize($tmp);
+	if(!is_file($tmp) || $size===false || $size<1 || $size>=15728640){
+		return false;
+	}
+	$extension=strtolower((string)pathinfo($name,PATHINFO_EXTENSION));
+	$mimeMap=array('image/gif'=>'gif','image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp');
+	$image=@getimagesize($tmp);
+	$mime=is_array($image)?strtolower((string)($image['mime'] ?? '')):'';
+	if(!isset($mimeMap[$mime]) || !in_array($extension,array('gif','jpeg','jpg','png','webp'),true) ||
+		($mimeMap[$mime]==='jpg' && !in_array($extension,array('jpeg','jpg'),true)) ||
+		($mimeMap[$mime]!=='jpg' && $mimeMap[$mime]!==$extension)){
+		return false;
+	}
+	return array('extension'=>$extension,'stored_extension'=>$mimeMap[$mime]);
+}
 function uf($file=null,$scode=null,$id=null){
 	global $dsql;
 	if(!$file || !$id){
+		return null;
+	}
+	$upload=sh_upload_image_info($file);
+	if($upload===null){
+		return null;
+	}
+	if($upload===false){
 		return false;
 	}
-	$allowedExts=array("gif","jpeg","jpg","png","webp");
-	$x=explode(".",$file["name"]);
-	$extension=end($x);
-	$extension=strtolower($extension);
-	$ft=$file["type"];
-	$fs=$file["size"];
-	if((($ft=="image/gif") || ($ft=="image/jpeg") || ($ft=="image/jpg") || ($ft=="image/pjpeg") || ($ft=="image/x-png") || ($ft=="image/png") || ($ft=="image/webp")) && ($fs < 15728640) && in_array($extension,$allowedExts)){
-		if($file["error"] > 0){
-			$xxx='';
-		}else{
-			if($scode=='headpic'){
-				// 
-			}else if(!$scode){
-				$x=$dsql->one("select scode from ay_content where id=$id limit 1",1);
-				$scode=$x['scode'];
-				if(!$scode){
-					return false;
-				}
-			}
-			$f=ROOT_PATH.'/uploads';
-			mkdir($f);
-			$f.='/thumb';
-			mkdir($f);
-			$f.='/'.$scode;
-			mkdir($f);
-			$x='697.'.$id.'.'.$extension;
-			$x=md5($x);
-			if($scode=='headpic'){
-				$x='mem.'.$x.'.'.$extension;
-			}else{
-				$x='697.'.$x.'.'.$extension;
-			}
-			$f.='/'.$x;
-			unlink($f);
-			move_uploaded_file($file["tmp_name"],$f);
-			if(file_exists($f)){
-				$xxx=str_replace(ROOT_PATH,'',$f);
-				if($scode=='headpic'){
-					$x=checkhex($f);
-					if($x=='0'){
-						$dsql->amd("update ay_member set headpic='$xxx' where ucode=$id limit 1");
-					}else if($x=='1'){
-						$xxx='';
-						unlink($f);
-					}
-				}else{
-					$dsql->amd("update ay_content set ico='$xxx' where id=$id limit 1");
-				}
-			}
+	$tmp=$file['tmp_name'] ?? '';
+	if($scode!=='headpic' && !$scode){
+		$x=$dsql->one("select scode from ay_content where id=$id limit 1",1);
+		$scode=$x['scode'] ?? '';
+		if(!$scode){
+			return false;
+		}
+	}
+	$f=ROOT_PATH.'/uploads/thumb/'.$scode;
+	if((!is_dir($f) && !@mkdir($f,0775,true)) || !is_writable($f)){
+		return false;
+	}
+	try{
+		$token=bin2hex(random_bytes(16));
+	}catch(Throwable $exception){
+		$token=md5(uniqid((string)$id,true));
+	}
+	$x=$scode==='headpic'?'mem.'.$token.'.'.$upload['stored_extension']:'697.'.$token.'.'.$upload['stored_extension'];
+	$f.='/'.$x;
+	if(!move_uploaded_file($tmp,$f) || !is_file($f)){
+		return false;
+	}
+	$xxx=str_replace(ROOT_PATH,'',$f);
+	if($scode==='headpic'){
+		if((string)checkhex($f)==='1'){
+			@unlink($f);
+			return false;
+		}
+		if(!$dsql->amd("update ay_member set headpic='$xxx' where ucode=$id limit 1")){
+			@unlink($f);
+			return false;
+		}
+	}else{
+		if(!$dsql->amd("update ay_content set ico='$xxx' where id=$id limit 1")){
+			@unlink($f);
+			return false;
 		}
 	}
 	return $xxx;

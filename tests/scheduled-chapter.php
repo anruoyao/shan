@@ -218,7 +218,22 @@ namespace {
         $post = $_POST;
         try {
             $_POST = array('yctitle' => 'Changed draft ' . $xid, 'yccontent' => 'FIXTURE_BODY replacement', 'ycscode' => '1');
-            action(static function () use ($book, $xid) { yc_edit_fun(5, $book, array('xid' => $xid)); }, $expected);
+            action(static function () use ($book, $xid) { yc_edit_fun(5, $book, array('xid' => $xid, 'status' => chapter_status($xid))); }, $expected);
+        } finally {
+            $_POST = $post;
+        }
+    }
+    function reschedule_chapter($book, $xid, $publishAt, $expected = 'success')
+    {
+        $post = $_POST;
+        try {
+            $_POST = array(
+                'yctitle' => 'Rescheduled chapter ' . $xid,
+                'yccontent' => 'FIXTURE_BODY rescheduled',
+                'ycscode' => '1',
+                'ycupdate' => $publishAt,
+            );
+            action(static function () use ($book, $xid) { yc_edit_fun(5, $book, array('xid' => $xid, 'status' => chapter_status($xid))); }, $expected);
         } finally {
             $_POST = $post;
         }
@@ -347,9 +362,10 @@ namespace {
             (17,12,'Historical public','FIXTURE_BODY history',1),(18,1,'Retry publish','FIXTURE_BODY retry',2),
             (19,1,'Concurrent review','FIXTURE_BODY concurrent',2),(20,11,'Ordinary batch','FIXTURE_BODY batch',2),
             (21,1,'Withdraw during publication','FIXTURE_BODY withdraw concurrent',2),(22,12,'Ordinary pending preview','FIXTURE_BODY preview',2),
-            (23,1,'Orphan approved','FIXTURE_BODY orphan',3),(24,1,'Already published','FIXTURE_BODY published',2)");
+            (23,1,'Orphan approved','FIXTURE_BODY orphan',3),(24,1,'Already published','FIXTURE_BODY published',2),
+            (26,1,'Single appointment edit','FIXTURE_BODY single edit',3)");
         $dsql->query("insert into ay_member_add_update (xid,update_time) values
-            (11,'$due'),(13,'$due'),(14,'$due'),(15,'$due'),(15,'$later'),(16,'$due'),(17,'$later'),(18,'$due'),(19,'$due'),(21,'$due'),(99,'$due')");
+            (11,'$due'),(13,'$due'),(14,'$due'),(15,'$due'),(15,'$later'),(16,'$due'),(17,'$later'),(18,'$due'),(19,'$due'),(21,'$due'),(26,'$due'),(99,'$due')");
 
         $before = $dsql->one('select * from ay_content where id=1');
         $pay_appid = $read_mode = $read_xxx = 1;
@@ -369,6 +385,12 @@ namespace {
         moderate(11);
         check(chapter_status(11) === 3 && original_times(11) === array($due), '单章提前审核应保留原定时间');
         check(!$dsql->one('select id from ay_ztlist where id=11') && $dsql->one('select * from ay_content where id=1') === $before, '提前审核写入了专题或作品表');
+        reschedule_chapter($before, 26, '2030-01-01 14:00:00');
+        check(chapter_status(26) === 3 && original_times(26) === array('2030-01-01 14:00:00'), '有效预约时间未更新或章节状态被改变');
+        reschedule_chapter($before, 26, '2030-01-01 08:00:00', 'error 预约时间必须是有效的未来时间');
+        check(original_times(26) === array('2030-01-01 14:00:00'), '非法预约时间改变了原记录');
+        reschedule_chapter($before, 15, '2030-01-01 12:00:00', 'error 当前章节没有唯一可修改的未来预约');
+        check(original_times(15) === array($due, $later), '重复预约不应只修改其中一条记录');
         pc_wap_body(11, false);
         check(strpos(url2disk(11), 'FIXTURE_BODY') === false && ajaxcontent(1, 11) === false, '补载或滚动正文提前可读');
         check(strpos(sbyou_NET_newList(25), 'Scheduled first') === false && !lastread(1, '1-11,'), '最新更新或阅读历史提前显示预约章');

@@ -80,7 +80,9 @@ function author_require_chapter($uid,$bookId,$xid,$forUpdate=false){
 	$xid=author_object_id($xid);
 	$chapter=null;
 	if($xid){
-		$sql="select a.xid,a.xtitle,a.content,a.author_say from ay_article a inner join ay_content c on c.id=a.id where a.xid=$xid and a.id=$bookId and c.uid=$uid limit 1".($forUpdate?' for update':'');
+        $sql="select a.xid,a.xtitle,a.content,a.author_say,a.status,
+            (select max(q.update_time) from ay_member_add_update q where q.xid=a.xid) as scheduled_at
+            from ay_article a inner join ay_content c on c.id=a.id where a.xid=$xid and a.id=$bookId and c.uid=$uid limit 1".($forUpdate?' for update':'');
 		$chapter=$dsql->query($sql)->fetch_assoc();
 	}
 	if(!$chapter){
@@ -1558,7 +1560,7 @@ function big_list($data=null,$js=null){
 		$status=$x['status'];
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
 		$name=$x['name'];
-		if($status!=1 && $ico){
+    if($status!=1 && $ico && !defined('AUTHOR_LAYOUT')){
 			$ico='/include/member/image/empty.jpg';
 		}
 		$x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';
@@ -2107,7 +2109,7 @@ function ycbook($book){
 	$description=trim($description);
 	$ico=$book['ico'];
 	$status=$book['status'];
-	if($status!=1 && $ico){
+	if($status!=1 && $ico && !defined('AUTHOR_LAYOUT')){
 		$ico='/include/member/image/empty.jpg';
 	}
 	$ico=ico($ico);
@@ -2164,7 +2166,7 @@ function chalist(){
 	$uid=author_object_id(session('pboot_ucode'));
 	require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
 	$updatedSelect=sh_article_updated_at_ready($dsql)?',a.updated_at':'';
-	$dd=$dsql->query("select a.xid,a.xtitle,a.status,a.content$updatedSelect,(select min(u.update_time) from ay_member_add_update u where u.xid=a.xid) as scheduled_at from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2,3,4) and a.id=$id and c.uid=$uid order by a.xid desc");
+	$dd=$dsql->query("select a.xid,a.xtitle,a.status,a.content$updatedSelect,(select max(u.update_time) from ay_member_add_update u where u.xid=a.xid) as scheduled_at from ay_article a inner join ay_content c on c.id=a.id where a.status in(0,1,2,3,4) and a.id=$id and c.uid=$uid order by a.xid desc");
 	$rows_aw=$xxx='';
 	$ii=0;
 	$totalWords=0;
@@ -2724,6 +2726,12 @@ function yc_add_fun($uid,$book){
     require_once dirname(__DIR__,2).'/site-notice.fun.php';
     $title=trim(strip_tags(author_post_text('yctitle')));
     $content=str_replace(array('script','iframe','href','src'),'',author_post_text('yccontent'));
+    $coverFile=$_FILES['ycico'] ?? null;
+    $coverSubmitted=is_array($coverFile) && (int)($coverFile['error'] ?? UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE;
+    if($coverSubmitted && sh_upload_image_info($coverFile)===false){
+        $dsql->query('ROLLBACK');
+        sh_site_notice_error('封面上传失败，请上传 JPG、PNG、GIF 或 WebP 图片后重试！',-1,3);
+    }
     $scode=author_object_id($_POST['ycscode'] ?? null);
     $bookId=(int)($book['id'] ?? 0);
     if(!$title || !$content || !$scode || ($bookId && author_object_id($_POST['ycid'] ?? null)!==$bookId)){
@@ -2840,7 +2848,11 @@ function yc_add_fun($uid,$book){
                 sh_site_notice_error($exception instanceof ShBookCharacterEditException ? $exception->getMessage() : '角色卡保存失败，请稍后重试。',-1,3);
             }
         }
-        uf($_FILES['ycico'] ?? null,$scode,$newBookId);
+        if($coverSubmitted && uf($coverFile,$scode,$newBookId)===false){
+            $dsql->query('ROLLBACK');
+            $dsql->amd("delete from ay_content where id=$newBookId and uid=$uid and status=2 limit 1");
+            sh_site_notice_error('封面上传失败，请上传 JPG、PNG、GIF 或 WebP 图片后重试！',-1,3);
+        }
         $url=pbcode('member','yc');
     }
     $dsql->amd("update ay_member set sign=1 where ucode=$uid and sign=0 limit 1");
@@ -2855,6 +2867,12 @@ function yc_edit_fun($uid,$book,$chapter){
     $title=trim(strip_tags(author_post_text('yctitle')));
     $content=str_replace(array('script','iframe','href','src'),'',author_post_text('yccontent'));
     $scode=author_object_id($_POST['ycscode'] ?? null);
+    $coverFile=$_FILES['ycico'] ?? null;
+    $coverSubmitted=is_array($coverFile) && (int)($coverFile['error'] ?? UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE;
+    if(!$chapter && $coverSubmitted && sh_upload_image_info($coverFile)===false){
+        $dsql->query('ROLLBACK');
+        sh_site_notice_error('封面上传失败，请上传 JPG、PNG、GIF 或 WebP 图片后重试！',-1,3);
+    }
     if(!$title || !$content || !$scode){
         $dsql->query('ROLLBACK');
         sh_site_notice_error('数据有误！',-1,3);
@@ -2868,9 +2886,31 @@ function yc_edit_fun($uid,$book,$chapter){
         require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
         $guard=sh_chapter_status_change_guard_sql('a');
         $now=get_datetime();
+        $scheduleSubmitted=array_key_exists('ycupdate',$_POST);
+        $newSchedule=false;
+        $scheduleRow=array();
+        if($scheduleSubmitted){
+            $newSchedule=sh_chapter_parse_appointment_time(author_post_text('ycupdate'));
+            if($newSchedule===false || $newSchedule<=$now){
+                $dsql->query('ROLLBACK');
+                sh_site_notice_error('预约时间必须是有效的未来时间！',-1,3);
+            }
+            $validTime=sh_chapter_valid_appointment_time_sql();
+            $scheduleRows=$dsql->all("select q.idx,q.update_time from ay_member_add_update q inner join ay_article a on a.xid=q.xid
+                inner join ay_content c on c.id=a.id where q.xid=$xid and a.id=$bookId and c.uid=$uid and a.status in(2,3)
+                order by q.update_time desc,q.idx desc",1);
+            $scheduleRow=(is_array($scheduleRows) && count($scheduleRows)===1)?$scheduleRows[0]:array();
+            if(empty($scheduleRow) || !sh_chapter_appointment_editable((int)($chapter['status'] ?? 0),(string)($scheduleRow['update_time'] ?? ''),$now)){
+                $dsql->query('ROLLBACK');
+                sh_site_notice_error('当前章节没有唯一可修改的未来预约，请刷新后重试！',-1,3);
+            }
+        }
         // 未完成的预约保持不可发布；签约作者改稿免审，未来预约继续等待到点发布。
         $status="case when a.status=4 then 4 else 2 end";
-        if($member['sign']==3){
+        if($scheduleSubmitted){
+            // 多表 UPDATE 已把 q 列纳入目标表，不能在 SET 中再次子查询 q；前置校验已确认是活动预约。
+            $status=$member['sign']==3?'3':'2';
+        }elseif($member['sign']==3){
             $validTime=sh_chapter_valid_appointment_time_sql();
             $status="case when a.status=4 then 4 when exists (
                 select 1 from ay_member_add_update q where q.xid=a.xid and q.update_time>'$now' and ($validTime)=1
@@ -2881,15 +2921,29 @@ function yc_edit_fun($uid,$book,$chapter){
         $sqlAuthorSay=author_sql_text(mb_substr($authorSay,0,500,'UTF-8'));
         $sqlContent=author_sql_text($content);
         $target="a.xid=$xid and a.id=$bookId and c.uid=$uid and (a.status=4 or $guard)";
+        $updateFrom='ay_article a inner join ay_content c on c.id=a.id';
+        $scheduleSet='';
+        if($scheduleSubmitted && $newSchedule!==$scheduleRow['update_time']){
+            $scheduleIdx=(int)($scheduleRow['idx'] ?? 0);
+            $oldSchedule=author_sql_text((string)$scheduleRow['update_time']);
+            $newScheduleSql=author_sql_text($newSchedule);
+            $validTime=sh_chapter_valid_appointment_time_sql();
+            $updateFrom.=' inner join ay_member_add_update q on q.xid=a.xid';
+            $scheduleSet=",q.update_time=$newScheduleSql";
+            $target="a.xid=$xid and a.id=$bookId and c.uid=$uid and a.status in(2,3) and q.idx=$scheduleIdx and q.update_time=$oldSchedule and q.update_time>'$now' and ($validTime)=1";
+        }elseif($scheduleSubmitted){
+            // 同一时间再次保存时仍验证了活动预约，但无需制造无意义的 UPDATE。
+            $target="a.xid=$xid and a.id=$bookId and c.uid=$uid and a.status in(2,3) and exists (select 1 from ay_member_add_update q where q.xid=a.xid and q.update_time=".author_sql_text((string)$scheduleRow['update_time']).")";
+        }
         $publication='';
         if($member['sign']==3 && sh_chapter_publication_ready($dsql)){
             $publication="a.first_published_at=case when a.status<>1 and ($status)=1 then coalesce(a.first_published_at,'$now') else a.first_published_at end,";
         }
         $updated=sh_article_updated_at_ready($dsql)?"a.updated_at='$now',":'';
-        $ok=sh_chapter_write_after_appointment_cleanup($dsql,$xid,"update ay_article a inner join ay_content c on c.id=a.id
-            set a.xtitle=$sqlTitle,a.content=$sqlContent,a.author_say=$sqlAuthorSay,{$publication}{$updated}a.status=$status,a.pmk=0,a.wmk=0,a.ts=0,a.errid=0,a.cjid=0
+        $ok=sh_chapter_write_after_appointment_cleanup($dsql,$xid,"update $updateFrom
+            set a.xtitle=$sqlTitle,a.content=$sqlContent,a.author_say=$sqlAuthorSay,{$publication}{$updated}a.status=$status,a.pmk=0,a.wmk=0,a.ts=0,a.errid=0,a.cjid=0$scheduleSet
             where $target");
-        if(!$ok && !$dsql->query("select a.xid from ay_article a inner join ay_content c on c.id=a.id where $target")->fetch_assoc()){
+        if(!$ok && !$dsql->query("select a.xid from $updateFrom where $target")->fetch_assoc()){
             $dsql->query('ROLLBACK');
             sh_site_notice_error('章节不能修改，请检查预约发布状态！',-1,3);
         }
@@ -2907,11 +2961,14 @@ function yc_edit_fun($uid,$book,$chapter){
         $tags=str_replace(array("'",'"'),'',$tags);
         $sqlTags=author_sql_text(mb_substr($tags,0,500,'UTF-8'));
         $time=get_datetime();
+        if($coverSubmitted){
+            if(uf($coverFile,$scode,$bookId)===false){
+                $dsql->query('ROLLBACK');
+                sh_site_notice_error('封面上传失败，请上传 JPG、PNG、GIF 或 WebP 图片后重试！',-1,3);
+            }
+        }
         $ok=$dsql->amd("update ay_content set scode=$scode,title=$sqlTitle,content=$sqlContent,status=2,subtitle=$sqlSubtitle,description=$sqlDescription,tags=$sqlTags,update_time='$time'
             where id=$bookId and uid=$uid limit 1");
-        if($ok){
-            uf($_FILES['ycico'] ?? null,$scode,$bookId);
-        }
         $url=pbcode('member','yc');
     }
     $dsql->query('COMMIT');

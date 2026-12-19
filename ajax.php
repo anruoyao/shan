@@ -116,6 +116,9 @@ if($my=='hf'){
 
 	function hf_($id=null,$re=null,$go=null,$recom=null){
 		global $dsql,$pcbaseall;
+		$nickname='';
+		$ii=0;
+		$list='';
 		if(!$id){
 			return;
 		}
@@ -123,7 +126,7 @@ if($my=='hf'){
 		$uidc=session('pboot_ucode');
 		if($uidc){
 			$x=$dsql->one("select id from ay_member where ucode=$uidc limit 1",1);
-			$uidc=$x[id];
+			$uidc=$x['id'] ?? 0;
 		}
 		if($go=='go'){
 			if(!$re || !is_numeric($re)){
@@ -161,19 +164,19 @@ if($my=='hf'){
 		if (!$x) {
 			return 'reload';
 		}
-		$name=$x[name];
-		$comment=$x[comment];
-		$uid=$x[uid];
-		$update_time=$x[update_time];
+		$name=$x['name'] ?? '';
+		$comment=$x['comment'] ?? '';
+		$uid=$x['uid'] ?? 0;
+		$update_time=$x['update_time'] ?? '';
 		$x=explode(' ',$update_time);
 		$update_time=$x[0];
 		if($uid){
 			$x=$dsql->one("select headpic,nickname,username from ay_member where id=$uid limit 1",1);
-			$headpic=$x[headpic];
-			$nickname=$x[nickname];
+			$headpic=$x['headpic'] ?? '';
+			$nickname=$x['nickname'] ?? '';
 			$headpic=ico($headpic,1);
 			if(!$nickname){
-				$nickname=$x[username];
+				$nickname=$x['username'] ?? '';
 			}
 		}else{
 			$x=rand(1,100);
@@ -198,20 +201,20 @@ if($my=='hf'){
 		$dd=$dsql->all("select * from ay_member_comment_re where status=1 and id=$id order by $rei_d desc",1);
 		foreach($dd as $xx){
 			$rei_d_=$xx[ $rei_d ];
-			$comment=$xx[comment];
-			$uid=$xx[uid];
-			$update_time=$xx[update_time];
-			$re_id=$xx[re_id];
+			$comment=$xx['comment'] ?? '';
+			$uid=$xx['uid'] ?? 0;
+			$update_time=$xx['update_time'] ?? '';
+			$re_id=$xx['re_id'] ?? 0;
 			$ii++;
 			$x=explode(' ',$update_time);
 			$update_time=$x[0];
 			if($uid){
 				$x=$dsql->one("select nickname,headpic,username from ay_member where id=$uid limit 1",1);
-				$nickname=$x[nickname];
-				$headpic=$x[headpic];
+				$nickname=$x['nickname'] ?? '';
+				$headpic=$x['headpic'] ?? '';
 				$headpic=ico($headpic,1);
 				if(!$nickname){
-					$nickname=$x[username];
+					$nickname=$x['username'] ?? '';
 				}
 				$dis='';
 			}else{
@@ -222,13 +225,13 @@ if($my=='hf'){
 			}
 			if($re_id){
 				$x=$dsql->one("select * from ay_member_comment_re where $rei_d=$re_id limit 1",1);
-				$comment_=$x[comment];
-				$uid_=$x[uid];
+				$comment_=$x['comment'] ?? '';
+				$uid_=$x['uid'] ?? 0;
 				if($uid_){
 					$x=$dsql->one("select username,nickname from ay_member where id=$uid_ limit 1",1);
-					$nickname_=$x[nickname];
+					$nickname_=$x['nickname'] ?? '';
 					if(!$nickname_){
-						$nickname_=$x[username];
+						$nickname_=$x['username'] ?? '';
 					}
 					$recom_='<span>@'.$nickname_.'：'.$comment_.'</span>';
 				}else{
@@ -318,8 +321,8 @@ if($my=='sutodychapter'){
 		$xxx='login';
 	}else{
 		$x=$dsql->one("select sutodychapter,jinbi from ay_member where ucode=$uid limit 1",1);
-		$sutodychapter=$x[sutodychapter];
-		$jinbi=$x[jinbi];
+		$sutodychapter=$x['sutodychapter'] ?? 0;
+		$jinbi=$x['jinbi'] ?? 0;
 		if(!$xid){
 			if($sutodychapter==1){
 				$dsql->amd("update ay_member set sutodychapter=0 where ucode=$uid limit 1");
@@ -329,8 +332,8 @@ if($my=='sutodychapter'){
 			$xxx='ok';
 		}else{
 			$x=$dsql->one("select id,content from ay_article where xid=$xid limit 1",1);
-			$id=$x[id];
-			$content=$x[content];
+			$id=$x['id'] ?? 0;
+			$content=$x['content'] ?? '';
 			$x=dycontent('jb',$id,$xid,'ajax');
 			if(strstr($x,'{697}')){
 				$xxx=sbyouNet_Body($xid,$content);

@@ -39,6 +39,31 @@ function sh_chapter_valid_appointment_time_sql()
         else 0 end";
 }
 
+// 将作者表单中的预约时间规范化为数据库精度；返回 false 表示格式或日期无效。
+function sh_chapter_parse_appointment_time($value)
+{
+    if (!is_string($value)) {
+        return false;
+    }
+    $value = trim($value);
+    if (!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}(?::[0-9]{2})?$/D', $value)) {
+        return false;
+    }
+    $format = strlen($value) === 16 ? 'Y-m-d H:i' : 'Y-m-d H:i:s';
+    $date = DateTimeImmutable::createFromFormat('!' . $format, $value);
+    if (!$date || $date->format($format) !== $value || (int) $date->format('Y') < 1000) {
+        return false;
+    }
+    return $date->format('Y-m-d H:i:s');
+}
+
+function sh_chapter_appointment_editable($status, $scheduledAt, $now = null)
+{
+    $scheduledAt = sh_chapter_parse_appointment_time((string) $scheduledAt);
+    $now = $now === null ? get_datetime() : (string) $now;
+    return in_array((int) $status, array(2, 3), true) && $scheduledAt !== false && $scheduledAt > $now;
+}
+
 function sh_chapter_reviewable_sql($article = 'ay_article')
 {
     $hasAppointment = sh_chapter_has_appointment_sql($article);

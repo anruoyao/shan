@@ -1,7 +1,7 @@
 <?php define('AUTHOR_LAYOUT',1);?>
 {include file=../../../include/member/pc/header.html}
 <?php
-    global $id,$title,$scode,$content,$subtitle,$ico,$xid,$xtitle,$tags,$author_say;
+    global $id,$title,$scode,$content,$subtitle,$ico,$xid,$xtitle,$tags,$author_say,$scheduled_at,$schedule_editable;
     $chapterEditorHtml=$xid?author_chapter_editor_html($content):'';
     $bookCharacterEditor=$GLOBALS['bookCharacterEditor'] ?? null;
 ?>
@@ -127,6 +127,19 @@
         </div>
 
         <?php if($xid):?>
+        <?php if($schedule_editable):?>
+        <div class="aw-field aw-field--full">
+            <label for="ycupdate">预约发布时间</label>
+            <input class="aw-input" type="text" name="ycupdate" id="ycupdate" value="<?php echo htmlspecialchars(substr($scheduled_at,0,16),ENT_QUOTES,'UTF-8');?>" autocomplete="off">
+            <p class="aw-help">仅可修改当前有效的未来预约时间，保存后正文和预约时间会一起更新。</p>
+            <link rel="stylesheet" href="include/member/flatpickr/flatpickr.min.css">
+            <script src="include/member/flatpickr/flatpickr.js"></script>
+            <script src="include/member/flatpickr/zh.js"></script>
+            <script>
+            flatpickr('#ycupdate',{locale:'zh',enableTime:true,time_24hr:true,dateFormat:'Y-m-d H:i',minDate:'today',disableMobile:true});
+            </script>
+        </div>
+        <?php endif;?>
         <div class="aw-field aw-field--full">
             <label for="author_say">作者有话说</label>
             <textarea class="aw-textarea" name="author_say" id="author_say" rows="3" maxlength="500" placeholder="可选，展示在章节末尾"><?php echo htmlspecialchars($author_say,ENT_QUOTES,'UTF-8');?></textarea>

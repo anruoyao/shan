@@ -646,7 +646,7 @@ class SortController extends Controller
 				if(!$xid){
 					continue;
 				}
-				$xx=$dsql->one("select xtitle,sorting,status$updatedSelect,$publishFilter as can_preview,(select min(u.update_time) from ay_member_add_update u where u.xid=ay_article.xid) as scheduled_at from ay_article where xid=$xid limit 1",1);
+				$xx=$dsql->one("select xtitle,sorting,status$updatedSelect,$publishFilter as can_preview,(select max(u.update_time) from ay_member_add_update u where u.xid=ay_article.xid) as scheduled_at from ay_article where xid=$xid limit 1",1);
 				if(!is_array($xx) || empty($xx)){
 					continue;
 				}

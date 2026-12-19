@@ -461,7 +461,10 @@ class MemberController extends Controller
             $usermobile=post('usermobile');
             $password=post('password');
             $rpassword=post('rpassword');
-            $headpic=$_FILES['headpic'];
+            $headpic=isset($_FILES['headpic'])&&is_array($_FILES['headpic'])?$_FILES['headpic']:null;
+            if(sh_upload_image_info($headpic)===false){
+                sh_site_notice_alert_back('头像上传失败，请上传 JPG、PNG、GIF 或 WebP 图片后重试！');
+            }
 
             if ($useremail) { // 邮箱校验
                 if (! preg_match('/^[\w]+@[\w\.]+\.[a-zA-Z]+$/', $useremail)) {
@@ -531,10 +534,12 @@ class MemberController extends Controller
             unset($data['validdate']);
 
             // 执行修改
+            if(uf($headpic,'headpic',$uid)===false){
+                sh_site_notice_alert_back('头像上传失败，请检查图片和存储权限后重试！');
+            }
             $this->model->modUser($data);
             $sqlNickname=author_sql_text($nickname);
             $dsql->amd("update ay_content set author=$sqlNickname where uid=$uid and gtype=4");
-            uf($headpic,'headpic',$uid);
             $x='修改成功！';
             sh_site_notice_success($x,-1,3,pbcode('member','umodify'));
         } else {
@@ -882,7 +887,7 @@ class MemberController extends Controller
 
     public function yc_edit()
     {
-        global $dsql,$QUERY_STRING_ARR,$page,$id,$title,$scode,$content,$subtitle,$ico,$xid,$xtitle,$tags,$author_say,$bookCharacterEditor;
+        global $dsql,$QUERY_STRING_ARR,$page,$id,$title,$scode,$content,$subtitle,$ico,$xid,$xtitle,$tags,$author_say,$bookCharacterEditor,$chapter_status,$scheduled_at,$schedule_editable;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -902,6 +907,7 @@ class MemberController extends Controller
         $book=author_require_book($uid,$bookId,$isPost);
         $routeXid=$QUERY_STRING_ARR[2] ?? '';
         $chapter=$routeXid!==''?author_require_chapter($uid,$bookId,$routeXid,$isPost):null;
+        require_once ROOT_PATH.'/include/chapter-publish.fun.php';
         if($isPost){
             yc_edit_fun($uid,$book,$chapter);
         }
@@ -909,9 +915,13 @@ class MemberController extends Controller
         $title=$book['title'];
         $scode=$book['scode'];
         $subtitle=$book['subtitle'];
-        $ico=$book['status']==1?$book['ico']:'/include/member/image/empty.jpg';
+        // 作者编辑页需要看到自己刚上传的封面，即使作品仍处于待审状态。
+        $ico=$book['ico'] ?? '';
         $tags=$book['tags'] ?? '';
         $xid=(int)($chapter['xid'] ?? 0);
+        $chapter_status=(int)($chapter['status'] ?? 0);
+        $scheduled_at=(string)($chapter['scheduled_at'] ?? '');
+        $schedule_editable=$chapter && sh_chapter_appointment_editable($chapter_status,$scheduled_at);
         $xtitle=$chapter['xtitle'] ?? '';
         $content=$chapter?($chapter['content'] ?? ''):($book['mcode']==18?$book['description']:$book['content']);
         $author_say=$chapter['author_say'] ?? '';
@@ -1395,16 +1405,16 @@ class MemberController extends Controller
             $yh_ka=post('yh_ka');
             $yh_ming=post('yh_ming');
             $yh_hang=post('yh_hang');
-            $wximg=isset($_FILES['wximg'])?$_FILES['wximg']:null;
+            $wximg=isset($_FILES['wximg'])&&is_array($_FILES['wximg'])?$_FILES['wximg']:null;
             $headpic=isset($_FILES['headpic'])?$_FILES['headpic']:null;
             $qq=post('qq');
             $nickname=post('nickname');
             $author_bio=post('author_bio');
             $idcard=post('idcard');
 
-            $ycico2=post('ycico2');
-            if(!$ycico2){
-                $wximg='';
+            $wximgRemove=($_POST['wximg_remove'] ?? '')==='1';
+            if(sh_upload_image_info($wximg)===false || sh_upload_image_info($headpic)===false){
+                sh_site_notice_alert_back('图片上传失败，请上传 JPG、PNG、GIF 或 WebP 图片后重试！');
             }
 
             $nickname=trim(strip_tags($nickname));
@@ -1462,6 +1472,13 @@ class MemberController extends Controller
                 'qq' => $qq
             );
 
+            $wximgResult=uf_($wximg,$uid,$wximgRemove);
+            if($wximgResult===false){
+                sh_site_notice_alert_back('收款码上传失败，请检查图片和存储权限后重试！');
+            }
+            if(uf($headpic,'headpic',$uid)===false){
+                sh_site_notice_alert_back('头像上传失败，请检查图片和存储权限后重试！');
+            }
             $sql='';
             foreach($data as $k => $v){
                 $sql.="$k='$v',";
@@ -1471,8 +1488,6 @@ class MemberController extends Controller
             $dsql->amd("update ay_member set $sql,email=$sqlEmail where ucode=$uid limit 1");
             $sqlNickname=author_sql_text($nickname);
             $dsql->amd("update ay_content set author=$sqlNickname where uid=$uid");
-            uf_($wximg,$uid);
-            uf($headpic,'headpic',$uid);
             $x='修改成功！';
             sh_site_notice_success($x,-1,3,pbcode('member','info'));
         } else {
@@ -1517,37 +1532,45 @@ class MemberController extends Controller
     }
 }
 
-function uf_($file=null,$ucode=null){
+function uf_($file=null,$ucode=null,$remove=false){
     global $dsql;
-    if(!$file || !$ucode){
-        if(!$file){
-            $dsql->amd("update ay_member set wximg='' where ucode=$ucode limit 1");
-        }
+    $ucode=(int)$ucode;
+    if(!$ucode){
         return false;
     }
-    $allowedExts=array("gif","jpeg","jpg","png","webp");
-    $x=explode(".",$file["name"]);
-    $extension=end($x);
-    $extension=strtolower($extension);
-    $ft=$file["type"];
-    $fs=$file["size"];
-    if((($ft=="image/gif") || ($ft=="image/jpeg") || ($ft=="image/jpg") || ($ft=="image/pjpeg") || ($ft=="image/x-png") || ($ft=="image/png") || ($ft=="image/webp")) && ($fs < 15728640) && in_array($extension,$allowedExts)){
-        if($file["error"] > 0){
-            $xxx='';
-        }else{
-            $f=ROOT_PATH.'/uploads/allimg/'.date('Ymd');
-            mkdir($f,0777,true);
-            $x='697.'.$ucode.'.'.$extension;
-            $x=md5($x);
-            $x=$x.'.'.$extension;
-            $f.='/'.$x;
-            unlink($f);
-            move_uploaded_file($file["tmp_name"],$f);
-            if(file_exists($f)){
-                $xxx=str_replace(ROOT_PATH,'',$f);
-                $dsql->amd("update ay_member set wximg='$xxx' where ucode=$ucode limit 1");
-            }
-        }
+    if($remove){
+        $dsql->amd("update ay_member set wximg='' where ucode=$ucode limit 1");
+        return true;
     }
-    return $xxx;
+    $upload=sh_upload_image_info($file);
+    if($upload===null){
+        return null;
+    }
+    if($upload===false){
+        return false;
+    }
+    $tmp=$file['tmp_name'] ?? '';
+    if(!is_string($tmp) || $tmp===''){
+        return false;
+    }
+    $dir=ROOT_PATH.'/uploads/allimg/'.date('Ymd');
+    if((!is_dir($dir) && !@mkdir($dir,0775,true)) || !is_writable($dir)){
+        return false;
+    }
+    try{
+        $token=bin2hex(random_bytes(16));
+    }catch(Throwable $exception){
+        $token=md5(uniqid((string)$ucode,true));
+    }
+    $path=$dir.'/'.$token.'.'.$upload['stored_extension'];
+    if(!move_uploaded_file($tmp,$path) || !is_file($path)){
+        return false;
+    }
+    $relative=str_replace(ROOT_PATH,'',$path);
+    $sqlRelative=author_sql_text($relative);
+    if(!$dsql->amd("update ay_member set wximg=$sqlRelative where ucode=$ucode limit 1")){
+        @unlink($path);
+        return false;
+    }
+    return $relative;
 }
