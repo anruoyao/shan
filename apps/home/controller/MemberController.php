@@ -69,10 +69,7 @@ class MemberController extends Controller
                 location(pbcode('member','ucenter','','all'));
             }
         }
-        if (!$isPost && !$isFrame) {
-            sh_member_auth_launch(sh_member_auth_return_url($_GET['backurl'] ?? $_GET['auth_return'] ?? ''));
-        }
-        $returnUrl = sh_member_auth_return_url($_POST['auth_return'] ?? $_GET['backurl'] ?? '');
+        $returnUrl = sh_member_auth_return_url($_POST['auth_return'] ?? $_GET['auth_return'] ?? $_GET['backurl'] ?? '');
         $log_url = $returnUrl ?: sh_member_auth_return_url($_SERVER['HTTP_REFERER'] ?? '')
             ?: sh_member_auth_return_url(session('log_url')) ?: pcbase('all');
         // 执行登录验证
@@ -85,11 +82,11 @@ class MemberController extends Controller
             $checkcode=strtolower(post('checkcode', 'var'));
             if ($this->config('login_check_code') !== '0') {
                 if (! $checkcode) {
-                    alert_back('验证码不能为空！');
+                    sh_site_notice_alert_back('验证码不能为空！');
                 }
 
                 if ($checkcode != session('checkcode')) {
-                    alert_back('验证码错误！');
+                    sh_site_notice_alert_back('验证码错误！');
                 }
             }
 
@@ -97,17 +94,17 @@ class MemberController extends Controller
             $password=post('password');
 
             if (! $username) {
-                alert_back('用户账号不能为空！');
+                sh_site_notice_alert_back('用户账号不能为空！');
             }
 
             // 检查用户名
             if (! $this->model->checkUsername("username='$username' or useremail='$username' or usermobile='$username'")) {
-                alert_back('用户账号不存在！');
+                sh_site_notice_alert_back('用户账号不存在！');
             }
 
             // 检查密码
             if (! $password) {
-                alert_back('用户密码不能为空！');
+                sh_site_notice_alert_back('用户密码不能为空！');
             } else {
                 $password=md5(md5($password));
             }
@@ -115,7 +112,7 @@ class MemberController extends Controller
             // 登录验证
             if (! ! $login=$this->model->login("(username='$username' or useremail='$username' or usermobile='$username') AND password='$password'")) {
                 if (! $login->status) {
-                    alert_back('您的账号待审核，请联系管理员！');
+                    sh_site_notice_alert_back('您的账号待审核，请联系管理员！');
                 }
                 session('pboot_uid', $login->id);
                 session('pboot_ucode', $login->ucode);
@@ -155,7 +152,7 @@ class MemberController extends Controller
                 $x='登录成功！';
                 success($x,$log_url,3);
             } else {
-                alert_back('账号密码错误，请核对后重试！', 0);
+                sh_site_notice_alert_back('账号密码错误，请核对后重试！', 0);
             }
         } else {
             header('Cache-Control: private, no-store');
@@ -172,7 +169,9 @@ class MemberController extends Controller
     private function readerLoginRequired(): void
     {
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && !is_ajax()) {
-            sh_member_auth_launch(sh_member_auth_return_url($_SERVER['REQUEST_URI'] ?? ''));
+            $requestUri = $_SERVER['REQUEST_URI'] ?? '';
+            $wap = (strpos($requestUri, '/wap/') === 0 || strpos($requestUri, '/wap?') === 0) ? 'wap' : '';
+            sh_member_auth_login_redirect($requestUri, '', $wap);
         }
         sh_site_notice_login_required('未登录！', pbcode('member', 'login', '', 'all'), 3);
     }
@@ -193,7 +192,10 @@ class MemberController extends Controller
                 location(pbcode('member','ucenter','','all'));
             }
         }
-        $log_url=$_SERVER['HTTP_REFERER'];
+        $returnUrl = sh_member_auth_return_url($_POST['auth_return'] ?? $_GET['auth_return'] ?? $_GET['backurl'] ?? '');
+        $bookRef = sh_member_auth_book_ref($_POST['bu'] ?? $_GET['bu'] ?? '');
+        $wap = (($_POST['wap'] ?? $_GET['w'] ?? $_GET['wap'] ?? '') === 'wap') ? 'wap' : '';
+        $log_url=$_SERVER['HTTP_REFERER'] ?? '';
         if(!strstr($log_url,'login') && !strstr($log_url,'register')){
             session('log_url',$log_url);
         }
@@ -222,19 +224,23 @@ class MemberController extends Controller
                 error('系统已经关闭注册功能，请到后台开启再试！');
             }
 
+            if (($_POST['terms_accepted'] ?? '') !== '1') {
+                sh_site_notice_alert_back('请阅读并同意《用户服务协议》和《隐私政策》后再注册！');
+            }
+
             if (time() - session('lastreg') < 10) {
-                alert_back('您注册太频繁了，请稍后再试！');
+                sh_site_notice_alert_back('您注册太频繁了，请稍后再试！');
             }
 
             // 验证码验证
             $checkcode=strtolower(post('checkcode', 'var'));
             if ($this->config('register_check_code') !== '0') {
                 if (! $checkcode) {
-                    alert_back('验证码不能为空！');
+                    sh_site_notice_alert_back('验证码不能为空！');
                 }
 
                 if ($checkcode != session('checkcode')) {
-                    alert_back('验证码错误！');
+                    sh_site_notice_alert_back('验证码错误！');
                 }
             }
 
@@ -253,54 +259,54 @@ class MemberController extends Controller
             if ($this->config('register_type')==2) { // 邮箱注册
                 $useremail=$username;
                 if (! $useremail) {
-                    alert_back('账号不能为空，请输入注册的邮箱账号！');
+                    sh_site_notice_alert_back('账号不能为空，请输入注册的邮箱账号！');
                 }
                 if (! preg_match('/^[\w]+@[\w\.]+\.[a-zA-Z]+$/', $useremail)) {
-                    alert_back('账号格式不正确，请输入正确的邮箱账号！');
+                    sh_site_notice_alert_back('账号格式不正确，请输入正确的邮箱账号！');
                 }
                 if ($this->model->checkUsername("useremail='$useremail' OR username='$useremail'")) {
-                    alert_back('您输入的邮箱已被注册！');
+                    sh_site_notice_alert_back('您输入的邮箱已被注册！');
                 }
             } elseif ($this->config('register_type')==3) { // 手机注册
                 $usermobile=$username;
                 if (! $usermobile) {
-                    alert_back('账号不能为空，请输入注册的手机号码！');
+                    sh_site_notice_alert_back('账号不能为空，请输入注册的手机号码！');
                 }
                 if (! preg_match('/^1[0-9]{10}$/', $usermobile)) {
-                    alert_back('账号格式不正确，请输入正确的手机号码！');
+                    sh_site_notice_alert_back('账号格式不正确，请输入正确的手机号码！');
                 }
                 if ($this->model->checkUsername("usermobile='$usermobile' OR username='$usermobile'")) {
-                    alert_back('您输入的手机号码已被注册！');
+                    sh_site_notice_alert_back('您输入的手机号码已被注册！');
                 }
             } else { // 账号注册
                 if (! $username) {
-                    alert_back('用户名不能为空！');
+                    sh_site_notice_alert_back('用户名不能为空！');
                 }
                 if (! preg_match('/^[\w\@\.]+$/', $username)) {
                     // alert_back('用户账号含有不允许的特殊字符！');
                 }
                 // 检查用户名
                 if ($this->model->checkUsername("username='$username' OR useremail='$username' OR usermobile='$username'")) {
-                    alert_back('您输入的账号已被注册！');
+                    sh_site_notice_alert_back('您输入的账号已被注册！');
                 }
             }
 
             if (!$nickname) {
-                alert_back('请输入公开展示的笔名！');
+                sh_site_notice_alert_back('请输入公开展示的笔名！');
             }
             if (mb_strlen($nickname,'UTF-8')>25) {
-                alert_back('笔名不能超过25个字符！');
+                sh_site_notice_alert_back('笔名不能超过25个字符！');
             }
             if (preg_match('/^1[0-9]{10}$/',$nickname)) {
-                alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
+                sh_site_notice_alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
             }
 
             if ($password != $rpassword) {
-                alert_back('确认密码不正确！');
+                sh_site_notice_alert_back('确认密码不正确！');
             }
 
             if (! $password) {
-                alert_back('密码不能为空！');
+                sh_site_notice_alert_back('密码不能为空！');
             } else {
                 $password=md5(md5($password));
             }
@@ -347,7 +353,7 @@ class MemberController extends Controller
                     }
                     $field_data=preg_replace_r('pboot:if', '', $field_data);
                     if ($value->required && ! $field_data) {
-                        alert_back($value->description . '不能为空！');
+                        sh_site_notice_alert_back($value->description . '不能为空！');
                     } else {
                         $data[$value->name]=$field_data;
                     }
@@ -362,19 +368,11 @@ class MemberController extends Controller
                 $dsql->amd("update ay_member set validdate='$validdate' where ucode=$ucode limit 1");
                 if ($status) {
                     $x='注册成功！';
-                    $url=pbcode('member','login','','all');
-                    $bu=post('bu');
-                    if($bu){
-                        $wap=post('wap');
-                        $url.='&bu='.$bu;
-                        if($wap){
-                            $url.='&wap=wap';
-                        }
-                    }
+                    $url=sh_member_auth_login_url($returnUrl, $bookRef, $wap);
                     success($x,$url,3);
                 } else {
                     $x='注册成功，请等待管理员审核！';
-                    $url=pbcode('member','login','','all');
+                    $url=sh_member_auth_login_url($returnUrl, $bookRef, $wap);
                     success($x,$url,3);
                 }
             } else {
@@ -422,9 +420,11 @@ class MemberController extends Controller
             error($x,$url,3);
         }
         $x=$dsql->one("select nickname,headpic,sign,author_title,author_honor from ay_member where ucode=$uid limit 1",1);
-        $feePoints=author_fee_points_data($uid);
+        $feeAvailable=author_fee_points_available();
+        $feePoints=$feeAvailable ? author_fee_points_data($uid) : array('total'=>0,'year'=>0);
         $author_level=author_level_data($feePoints['total'],$x['sign'],$x['author_title'],$x['author_honor']);
-        $author_year_points=$feePoints['year'];
+        $author_level['available']=$feeAvailable;
+        $author_year_points=$feeAvailable ? $feePoints['year'] : null;
         $this->tpl(__FUNCTION__);
     }
 
@@ -1212,6 +1212,7 @@ class MemberController extends Controller
         $x=$dsql->one("select count(*) from ay_member_comment where status=1 and contentid=$id limit 1",1);
         $num_com=$x['count(*)'];
         $gf=author_gf_data($uid,$id);
+        $gf_available=!empty($gf['available']);
         $gf_total=$gf['total'];
         $gf_month=$gf['this_month'];
         $gf_last_month=$gf['last_month'];

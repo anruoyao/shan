@@ -21,20 +21,18 @@
                     <div class="auth-social">
                         <p class="auth-social__label">也可以使用社交账号登录</p>
                         <div class="qc"><?php echo quicklogin();?></div>
-                    </div>
-                    <div class="auth-divider"><span>或创建新账号</span></div>
-                    <form class="logform" onsubmit="return reg(this);">
-                {pboot:if({pboot:registerstatus})}
+                     </div>
+                     <div class="auth-divider"><span>或创建新账号</span></div>
+                     <form class="logform" method="post" action="{pboot:register}" onsubmit="return reg(this);">
                 <?php
-                $bu=gpvar('bu');
-                if($bu){
-                    $bu2='&bu='.$bu;
-                    $w=gpvar('w');
-                    if($w){
-                        $bu2.='&w=wap';
-                    }
-                }
+                $authReturn=sh_member_auth_return_url($_POST['auth_return'] ?? $_GET['auth_return'] ?? $_GET['backurl'] ?? '');
+                $bu=sh_member_auth_book_ref($_POST['bu'] ?? $_GET['bu'] ?? '');
+                $w='wap';
                 ?>
+                {pboot:if({pboot:registerstatus})}
+                <input type="hidden" name="auth_return" value="<?php echo htmlspecialchars($authReturn, ENT_QUOTES, 'UTF-8');?>">
+                <input type="hidden" name="bu" value="<?php echo htmlspecialchars($bu, ENT_QUOTES, 'UTF-8');?>">
+                <input type="hidden" name="wap" value="wap">
                 <div class="box">
                     <dl>
                         <dd><label for="nickname">笔名</label></dd>
@@ -64,6 +62,13 @@
                     {/pboot:2if}
                 </div>
                 <input type="submit" class="button" value="注册">
+                    <div class="auth-legal">
+                        <input type="checkbox" name="terms_accepted" value="1" id="deal" required>
+                        <label for="deal">我已阅读并同意</label>
+                        <a href="<?php echo pbcode('member','service','fu');?>">《用户服务协议》</a>
+                        <span>和</span>
+                        <a href="<?php echo pbcode('member','service','ys');?>">《隐私政策》</a>
+                    </div>
                 {else}
                 <div class="nolog">
                     <p>暂不开放会员注册！</p>
@@ -74,14 +79,7 @@
                 </script>
                 {/pboot:if}
                     </form>
-                    <div class="auth-legal">
-                        <input type="checkbox" id="deal">
-                        <label for="deal">我已阅读并同意</label>
-                        <a href="<?php echo pbcode('member','service','fu');?>">《用户服务协议》</a>
-                        <span>和</span>
-                        <a href="<?php echo pbcode('member','service','ys');?>">《隐私政策》</a>
-                    </div>
-                    <div class="logreg">已经有账号？<a href="<?php echo pbcode('member','login','reg').$bu2;?>">立即登录</a></div>
+                    <div class="logreg">已经有账号？<a href="<?php echo htmlspecialchars(sh_member_auth_login_url($authReturn, $bu, 'wap'), ENT_QUOTES, 'UTF-8');?>">立即登录</a></div>
                 </section>
             </div>
         </div>
@@ -123,8 +121,10 @@ function reg(obj) {
             password: password,
             rpassword: rpassword,
             checkcode: checkcode,
+            auth_return: $(obj).find('input[name="auth_return"]').val() || '',
             bu: bu,
-            wap: wap
+            wap: wap,
+            terms_accepted: $id('deal').checked ? '1' : ''
         },
         success: function(response, status) {
             if (response.code) {

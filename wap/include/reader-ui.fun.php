@@ -236,7 +236,7 @@ function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
             $data['title'] = sh_reader_text($member['author_title'] ?? '');
             $data['honors'] = array_values(array_filter(array_map('sh_reader_text', explode(',', (string) ($member['author_honor'] ?? '')))));
             $data['level'] = 0;
-            if (intval($member['sign'] ?? 0) === 3) {
+            if (intval($member['sign'] ?? 0) === 3 && author_fee_points_schema_available()) {
                 $points = author_fee_points_data($data['id']);
                 $data['level'] = author_fee_level($points['total'], $member['sign']);
             }

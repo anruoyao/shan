@@ -7,8 +7,13 @@ if(!isset($dsql)){
 }
 require_once(dirname(__FILE__).'/base.inc.php');
 
-$sign=gpvar('sign');
-$bookId=gpvar('bookId');
+$sign=isset($_POST['sign'])
+    ? (is_scalar($_POST['sign']) ? gpvar('sign') : '')
+    : (isset($_GET['sign']) && is_scalar($_GET['sign']) ? gpvar('sign') : '');
+$bookId=isset($_POST['bookId'])
+    ? (is_scalar($_POST['bookId']) ? gpvar('bookId') : '')
+    : (isset($_GET['bookId']) && is_scalar($_GET['bookId']) ? gpvar('bookId') : '');
+$xxx='';
 
 if(!$bookId || !is_numeric($bookId)){
 	$xxx='{"code": 302,"content": "","msg": "参数格式错误"}';
@@ -16,40 +21,40 @@ if(!$bookId || !is_numeric($bookId)){
 	$xxx='{"code": 303,"content": "","msg": "签名错误"}';
 }else{
 	$x=$dsql->one("select * from ay_content where id=$bookId limit 1",1);
-	$id=$x[id];
+	$id=is_array($x) ? ($x['id'] ?? 0) : 0;
 	if(!$id){
 		$xxx='{"code": 200,"content": "","msg": "内容为空"}';
 	}else{
-		$title=$x[title];
-		$author=$x[author];
-		$description=$x[description];
-		$subtitle=$x[subtitle];
+		$title=$x['title'] ?? '';
+		$author=$x['author'] ?? '';
+		$description=(string)($x['description'] ?? '');
+		$subtitle=$x['subtitle'] ?? '';
 		if($subtitle){
 			$subtitle=1;
 		}else{
 			$subtitle=0;
 		}
-		$ico=$x[ico];
-		$scode=$x[scode];
-		$tags=$x[tags];
-		$update_time=$x[update_time];
-		$subscode=$x[subscode];
+		$ico=(string)($x['ico'] ?? '');
+		$scode=$x['scode'] ?? 0;
+		$tags=$x['tags'] ?? '';
+		$update_time=$x['update_time'] ?? '';
+		$subscode=$x['subscode'] ?? 0;
 		$description=strip_tags($description);
 		$description=str_replace(array(PHP_EOL,"	"," ","　","\t","\n","\r"),"",$description);
 		$description=str_replace('"','\"',$description);
 		if(!strstr($ico,'http')){
 			$ico_=ltrim($ico,'/');
 			$ico_=ROOT_PATH.'/'.$ico;
-			$ico_base64=base64_encode(file_get_contents($ico_));
+			$ico_base64=(is_file($ico_) && is_readable($ico_)) ? base64_encode((string)file_get_contents($ico_)) : '';
 		}else{
 			$ico_base64='';
 		}
 		$ico=ico($ico,1);
 		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		$name=$x[name];
+		$name=is_array($x) ? ($x['name'] ?? '') : '';
 		$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-		$xid=$x[xid];
-		$xtitle=$x[xtitle];
+		$xid=is_array($x) ? ($x['xid'] ?? 0) : 0;
+		$xtitle=is_array($x) ? ($x['xtitle'] ?? '') : '';
 		$chapterUrl=$pcbaseall.'api/chapter.php?bookId='.$id.'&uid='.$uid.'&sign='.$sign;
 		$xxx='{"code": 200,"content": {"authorPename": "'.$author.'","bookId": '.$id.',"bookName": "'.$title.'","bookStatus": '.$subtitle.',"categoryId": '.$scode.',"categoryName": "'.$name.'","coverImageUrl": "'.$ico.'","coverImageBase64": "'.$ico_base64.'","introduction": "'.$description.'","keyWord": "'.$tags.'","lastUpdateChapterName": "'.$xtitle.'","lastUpdateChapterDate": "'.$update_time.'","wordCount": '.$subscode.',"chapterUrl": "'.$chapterUrl.'"},"msg": "success"}';
 	}

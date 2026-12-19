@@ -1,11 +1,12 @@
 <?php define('AUTHOR_LAYOUT',1);?>
 {include file=../../../include/member/pc/header.html}
 <?php global $author_level,$author_year_points;?>
+<?php $feeAvailable=!isset($author_level['available']) || $author_level['available']; ?>
 <div class="aw-page-head">
     <div>
         <p class="aw-eyebrow">作者成长</p>
         <h1 class="aw-title">作家等级</h1>
-        <p class="aw-subtitle">签约作者从 Lv1 开始，等级随累计稿费分自动提升；荣誉称号由编辑评定。</p>
+        <p class="aw-subtitle"><?php echo $feeAvailable?'签约作者从 Lv1 开始，等级随累计稿费分自动提升；荣誉称号由编辑评定。':'稿费归属升级尚未完成，作家等级暂不可用。';?></p>
     </div>
     <div class="aw-page-actions">
         <a class="aw-btn" href="<?php echo pbcode('member','ucenter');?>">返回作者中心</a>
@@ -15,19 +16,24 @@
 <section class="aw-card aw-level-card aw-section">
     <div class="aw-level-head">
         <div class="aw-level-title">
-            <span class="aw-level-badge">Lv<?php echo $author_level['level'];?></span>
+            <span class="aw-level-badge"><?php echo $feeAvailable?'Lv'.$author_level['level']:'—';?></span>
             <div>
-                <h2><?php echo $author_level['label'];?></h2>
-                <p><?php echo $author_level['level']==0?'完成签约后开启等级体系':'等级随稿费结算积分自动提升';?></p>
+                <h2><?php echo $feeAvailable?$author_level['label']:'等级暂不可用';?></h2>
+                <p><?php echo !$feeAvailable?'请完成稿费归属升级后再查看。':($author_level['level']==0?'完成签约后开启等级体系':'等级随稿费结算积分自动提升');?></p>
             </div>
         </div>
         <div class="aw-level-total">
             <span>累计稿费分</span>
-            <strong><?php echo $author_level['score'];?></strong>
+            <strong><?php echo $feeAvailable?$author_level['score']:'—';?></strong>
         </div>
     </div>
 
-    <?php if($author_level['level']>0 && $author_level['next']):?>
+    <?php if(!$feeAvailable):?>
+    <div class="aw-level-tip" role="status">
+        <?php echo aw_icon('lock');?>
+        <span>历史稿费尚未完成作者归属迁移，为避免误归属，等级与稿费分暂不计算。</span>
+    </div>
+    <?php elseif($author_level['level']>0 && $author_level['next']):?>
     <div class="aw-level-progress">
         <span style="width:<?php echo $author_level['progress'];?>%"></span>
     </div>
@@ -50,11 +56,11 @@
 
     <div class="aw-level-stats">
         <div>
-            <strong><?php echo $author_year_points;?></strong>
+            <strong><?php echo $feeAvailable?$author_year_points:'—';?></strong>
             <span>当年稿费分</span>
         </div>
         <div>
-            <strong><?php echo $author_level['score'];?></strong>
+            <strong><?php echo $feeAvailable?$author_level['score']:'—';?></strong>
             <span>累计稿费分</span>
         </div>
     </div>

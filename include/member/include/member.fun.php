@@ -470,13 +470,7 @@ require_once dirname(__DIR__, 2).'/author-points.fun.php';
 // 历史库未完成稿费归属迁移时，只停用相关展示，不按当前作品归属临时估算。
 function author_fee_points_available(): bool
 {
-	global $dsql;
-	static $available = null;
-	if ($available === null) {
-		$available = $dsql->isExist("select 1 from information_schema.COLUMNS
-			where TABLE_SCHEMA=database() and TABLE_NAME='ay_gf' and COLUMN_NAME='author_uid'");
-	}
-	return $available;
+    return author_fee_points_schema_available();
 }
 
 // 作者端首页数据：创作天数、累计字数、作品粉丝等
@@ -623,11 +617,17 @@ function author_gf_data($uid=0,$bookId=0){
 		'last_month'=>0,
 		'auto_this_month'=>0,
 		'auto_last_month'=>0,
-		'tips'=>array()
+		'tips'=>array(),
+		'available'=>false,
+		'unavailable_reason'=>'稿费归属升级未完成，稿费数据暂不可用。'
 	);
 	if(!$uid){
 		return $data;
 	}
+	if (!author_fee_points_schema_available()) {
+		return $data;
+	}
+	$data['available']=true;
 	require_once dirname(__DIR__, 2).'/gf/tips.php';
 	$data['tips']=gf_tips_author_data($dsql,$uid,$bookId);
 	$where="g.author_uid=$uid";
@@ -645,7 +645,9 @@ function author_gf_data($uid=0,$bookId=0){
 	if($bookId){
 		$autoWhere.=" and book_id=$bookId";
 	}
-	$autoStats=$dsql->all("select period,SUM(dy_fen) dy_fen_sum from ay_gf_monthly_stat where $autoWhere and period IN ('$curPeriod','$lastPeriod') group by period",1);
+	$autoStats = author_fee_monthly_schema_available()
+		? $dsql->all("select period,SUM(dy_fen) dy_fen_sum from ay_gf_monthly_stat where $autoWhere and period IN ('$curPeriod','$lastPeriod') group by period",1)
+		: array();
 	foreach($autoStats as $stat){
 		$autoAmount=floatval($stat['dy_fen_sum'])/100;
 		if($stat['period']==$curPeriod){
@@ -700,6 +702,10 @@ function author_gf_data($uid=0,$bookId=0){
 }
 
 function author_gf_summary_html($data){
+	if (array_key_exists('available',$data) && empty($data['available'])) {
+		$message=htmlspecialchars($data['unavailable_reason'] ?? '稿费数据暂不可用。',ENT_QUOTES,'UTF-8');
+		return '<section class="aw-card aw-section" role="status"><div class="aw-card__head"><h2 class="aw-card__title">稿费数据</h2></div><p class="aw-help">'.$message.'</p></section>';
+	}
 	$xxx='<div class="aw-gf-summary aw-section">';
 	$xxx.='<div class="aw-gf-summary__item"><span>总稿费</span><strong>¥'.number_format($data['total'],2).'</strong></div>';
 	$xxx.='<div class="aw-gf-summary__item"><span>已结算</span><strong>¥'.number_format($data['settled'],2).'</strong></div>';
@@ -731,6 +737,9 @@ function author_gf_summary_html($data){
 }
 
 function author_gf_cards_html($data,$showBook=false){
+	if (array_key_exists('available',$data) && empty($data['available'])) {
+		return '<div class="aw-empty" role="status">稿费明细暂不可用，完成稿费归属升级后显示。</div>';
+	}
 	if(empty($data['rows'])){
 		return '<div class="aw-empty">'.aw_icon('wallet').'<span>暂无稿费结算记录</span></div>';
 	}

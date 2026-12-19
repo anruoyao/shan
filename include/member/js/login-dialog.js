@@ -7,7 +7,8 @@
         var home = body.querySelector('[data-auth-home]').getAttribute('data-auth-home');
         var params = new URLSearchParams(window.location.search);
         var context = new URLSearchParams();
-        if (params.has('auth_return')) context.set('return', params.get('auth_return'));
+        var returnUrl = params.get('auth_return') || params.get('backurl') || '';
+        if (returnUrl) context.set('return', returnUrl);
         ['bu', 'w', 'wap'].forEach(function (key) {
             if (params.has(key)) context.set(key, params.get(key));
         });

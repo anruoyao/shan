@@ -31,6 +31,12 @@ function gf_monthly_period_window($period)
 
 function gf_monthly_tables_ready($dsql)
 {
+    if (!function_exists('author_fee_monthly_tables_available')) {
+        require_once dirname(__DIR__) . '/author-points.fun.php';
+    }
+    if (function_exists('author_fee_monthly_tables_available')) {
+        return author_fee_monthly_tables_available($dsql);
+    }
     $eventTable = $dsql->one("SHOW TABLES LIKE 'ay_gf_subscription_event'", 1);
     $statTable = $dsql->one("SHOW TABLES LIKE 'ay_gf_monthly_stat'", 1);
     return !empty($eventTable) && !empty($statTable);

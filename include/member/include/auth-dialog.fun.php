@@ -56,6 +56,65 @@ function sh_member_auth_book_ref($value): string
     return is_string($value) && preg_match('/\A[1-9][0-9]{0,9}(?:\.[1-9][0-9]{0,9})?\z/', $value) ? $value : '';
 }
 
+// 无 JavaScript 时使用同一会员控制器的可提交登录页，而不是依赖首页 hash 弹窗。
+function sh_member_auth_login_url($returnUrl = '', $bookRef = '', $wap = ''): string
+{
+    // The old WAP member dispatcher has no member/index.php route; use the
+    // responsive controller page and retain the WAP context in the query.
+    $url = pbcode('member', 'login', '', 'all');
+    $query = array();
+    $returnUrl = sh_member_auth_return_url($returnUrl);
+    $bookRef = sh_member_auth_book_ref($bookRef);
+    if ($returnUrl !== '') {
+        $query['auth_return'] = $returnUrl;
+    }
+    if ($bookRef !== '') {
+        $query['bu'] = $bookRef;
+    }
+    if ($wap === 'wap') {
+        $query['w'] = 'wap';
+    }
+    if ($query) {
+        $url .= (strpos($url, '?') === false ? '?' : '&') . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    }
+    return $url;
+}
+
+function sh_member_auth_register_url($returnUrl = '', $bookRef = '', $wap = ''): string
+{
+    $url = pbcode('member', 'register', '', 'all');
+    $query = array();
+    $returnUrl = sh_member_auth_return_url($returnUrl);
+    $bookRef = sh_member_auth_book_ref($bookRef);
+    if ($returnUrl !== '') {
+        $query['auth_return'] = $returnUrl;
+    }
+    if ($bookRef !== '') {
+        $query['bu'] = $bookRef;
+    }
+    if ($wap === 'wap') {
+        $query['w'] = 'wap';
+    }
+    if ($query) {
+        $url .= (strpos($url, '?') === false ? '?' : '&') . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+    }
+    return $url;
+}
+
+function sh_member_auth_login_redirect($returnUrl = '', $bookRef = '', $wap = ''): void
+{
+    header('Cache-Control: private, no-store');
+    header('Location: ' . sh_member_auth_login_url($returnUrl, $bookRef, $wap), true, 302);
+    exit;
+}
+
+function sh_member_auth_register_redirect($returnUrl = '', $bookRef = '', $wap = ''): void
+{
+    header('Cache-Control: private, no-store');
+    header('Location: ' . sh_member_auth_register_url($returnUrl, $bookRef, $wap), true, 302);
+    exit;
+}
+
 function sh_member_auth_launch(string $returnUrl = ''): void
 {
     $referer = sh_member_auth_return_url($_SERVER['HTTP_REFERER'] ?? '');

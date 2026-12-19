@@ -5,10 +5,78 @@ use core\basic\Config;
 use core\basic\Model;
 require_once ROOT_PATH . '/include/site-notice.fun.php';
 
+function sort_safe_gpvar($name = null, $strip = 1, $escape = 1, ...$ignored)
+{
+    if (!is_string($name) || $name === '') {
+        return '';
+    }
+    if (isset($_POST[$name])) {
+        $value = $_POST[$name];
+    } elseif (isset($_GET[$name])) {
+        $value = $_GET[$name];
+    } else {
+        return '';
+    }
+    if (!is_scalar($value)) {
+        return '';
+    }
+    $value = (string) $value;
+    if ($strip) {
+        $value = strip_tags($value);
+    }
+    if ($escape) {
+        $value = escape_string($value);
+    }
+    $value = trim($value);
+    $replace = static function ($pattern, $replacement, $subject) {
+        return function_exists('preg_replace_r')
+            ? preg_replace_r($pattern, $replacement, $subject)
+            : preg_replace($pattern, $replacement, $subject);
+    };
+    $value = $replace('/(x3c)|(x3e)/', '', $value);
+    $value = $replace('/pboot:if/i', 'pboot@if', $value);
+    $value = $replace('/pboot:sql/i', 'pboot@sql', $value);
+    $value = $replace('/GET\[/i', 'GET@[', $value);
+    $value = $replace('/POST\[/i', 'POST@[', $value);
+    return $value;
+}
+
+function sort_safe_post($name = null, $default = '')
+{
+    if(!is_string($name) || $name === '' || !array_key_exists($name,$_POST) || !is_scalar($_POST[$name])){
+        return $default;
+    }
+    $value=post($name);
+    return is_scalar($value) ? $value : $default;
+}
+
 class SortController extends Controller
 {
 	public function index(){
 		global $dsql,$sq_xxx;
+		$sq_xxx = isset($sq_xxx) ? $sq_xxx : '';
+		$pan=0;
+		$modesql='';
+		$keysql='';
+		$ucodesql='';
+		$moreloc='';
+		$sq__='';
+		$sortlist='';
+		$topnav='';
+		$nav='';
+		$scodexxx='';
+		$ucodeloc='';
+		$mcode=0;
+		$name='';
+		$xid=0;
+		$pageurl='';
+		$total=0;
+		$pagenum=0;
+		$page=1;
+		$prepg=0;
+		$nextpg=0;
+		$pagebox='';
+		$pbarr=array();
 
 		if($sq_xxx){
 	    	$arr=explode(',',$sq_xxx);
@@ -43,7 +111,7 @@ class SortController extends Controller
     		$pan=1;
     	}
     	$force='';
-    	$mode=gpvar('mode');
+    	$mode=sort_safe_gpvar('mode');
 		if(isset($_GET['key'])&&is_string($_GET['key'])){
 			$rawKey=trim(strip_tags($_GET['key']));
 			$rawKey=preg_replace('/[\x00-\x1F\x7F]/u','',$rawKey);
@@ -51,7 +119,7 @@ class SortController extends Controller
 			$key=addslashes($rawKey);
 		}else{
 			$rawKey='';
-			$key=gpvar('key');
+			$key=sort_safe_gpvar('key');
 		}
     	if($pan){
 
@@ -92,10 +160,10 @@ class SortController extends Controller
 	    		$modesql='where status in(0,1) and uid>4';
 		    	$moreloc='&nbsp;&gt;&nbsp;原创作品';
 		    	$force='force index(idx_uid)';
-		    	$uidcur=gpvar('uid');
-		    	if(is_numeric($uidcur)){
-		    		$x=$dsql->one("select username from ay_member where ucode=$uidcur limit 1",1);
-		    		$username=$x['username'];
+		     	$uidcur=sort_safe_gpvar('uid');
+		     	if(is_numeric($uidcur)){
+		     		$x=$dsql->one("select username from ay_member where ucode=$uidcur limit 1",1);
+		     		$username=is_array($x) ? ($x['username'] ?? '') : '';
 		    		if($username){
 		    			$modesql.=" and uid=$uidcur";
 		    			$moreloc='&nbsp;&gt;&nbsp;<a href="?p=/Sort/index/mode/4">原创作品</a>&nbsp;&gt;&nbsp;“'.$username.'”的作品';
@@ -145,8 +213,11 @@ class SortController extends Controller
 			$nextpg=($page==$pagenum?0:$page+1);
 			$offset=($page-1)*$OnePAGE_NUM;
 			$dd=$dsql->all("select id from ay_content $force $modesql $keysql $ucodesql order by id desc limit $offset,$OnePAGE_NUM",1);
-			foreach($dd as $xx){
-				$id=$xx['id'];
+			foreach((array)$dd as $xx){
+				$id=is_array($xx) ? ($xx['id'] ?? 0) : 0;
+				if(!$id){
+					continue;
+				}
 
 				if($sq__){
 					$x=','.$sq__;
@@ -155,10 +226,13 @@ class SortController extends Controller
 				}
 
 				$xx=$dsql->one("select scode,title,update_time,sorting,status,istop,isrecommend,isheadline,visits,mcode,outlink,ico,pics$x from ay_content where id=$id limit 1",1);
+				if(!is_array($xx) || empty($xx)){
+					continue;
+				}
 				$sq_num=0;
 				$arr_=explode(',',$sq__);
 				foreach($arr_ as $xx_){
-					$x=$xx[$xx_];
+					$x=$xx[$xx_] ?? 0;
 					if($x==1){
 						$sq_num++;
 					}
@@ -170,6 +244,9 @@ class SortController extends Controller
 				}
 
 				$xx=$dsql->one("select scode,title,update_time,sorting,status,istop,isrecommend,isheadline,visits,mcode,outlink,ico,pics,bjlj,rdjx,hrlz,qljz,ucode from ay_content where id=$id limit 1",1);
+				if(!is_array($xx) || empty($xx)){
+					continue;
+				}
 				$scode=$xx['scode'];
 				$title=$xx['title'];
 				$update_time=$xx['update_time'];
@@ -192,14 +269,14 @@ class SortController extends Controller
 				$ucode_=$xx['ucode'];
 				if($ucode_){
 					$x=$dsql->one("select username from ay_user where ucode=$ucode_ limit 1",1);
-					$username=$x['username'];
+					$username=is_array($x) ? ($x['username'] ?? '') : '';
 					$usernamexxx='<a href="?p=/Sort/index&ucode='.$ucode_.'">'.$username.'</a>';
 				}else{
 					$usernamexxx='--';
 				}
 				
 		    	$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-		    	$name=$x['name'];
+		    	$name=is_array($x) ? ($x['name'] ?? '') : '';
 				if($status==1){
 					$status='<a href="?p=/Sort/mod/id/'.$id.'/field/status/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
 	    		}else{
@@ -315,8 +392,8 @@ class SortController extends Controller
 		    		}else{
 		    			$nav='全站内容';
 		    		}
-		    		$x=$dsql->one("select scode from ay_content_sort where status=1 and pcode=0 order by id asc limit 1",1);
-		    		$scode=$x['scode'];
+					$x=$dsql->one("select scode from ay_content_sort where status=1 and pcode=0 order by id asc limit 1",1);
+					$scode=is_array($x) ? ($x['scode'] ?? 0) : 0;
 	    		}else{
 	    			$nav='全站内容';
 	    		}
@@ -332,14 +409,17 @@ class SortController extends Controller
         	}
     		$sq__=trim($sq__,',');
 
-	    	$x=$dsql->one("select name,mcode,pcode from ay_content_sort where scode=$scode limit 1",1);
-	    	$name=$x['name'];
+	     	$x=$dsql->one("select name,mcode,pcode from ay_content_sort where scode=$scode limit 1",1);
+	     	if(!is_array($x) || empty($x)){
+	     		error('栏目不存在或已删除！',-1);
+	     	}
+	     	$name=$x['name'];
 	    	$mcode=$x['mcode'];
 	    	$pcode=$x['pcode'];
 	    	if($mcode!=18){
 				if($pcode){
-			    	$x=$dsql->one("select name from ay_content_sort where scode=$pcode limit 1",1);
-			    	$x=$x['name'];
+			     	$x=$dsql->one("select name from ay_content_sort where scode=$pcode limit 1",1);
+			     	$x=is_array($x) ? ($x['name'] ?? '') : '';
 			    	$topnav='
 			    	<a href="?p=/Sort/index/scode/'.$pcode.'">'.$x.'</a>
 			    	&nbsp;&gt;&nbsp;';
@@ -371,8 +451,11 @@ class SortController extends Controller
 			$nextpg=($page==$pagenum?0:$page+1);
 			$offset=($page-1)*$OnePAGE_NUM;
 			$dd=$dsql->all("select id from ay_content force index(697code__com_sus) where status in(0,1,2) and $sql $modesql order by id desc limit $offset,$OnePAGE_NUM",1);
-			foreach($dd as $xx){
-				$id=$xx['id'];
+			foreach((array)$dd as $xx){
+				$id=is_array($xx) ? ($xx['id'] ?? 0) : 0;
+				if(!$id){
+					continue;
+				}
 
 				if($sq__){
 					$x=','.$sq__;
@@ -380,10 +463,13 @@ class SortController extends Controller
 					$x='';
 				}
 				$xx=$dsql->one("select title,update_time,sorting,status,istop,isrecommend,isheadline,visits,scode$x from ay_content where id=$id limit 1",1);
+				if(!is_array($xx) || empty($xx)){
+					continue;
+				}
 				$sq_num=0;
 				$arr_=explode(',',$sq__);
 				foreach($arr_ as $xx_){
-					$x=$xx[$xx_];
+					$x=$xx[$xx_] ?? 0;
 					if($x==1){
 						$sq_num++;
 					}
@@ -395,6 +481,9 @@ class SortController extends Controller
 				}
 
 				$xx=$dsql->one("select title,update_time,sorting,status,istop,isrecommend,isheadline,visits,scode,outlink,ico,pics,bjlj,rdjx,hrlz,qljz,ucode from ay_content where id=$id limit 1",1);
+				if(!is_array($xx) || empty($xx)){
+					continue;
+				}
 				$title=$xx['title'];
 				$update_time=$xx['update_time'];
 				$sorting=$xx['sorting'];
@@ -410,7 +499,7 @@ class SortController extends Controller
 				$ucode=$xx['ucode'];
 				if($ucode){
 					$x=$dsql->one("select username from ay_user where ucode=$ucode limit 1",1);
-					$username=$x['username'];
+					$username=is_array($x) ? ($x['username'] ?? '') : '';
 					$usernamexxx='<a href="?p=/Sort/index&ucode='.$ucode.'">'.$username.'</a>';
 				}else{
 					$usernamexxx='--';
@@ -419,7 +508,7 @@ class SortController extends Controller
 				if($mcode!=18){
 					$scodecur=$xx['scode'];
 			    	$x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
-			    	$namecur=$x['name'];
+			    	$namecur=is_array($x) ? ($x['name'] ?? '') : '';
 				}else{
 					$namecur=$name;
 				}
@@ -526,16 +615,22 @@ class SortController extends Controller
 
 			$ucode___=session('ucode');
 			$x=$dsql->one("select ucode from ay_content where id=$id limit 1",1);
-			$ucode=$x['ucode'];
+			if(!is_array($x) || empty($x)){
+				error('作品不存在或已删除！',-1);
+			}
+			$ucode=$x['ucode'] ?? 0;
 			if($ucode && $ucode!=$ucode___ && $ucode___!=10001){
 				error('本书属于其它责编！',-1);
 			}
 
 			$x=$dsql->one("select scode,title from ay_content where id=$id limit 1",1);
-			$scode=$x['scode'];
-			$title=$x['title'];
+			if(!is_array($x) || empty($x)){
+				error('作品不存在或已删除！',-1);
+			}
+			$scode=$x['scode'] ?? 0;
+			$title=$x['title'] ?? '';
 	    	$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-	    	$name=$x['name'];
+	    	$name=is_array($x) ? ($x['name'] ?? '') : '';
 			$x=$dsql->one("select count(*) from ay_article where status in(0,1,2,3,4) and id=$id",1);
 			$total=$x["count(*)"];
 			$pagenum=ceil($total/$OnePAGE_NUM);
@@ -546,13 +641,19 @@ class SortController extends Controller
 			$offset=($page-1)*$OnePAGE_NUM;
 			$updatedSelect=sh_article_updated_at_ready($dsql)?',updated_at':'';
 			$dd=$dsql->all("select xid from ay_article where status in(0,1,2,3,4) and id=$id order by xid desc limit $offset,$OnePAGE_NUM",1);
-			foreach($dd as $xx){
-				$xid=$xx['xid'];
+			foreach((array)$dd as $xx){
+				$xid=is_array($xx) ? ($xx['xid'] ?? 0) : 0;
+				if(!$xid){
+					continue;
+				}
 				$xx=$dsql->one("select xtitle,sorting,status$updatedSelect,$publishFilter as can_preview,(select min(u.update_time) from ay_member_add_update u where u.xid=ay_article.xid) as scheduled_at from ay_article where xid=$xid limit 1",1);
-				$xtitle=$xx['xtitle'];
-				$sorting=$xx['sorting'];
-				$status=$xx['status'];
-				$canPreview=$xx['can_preview'];
+				if(!is_array($xx) || empty($xx)){
+					continue;
+				}
+				$xtitle=$xx['xtitle'] ?? '';
+				$sorting=$xx['sorting'] ?? 0;
+				$status=$xx['status'] ?? 0;
+				$canPreview=$xx['can_preview'] ?? 0;
 				$updatedAt=(!empty($xx['updated_at']) && $xx['updated_at']!='0000-00-00 00:00:00')?htmlspecialchars($xx['updated_at'],ENT_QUOTES,'UTF-8'):'—';
 				if($status==1){
 					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
@@ -606,27 +707,33 @@ class SortController extends Controller
 			$nextpg=($page==$pagenum?0:$page+1);
 			$offset=($page-1)*$OnePAGE_NUM;
 			$dd=$dsql->all("select ay_article.xid,ay_article.id,ay_article.xtitle,ay_article.sorting,ay_article.status$updatedSelect,$publishFilter as can_preview from ay_article$chapterSearchJoin where ay_article.status=2$chapterSearchWhere order by ay_article.xid desc limit $offset,$OnePAGE_NUM",1);
-			foreach($dd as $xx){
-				$xid=$xx['xid'];
-				$id=$xx['id'];
-				$xtitle=$xx['xtitle'];
-				$sorting=$xx['sorting'];
-				$status=$xx['status'];
+			foreach((array)$dd as $xx){
+				if(!is_array($xx) || empty($xx)){
+					continue;
+				}
+				$xid=$xx['xid'] ?? 0;
+				$id=$xx['id'] ?? 0;
+				if(!$xid || !$id){
+					continue;
+				}
+				$xtitle=$xx['xtitle'] ?? '';
+				$sorting=$xx['sorting'] ?? 0;
+				$status=$xx['status'] ?? 0;
 				$updatedAt=(!empty($xx['updated_at']) && $xx['updated_at']!='0000-00-00 00:00:00')?htmlspecialchars($xx['updated_at'],ENT_QUOTES,'UTF-8'):'—';
 				if($status==1){
 					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
 	    		}else{
 					$status='<a href="?p=/Sort/mod/xid/'.$xid.'/field/status/value/1"><i class="fa fa-toggle-off" title="点击开启"></i></a>';
 	    		}
-	    		$x=$dsql->one("select title,scode from ay_content where id=$id limit 1",1);
-	    		$title=$x['title'];
-	    		$scode=$x['scode'];
+		    	$x=$dsql->one("select title,scode from ay_content where id=$id limit 1",1);
+		    	$title=is_array($x) ? ($x['title'] ?? '') : '';
+		    	$scode=is_array($x) ? ($x['scode'] ?? 0) : 0;
 	    		if(!$title){
 	    			$title='（作品已删除）';
 	    		}
 	    		if($scode){
-	    			$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-	    			$name=$x['name'];
+		    		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
+		    	$name=is_array($x) ? ($x['name'] ?? '') : '';
 	    		}else{
 	    			$name='--';
 	    		}
@@ -674,7 +781,9 @@ class SortController extends Controller
 		    	file_put_contents($x,$h);
 		    }
     	}
-    	$pagebox=pagebox($pageurl,$total,$pagenum,$page,$prepg,$nextpg);
+		if(!$pan){
+			$pagebox=pagebox($pageurl,$total,$pagenum,$page,$prepg,$nextpg);
+		}
     	if(!$nav){
     		$nav='
     		<a href="?p=/Sort/index/scode/'.$scode.'">'.$name.'</a>';
@@ -692,7 +801,7 @@ class SortController extends Controller
 		$pbstr='loc,sortlist,pagebox,mcode,scode,id,xid,mode,pan,mode';
 		$pbstr=explode(',',$pbstr);
 		foreach($pbstr as $v){
-			$pbarr[ $v ]=$$v;
+			$pbarr[ $v ]=$$v ?? null;
 		}
 		$this->assign('pbarr',$pbarr);
 		$this->display('system/sort.html');
@@ -700,28 +809,47 @@ class SortController extends Controller
 	public function mod(){
 		global $dsql;
 		require_once dirname(__DIR__,4).'/include/chapter-publish.fun.php';
-		if($_POST && post('ztset')){
-			$go2url=post('go2url');
-			$go2url=base64_decode($go2url);
+		$zt='';
+		$scode_='';
+		$id_='';
+		$ii=0;
+		$list='';
+		$zt_select='';
+		if($_POST && sort_safe_post('ztset')){
+			$go2url=sort_safe_post('go2url');
+			$go2url=base64_decode($go2url,true);
 			if(!$go2url){
 				$go2url='?p=/Sort/index';
 			}
-			$id_=post('id_');
-			$zt_=post('zt_');
-			if(!$id_ || !$zt_){
+			$id_=sort_safe_post('id_');
+			$zt_=isset($_POST['zt_']) && is_array($_POST['zt_']) ? $_POST['zt_'] : array();
+			if(!$id_ || !$zt_ || !is_array($zt_)){
 				sh_site_notice_error('请勾选专题分类！',$go2url);
 			}
 			foreach($zt_ as $xx){
-				$zt.=$xx.',';
+				if(!is_scalar($xx) || !ctype_digit((string)$xx) || (int)$xx<=0){
+					continue;
+				}
+				$zt.=(int)$xx.',';
 			}
 			$zt=trim($zt,',');
+			if($zt===''){
+				sh_site_notice_error('请勾选专题分类！',$go2url);
+			}
 			$zt=','.$zt.',';
 			$arr=explode(',',$id_);
 			foreach($arr as $xx){
+				if(!ctype_digit((string)$xx) || (int)$xx<=0){
+					continue;
+				}
+				$xx=(int)$xx;
+				if(!$xx){
+					continue;
+				}
 				$dsql->amd("update ay_content set zt='$zt' where id=$xx limit 1");
 
 				$x=$dsql->one("select id from ay_ztlist where id=$xx limit 1",1);
-				$o=$x[id];
+				$o=is_array($x) ? ($x['id'] ?? 0) : 0;
 				if($o){
 					$dsql->amd("update ay_ztlist set zt='$zt' where id=$xx limit 1");
 				}else{
@@ -733,14 +861,14 @@ class SortController extends Controller
 			sh_site_notice_success('设置成功！',$go2url);
 		}
         if($_POST){
-        	$submit=post('submit');
+		 $submit=sort_safe_post('submit');
         	if(!$submit){
         		$submit='zt';
         	}
         	$xid=get('xid','int');
             switch ($submit) {
                 case 'sorting':
-		        	$sorting=post('sorting');
+		                	$sorting=isset($_POST['sorting']) && is_array($_POST['sorting']) ? $_POST['sorting'] : array();
                     if($sorting){
                     	if($xid){
                     		$x='ay_article';
@@ -748,11 +876,17 @@ class SortController extends Controller
                     	}else{
                     		$x='ay_content';
                     		$idx='id';
-                    	}
+                        }
                         foreach($sorting as $k => $v){
-                        	if(!$v || !is_numeric($v)){
-                        		$v=255;
-                        	}
+                         	if(!ctype_digit((string)$k) || (int)$k<=0){
+                         		continue;
+                         	}
+                         	$k=(int)$k;
+                         	if(!is_scalar($v) || !$v || !is_numeric($v)){
+                         		$v=255;
+                         	}else{
+                         		$v=(int)$v;
+                         	}
                         	$dsql->amd("update $x set sorting=$v where $idx=$k limit 1");
                         }
                         sh_site_notice_success('修改成功！',-1);
@@ -761,15 +895,18 @@ class SortController extends Controller
                     }
                     break;
                 case 'del':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
-                        	if($xid){
-                        		$x=$dsql->one("select id from ay_article where xid=$v limit 1",1);
-                        		$id=$x[id];
+                         	if($xid){
+                         		$x=$dsql->one("select id from ay_article where xid=$v limit 1",1);
+                         		$id=is_array($x) ? ($x['id'] ?? 0) : 0;
+                         		if(!$id){
+                         			continue;
+                         		}
                         		$o=$dsql->amd("delete from ay_article where xid=$v");
                         	}else{
 	                        	$o=$dsql->amd("delete from ay_content where id=$v limit 1");
@@ -800,17 +937,17 @@ class SortController extends Controller
                     }
                     break;
                 case 'status_1':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	if($xid){
                                 sh_chapter_approve($dsql,$v);
                         	}else{
 								$x=$dsql->one("select zt from ay_content where id=$v limit 1",1);
-								$zt=$x[zt];
+							$zt=is_array($x) ? ($x['zt'] ?? '') : '';
 								if($zt){
 									$x1="id,zt";
 									$x2="'$v','$zt'";
@@ -818,7 +955,7 @@ class SortController extends Controller
 								}
 	                        	$dsql->amd("update ay_content set status=1 where id=$v limit 1");
 	                        	$x=$dsql->one("select ico from ay_content where id=$v limit 1",1);
-	                        	$ico=$x[ico];
+                         				$ico=is_array($x) ? ($x['ico'] ?? '') : '';
 	                        	if($ico && strstr($ico,'697.')){
 	                        		$x=ltrim($ico,'/');
 	                        		$f=ROOT_PATH.'/'.$x;
@@ -846,10 +983,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'status_0':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	if($xid){
@@ -865,10 +1002,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'istop_1':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set istop=1 where id=$v limit 1");
@@ -879,10 +1016,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'istop_0':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set istop=0 where id=$v limit 1");
@@ -893,10 +1030,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'isrecommend_1':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set isrecommend=1 where id=$v limit 1");
@@ -907,10 +1044,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'isrecommend_0':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set isrecommend=0 where id=$v limit 1");
@@ -921,10 +1058,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'isheadline_1':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set isheadline=1 where id=$v limit 1");
@@ -935,10 +1072,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'isheadline_0':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set isheadline=0 where id=$v limit 1");
@@ -949,12 +1086,12 @@ class SortController extends Controller
                     }
                     break;
                 case 'zt_0':
-	                $list=post('list');
+	                $list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
 		                $xid=get('xid','int');
 		                $dd=$dsql->all("select scode from ay_zt where pcode=$xid",1);
 		                foreach($dd as $xx){
-		                	$scode=$xx[scode];
+			                 $scode=$xx['scode'];
 		                	$scode_.=$scode.',';
 		                }
 		                $scode_=trim($scode_,',');
@@ -965,11 +1102,11 @@ class SortController extends Controller
 		                }
 		                $arr=explode(',',$scode_);
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$x=$dsql->one("select zt from ay_ztlist where id=$v limit 1",1);
-                        	$zt=$x[zt];
+                         			$zt=is_array($x) ? ($x['zt'] ?? '') : '';
                         	foreach($arr as $xx){
                         		$x=','.$xx.',';
                         		$zt=str_replace($x,',',$zt);
@@ -990,21 +1127,22 @@ class SortController extends Controller
                     }
                     break;
                 case 'zt':
-	                $go2url=post('go2url');
-	                $x=explode('=',$go2url);
-	                $go2url=$x[1];
-	                $go2url=base64_decode($go2url);
-	                $x=explode('.php',$go2url);
-	                $go2url=$x[1];
+	                $go2url=sort_safe_post('go2url');
+	                $x=explode('=',$go2url,2);
+	                $go2url=$x[1] ?? '';
+	                $decoded=base64_decode($go2url,true);
+	                $go2url=is_string($decoded)?$decoded:'';
+	                $x=explode('.php',$go2url,2);
+	                $go2url=$x[1] ?? '';
 	                if(!$go2url){
 	                	$go2url='?p=/Sort/index';
 	                }
 	                $go2url=base64_encode($go2url);
 	                $this->assign('go2url',$go2url);
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$id_.=$v.',';
@@ -1014,16 +1152,16 @@ class SortController extends Controller
 			            $dd=$dsql->all("select scode,name,pcode from ay_zt where pcode=0 order by sorting asc,scode asc",1);
 			            foreach($dd as $xx){
 			            	$ii++;
-			                $scode=$xx[scode];
-			                $name=$xx[name];
-			                $pcode=$xx[pcode];
+			                $scode=$xx['scode'];
+			                $name=$xx['name'];
+			                $pcode=$xx['pcode'];
 			                $list='<label for="zt'.$ii.'" style="color:red"><input id="zt'.$ii.'" type="checkbox" name="zt_[]" value="'.$scode.'">'.$name.'</label>';
 			                if($pcode==0){
 			                    $dd=$dsql->all("select scode,name from ay_zt where pcode=$scode order by sorting asc,scode asc",1);
 			                    foreach($dd as $xx){
 			                    	$ii++;
-			                        $scode2=$xx[scode];
-			                        $name2=$xx[name];
+			                        $scode2=$xx['scode'];
+			                        $name2=$xx['name'];
 			                        $list.='<label for="zt'.$ii.'"><input id="zt'.$ii.'" type="checkbox" name="zt_[]" value="'.$scode2.'">'.$name2.'</label>';
 			                    }
 			                }
@@ -1037,10 +1175,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'bjlj_1':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set bjlj=1 where id=$v limit 1");
@@ -1051,10 +1189,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'bjlj_0':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set bjlj=0 where id=$v limit 1");
@@ -1065,10 +1203,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'rdjx_1':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set rdjx=1 where id=$v limit 1");
@@ -1079,10 +1217,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'rdjx_0':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set rdjx=0 where id=$v limit 1");
@@ -1093,10 +1231,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'hrlz_1':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set hrlz=1 where id=$v limit 1");
@@ -1107,10 +1245,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'hrlz_0':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set hrlz=0 where id=$v limit 1");
@@ -1121,10 +1259,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'qljz_1':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set qljz=1 where id=$v limit 1");
@@ -1135,10 +1273,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'qljz_0':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$dsql->amd("update ay_content set qljz=0 where id=$v limit 1");
@@ -1149,10 +1287,10 @@ class SortController extends Controller
                     }
                     break;
                 case 'duo':
-		        	$list=post('list');
+		        	$list=isset($_POST['list']) && is_array($_POST['list']) ? $_POST['list'] : array();
                     if($list){
                         foreach($list as $k => $v){
-                        	if(!$v || !is_numeric($v)){
+                        	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
                         	$idxxx.=$v.'-';
@@ -1207,7 +1345,7 @@ class SortController extends Controller
 						$dsql->amd("delete from ay_ztlist where id=$idcur limit 1");
 					}else{
 						$x=$dsql->one("select zt from ay_content where id=$idcur limit 1",1);
-						$zt=$x[zt];
+						$zt=is_array($x) ? ($x['zt'] ?? '') : '';
 						if($zt){
 							$x1="id,zt";
 							$x2="'$idcur','$zt'";
@@ -1217,7 +1355,7 @@ class SortController extends Controller
 				}
 				if($idx=='id'){
 	            	$x=$dsql->one("select ico from ay_content where id=$idcur limit 1",1);
-	            	$ico=$x[ico];
+	            	$ico=is_array($x) ? ($x['ico'] ?? '') : '';
 	            	if($ico && strstr($ico,'697.')){
 	            		$x=ltrim($ico,'/');
 	            		$f=ROOT_PATH.'/'.$x;
@@ -1268,7 +1406,10 @@ class SortController extends Controller
         	}
     	}else{
     		$x=$dsql->one("select id from ay_article where xid=$xid limit 1",1);
-    		$id=$x[id];
+	      	$id=is_array($x) ? ($x['id'] ?? 0) : 0;
+			if(!$id){
+				error('章节不存在或已删除！',-1);
+			}
         	$o=$dsql->amd("delete from ay_article where xid=$xid limit 1");
         	if($o){
         		$x=$dsql->one("select count(*) from ay_article where id=$id",1);
@@ -1283,6 +1424,8 @@ class SortController extends Controller
 	public function edit(){
 		global $dsql;
 		require_once dirname(__DIR__,4).'/include/chapter-publish.fun.php';
+		$pan=false;
+		$xxx='';
 		$id=get('id','int');
 		$xid=get('xid','int');
 		if(!$id && !$xid){
@@ -1293,15 +1436,21 @@ class SortController extends Controller
 		$ucode___=session('ucode');
 		if($id){
 			$x=$dsql->one("select ucode from ay_content where id=$id limit 1",1);
-			$ucode=$x['ucode'];
+			if(!is_array($x) || empty($x)){
+				error('内容不存在或已删除！',-1);
+			}
+			$ucode=$x['ucode'] ?? 0;
 			if($ucode && $ucode!=$ucode___ && $ucode___!=10001){
 				error('本书属于其它责编！',-1);
 			}
 		}else if($xid){
 			$x=$dsql->one("select id from ay_article where xid=$xid limit 1",1);
-			$id_=$x['id'];
+			$id_=is_array($x) ? ($x['id'] ?? 0) : 0;
+			if(!$id_){
+				error('章节不存在或已删除！',-1);
+			}
 			$x=$dsql->one("select ucode from ay_content where id=$id_ limit 1",1);
-			$ucode=$x['ucode'];
+			$ucode=is_array($x) ? ($x['ucode'] ?? 0) : 0;
 			if($ucode && $ucode!=$ucode___ && $ucode___!=10001){
 				error('本书属于其它责编！',-1);
 			}
@@ -1311,53 +1460,56 @@ class SortController extends Controller
         	if($pan){
 
 	    	}else if($id){
-	            $scode=gpvar('scode');
-	            $subscode=gpvar('subscode');
-	            $title=gpvar('title');
-	            $titlecolor=gpvar('titlecolor');
-	            $subtitle=gpvar('subtitle');
-	            $filename=gpvar('filename');
-	            $author=gpvar('author');
-	            $source=gpvar('source') ?: '本站';
-	            $outlink=gpvar('outlink');
-	            $date=gpvar('date');
-	            $ico=gpvar('ico');
+	            $scode=sort_safe_gpvar('scode');
+	            $subscode=sort_safe_gpvar('subscode');
+	            $title=sort_safe_gpvar('title');
+	            $titlecolor=sort_safe_gpvar('titlecolor');
+	            $subtitle=sort_safe_gpvar('subtitle');
+	            $filename=sort_safe_gpvar('filename');
+	            $author=sort_safe_gpvar('author');
+	            $source=sort_safe_gpvar('source') ?: '本站';
+	            $outlink=sort_safe_gpvar('outlink');
+	            $date=sort_safe_gpvar('date');
+	            $ico=sort_safe_gpvar('ico');
 	            if($ico=='/'){
 	            	$ico='';
 	            }
-	            $pics=gpvar('pics');
-	            $picstitle=gpvar('picstitle');
-	            foreach($picstitle as $v){
-	                $xxx.=$v.',';
-	            }
-	            $picstitle=rtrim($xxx,',');
-	            $content=$_POST['content'];
-	            $tags=str_replace('，', ',', gpvar('tags'));
-	            $keywords=gpvar('keywords');
-	            $description=gpvar('description');
-	            $status=gpvar('status', 'int');
-	            $istop=gpvar('istop', 'int', '', '', 0);
-	            $isrecommend=gpvar('isrecommend', 'int', '', '', 0);
-	            $isheadline=gpvar('isheadline', 'int', '', '', 0);
+	            $pics=sort_safe_gpvar('pics');
+            $picstitle=isset($_POST['picstitle']) && is_array($_POST['picstitle']) ? $_POST['picstitle'] : array();
+            $picstitleSql='';
+            foreach($picstitle as $v){
+                if(is_scalar($v)){
+                    $picstitleSql.=escape_string(strip_tags((string)$v)).',';
+                }
+            }
+            $picstitle=rtrim($picstitleSql,',');
+            $content=isset($_POST['content']) && is_scalar($_POST['content']) ? (string)$_POST['content'] : '';
+	            $tags=str_replace('，', ',', sort_safe_gpvar('tags'));
+	            $keywords=sort_safe_gpvar('keywords');
+	            $description=sort_safe_gpvar('description');
+	            $status=sort_safe_gpvar('status', 'int');
+	            $istop=sort_safe_gpvar('istop', 'int', '', '', 0);
+	            $isrecommend=sort_safe_gpvar('isrecommend', 'int', '', '', 0);
+	            $isheadline=sort_safe_gpvar('isheadline', 'int', '', '', 0);
 	            
-	            $gid=gpvar('gid', 'int') ?: 0;
-	            $gtype=gpvar('gtype', 'int') ?: 4;
-	            $gnote=gpvar('gnote');
-	            $jinbi=gpvar('jinbi');
-	            $jifen=gpvar('jifen');
-	            $visits=gpvar('visits');
-	            $likes=gpvar('likes');
-	            $oppose=gpvar('oppose');
-	            $score=gpvar('score');
-	            $zt=gpvar('zt');
+	            $gid=sort_safe_gpvar('gid', 'int') ?: 0;
+	            $gtype=sort_safe_gpvar('gtype', 'int') ?: 4;
+	            $gnote=sort_safe_gpvar('gnote');
+	            $jinbi=sort_safe_gpvar('jinbi');
+	            $jifen=sort_safe_gpvar('jifen');
+	            $visits=sort_safe_gpvar('visits');
+	            $likes=sort_safe_gpvar('likes');
+	            $oppose=sort_safe_gpvar('oppose');
+	            $score=sort_safe_gpvar('score');
+	            $zt=sort_safe_gpvar('zt');
 
-				$ucode=gpvar('ucode');
+				$ucode=sort_safe_gpvar('ucode');
 
 	            if($zt){
 	            	$zt=','.$zt.',';
 	            }
 
-	            $vip_xxx=gpvar('vip_xxx');
+	            $vip_xxx=sort_safe_gpvar('vip_xxx');
 	            
 	            if (! $scode) {
 	                sh_site_notice_alert_back('内容分类不能为空！');
@@ -1371,8 +1523,8 @@ class SortController extends Controller
 	                // alert_back('内容URL名称只允许字母、数字、横线组成!');
 	            }
 	            
-	            if (! $description && isset($_POST['content'])) {
-	                $description=escape_string(clear_html_blank(substr_both(strip_tags($_POST['content']), 0, 150)));
+            if (! $description && $content !== '') {
+                $description=escape_string(clear_html_blank(substr_both(strip_tags($content), 0, 150)));
 	            }
 	            
 	            if ($ico) {
@@ -1420,7 +1572,8 @@ class SortController extends Controller
 	                'ucode'=>$ucode,
 	                'vip_xxx'=>$vip_xxx
 	            );
-	            foreach($arr as $k => $v){
+            $xxx='';
+            foreach($arr as $k => $v){
 	            	$xxx.="$k='$v',";
 	            }
 	            $xxx=rtrim($xxx,',');
@@ -1470,7 +1623,7 @@ class SortController extends Controller
 							}
 						}
 					}
-		            $backurl=gpvar('backurl');
+		            $backurl=sort_safe_gpvar('backurl');
 		            if(!$backurl || strstr($backurl,'edit')){
 		            	$backurl='?p=/Sort/index/scode/'.$scode;
 		            }
@@ -1480,8 +1633,8 @@ class SortController extends Controller
 					sh_site_notice_error('修改失败...',-1);
 	    		}
 	    	}else{
-	            $xtitle=gpvar('xtitle');
-	            $content=$_POST['content'];
+	            $xtitle=sort_safe_gpvar('xtitle');
+            $content=isset($_POST['content']) && is_scalar($_POST['content']) ? (string)$_POST['content'] : '';
 	            $content=preg_replace('/<(p|P)(.*?)>/','<p>',$content);
 	            if (!$xtitle) {
 	                sh_site_notice_alert_back('章节名称不能为空！');
@@ -1502,7 +1655,7 @@ class SortController extends Controller
 	            }
 	            $xxx=rtrim($xxx,',');
 				$dsql->amd("update ay_article set $xxx where xid=$xid limit 1");
-	            $backurl=gpvar('backurl');
+	            $backurl=sort_safe_gpvar('backurl');
 	            if(!$backurl || strstr($backurl,'edit')){
 		    		$x=$dsql->one("select id from ay_article where xid=$xid limit 1",1);
 		    		$id=$x['id'];
@@ -1524,10 +1677,21 @@ class SortController extends Controller
     		$idx='xid';
     	}
 		$dbarr=$dsql->one("select * from $x where $idx=$idcur limit 1",1);
-		$tags=$dbarr['tags'];
+		if(!is_array($dbarr) || empty($dbarr)){
+			error('编辑的内容已经不存在！',-1);
+		}
+		$contentId=$id ? (int)$id : (int)($dbarr['id'] ?? 0);
+		if(!$contentId){
+			error('所属作品不存在或已删除！',-1);
+		}
+		$tagSource=$id ? $dbarr : $dsql->one("select tags from ay_content where id=$contentId limit 1",1);
+		if(!is_array($tagSource) || empty($tagSource)){
+			error('所属作品不存在或已删除！',-1);
+		}
+		$tags=$tagSource['tags'] ?? '';
 		$tags=trim($tags);
 		if(!$tags){
-			$dd=$dsql->all("select tag from ay_taglist where id=$idcur",1);
+			$dd=$dsql->all("select tag from ay_taglist where id=$contentId",1);
 			foreach($dd as $xx){
 				$tag=$xx['tag'];
 				$tag=strip_tags($tag);
@@ -1538,7 +1702,7 @@ class SortController extends Controller
 			}
 			$tags=trim($tags,',');
 			if($tags){
-				$dsql->amd("update ay_content set tags='$tags' where id=$idcur limit 1");
+				$dsql->amd("update ay_content set tags='$tags' where id=$contentId limit 1");
 				$dbarr['tags']=$tags;
 			}
 		}
@@ -1567,8 +1731,8 @@ class SortController extends Controller
 						$namesub=$xx['name'];
 						if($scodesub==$scode){
 							$c=' selected="selected"';
-							$x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
-							$x=$x['name'];
+                            $x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
+                            $x=is_array($x) ? ($x['name'] ?? '') : '';
 							$loc01='
 							&nbsp;&gt;&nbsp;
 							<a href="?p=/Sort/index/scode/'.$scodecur.'">'.$x.'</a>';
@@ -1664,11 +1828,14 @@ class SortController extends Controller
 	        	$content='';
 	        }
 			$dbarr['content']=$content;
-			$x=$dsql->one("select scode,title from ay_content where id=$id limit 1",1);
-			$dbarr['title']=$x['title'];
-			$scodecur=$x['scode'];
+			$x=$dsql->one("select scode,title from ay_content where id=$contentId limit 1",1);
+			if(!is_array($x) || empty($x)){
+				error('内容不存在或已删除！',-1);
+			}
+			$dbarr['title']=$x['title'] ?? '';
+			$scodecur=$x['scode'] ?? 0;
 			$x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
-			$namecur=$x['name'];
+			$namecur=is_array($x) ? ($x['name'] ?? '') : '';
 			$loccur='
 			&nbsp;&gt;&nbsp;
 			<a href="?p=/Sort/index/scode/'.$scodecur.'">'.$namecur.'</a>
@@ -1683,7 +1850,7 @@ class SortController extends Controller
 		$pbstr='loc,idcur,idx,navxxx,pan,zbxxx';
 		$pbstr=explode(',',$pbstr);
 		foreach($pbstr as $v){
-			$pbarr[ $v ]=$$v;
+			$pbarr[ $v ]=$$v ?? null;
 		}
 		$this->assign('pbarr',$pbarr);
 		$this->assign('dbarr',$dbarr);
@@ -1692,6 +1859,20 @@ class SortController extends Controller
 	public function add(){
 		global $dsql,$allletter;
 		require_once dirname(__DIR__,4).'/include/chapter-publish.fun.php';
+		$xxx='';
+		$x01='';
+		$x02='';
+		$fn='';
+		$id=0;
+		$zt_select='';
+		$loc01='';
+		$loc02='';
+		$loc03='';
+		$navxxx='';
+		$navxxx2='';
+		$zbxxx='';
+		$dbarr=array();
+		$mcodecur=0;
 		$book=get('book','int');
 		$chapter=get('chapter','int');
 		$content_00=get('content','int');
@@ -1700,56 +1881,58 @@ class SortController extends Controller
     	}
         if($_POST){
         	if($book || $content_00){
-	            $scode=gpvar('scode');
-	            $subscode=gpvar('subscode');
-	            $title=gpvar('title');
+	            $scode=sort_safe_gpvar('scode');
+	            $subscode=sort_safe_gpvar('subscode');
+	            $title=sort_safe_gpvar('title');
 	            $x=$dsql->one("select id from ay_content where title='$title' limit 1",1);
-	            $o=$x[id];
+	            $o=is_array($x) ? ($x['id'] ?? 0) : 0;
 	            if($o){
 	                sh_site_notice_alert_back('内容重复！标题为“'.$title.'”的内容已经存在...');
 	            }
-	            $titlecolor=gpvar('titlecolor');
-	            $subtitle=gpvar('subtitle');
-	            $filename=gpvar('filename');
-	            $author=gpvar('author');
-	            $source=gpvar('source') ?: '本站';
-	            $outlink=gpvar('outlink');
-	            $date=gpvar('date');
+	            $titlecolor=sort_safe_gpvar('titlecolor');
+	            $subtitle=sort_safe_gpvar('subtitle');
+	            $filename=sort_safe_gpvar('filename');
+	            $author=sort_safe_gpvar('author');
+	            $source=sort_safe_gpvar('source') ?: '本站';
+	            $outlink=sort_safe_gpvar('outlink');
+	            $date=sort_safe_gpvar('date');
 	            if(!$date){
 	            	$date=get_datetime();
 	            }
-	            $ico=gpvar('ico');
+	            $ico=sort_safe_gpvar('ico');
 	            if($ico=='/'){
 	            	$ico='';
 	            }
-	            $pics=gpvar('pics');
-	            $picstitle=gpvar('picstitle');
+	            $pics=sort_safe_gpvar('pics');
+	            $picstitle=isset($_POST['picstitle']) && is_array($_POST['picstitle']) ? $_POST['picstitle'] : array();
 	            foreach($picstitle as $v){
-	                $xxx.=$v.',';
+	                if(is_scalar($v)){
+	                    $xxx.=escape_string(strip_tags((string)$v)).',';
+                }
 	            }
 	            $picstitle=rtrim($xxx,',');
-	            $content=$_POST['content'];
-	            $tags=str_replace('，', ',', gpvar('tags'));
-	            $keywords=gpvar('keywords');
-	            $description=gpvar('description');
-	            $status=gpvar('status', 'int');
-	            $istop=gpvar('istop', 'int', '', '', 0);
-	            $isrecommend=gpvar('isrecommend', 'int', '', '', 0);
-	            $isheadline=gpvar('isheadline', 'int', '', '', 0);
-	            $gid=gpvar('gid', 'int') ?: 0;
-	            $gtype=gpvar('gtype', 'int') ?: 4;
-	            $gnote=gpvar('gnote');
-	            $jinbi=gpvar('jinbi');
-	            $jifen=gpvar('jifen');
-	            $visits=gpvar('visits');
-	            $likes=gpvar('likes');
-	            $oppose=gpvar('oppose');
-	            $score=gpvar('score');
-	            $zt=gpvar('zt');
+	            $content=isset($_POST['content']) && is_scalar($_POST['content']) ? (string)$_POST['content'] : '';
+	            $tags=str_replace('，', ',', sort_safe_gpvar('tags'));
+	            $keywords=sort_safe_gpvar('keywords');
+	            $description=sort_safe_gpvar('description');
+	            $status=sort_safe_gpvar('status', 'int');
+	            $istop=sort_safe_gpvar('istop', 'int', '', '', 0);
+	            $isrecommend=sort_safe_gpvar('isrecommend', 'int', '', '', 0);
+	            $isheadline=sort_safe_gpvar('isheadline', 'int', '', '', 0);
+	            $gid=sort_safe_gpvar('gid', 'int') ?: 0;
+	            $gtype=sort_safe_gpvar('gtype', 'int') ?: 4;
+	            $gnote=sort_safe_gpvar('gnote');
+	            $jinbi=sort_safe_gpvar('jinbi');
+	            $jifen=sort_safe_gpvar('jifen');
+	            $visits=sort_safe_gpvar('visits');
+	            $likes=sort_safe_gpvar('likes');
+	            $oppose=sort_safe_gpvar('oppose');
+	            $score=sort_safe_gpvar('score');
+	            $zt=sort_safe_gpvar('zt');
 
-	            $ucode=gpvar('ucode');
+	            $ucode=sort_safe_gpvar('ucode');
 
-	            $vip_xxx=gpvar('vip_xxx');
+	            $vip_xxx=sort_safe_gpvar('vip_xxx');
 
 	            if($zt){
 	            	$zt=','.$zt.',';
@@ -1763,14 +1946,14 @@ class SortController extends Controller
 	            if ($filename && ! preg_match('/^[a-zA-Z0-9\-]+$/', $filename)) {
 	                // alert_back('内容URL名称只允许字母、数字、横线组成!');
 	            }
-	            if (! $description && isset($_POST['content'])) {
-	                $description=escape_string(clear_html_blank(substr_both(strip_tags($_POST['content']), 0, 150)));
+	            if (! $description && $content !== '') {
+	                $description=escape_string(clear_html_blank(substr_both(strip_tags($content), 0, 150)));
 	            }
 	            if ($ico) {
 	                resize_img(ROOT_PATH . $ico, '', $this->config('ico.max_width'), $this->config('ico.max_height'));
 	            }
         		$x=$dsql->one("select mcode from ay_content_sort where scode=$scode limit 1",1);
-        		$mcode=$x[mcode];
+	          	$mcode=is_array($x) ? ($x['mcode'] ?? 0) : 0;
         		if($book){
         			if(!$filename){
 						if($allletter==3){
@@ -1785,7 +1968,7 @@ class SortController extends Controller
 							}
 							$filename=py($title,$x);
 							$x=$dsql->one("select id from ay_content where filename='$filename' limit 1",1);
-							$fn=$x[id];
+							$fn=is_array($x) ? ($x['id'] ?? 0) : 0;
 						}
 					}
 					$source='';
@@ -1849,14 +2032,14 @@ class SortController extends Controller
 				if($o){
 					if($zt){
 						$x=$dsql->one("select id from ay_content order by id desc limit 1",1);
-						$id=$x[id];
+						$id=is_array($x) ? ($x['id'] ?? 0) : 0;
 						$x1="id,zt";
 						$x2="'$id','$zt'";
 						$dsql->amd("insert into ay_ztlist ($x1) values ($x2)");
 					}
 					if($book && $fn){
 						$x=$dsql->one("select id from ay_content order by id desc limit 1",1);
-						$id=$x[id];
+						$id=is_array($x) ? ($x['id'] ?? 0) : 0;
 						if($fn=='pbcode'){
 							$filename=$id;
 						}else{
@@ -1867,17 +2050,17 @@ class SortController extends Controller
 					if($tags){
 						if(!$id){
 							$x=$dsql->one("select id from ay_content order by id desc limit 1",1);
-							$id=$x[id];
+							$id=is_array($x) ? ($x['id'] ?? 0) : 0;
 						}
 						$arr=explode(',',$tags);
 						foreach($arr as $tag){
 							$x=$dsql->one("select id from ay_tagindex where tag='$tag' limit 1",1);
-							$o=$x[id];
+							$o=is_array($x) ? ($x['id'] ?? 0) : 0;
 							if(!$o){
 								$time=get_datetime();
 								$dsql->amd("insert into ay_tagindex (tag,count,total,create_time) values ('$tag',0,1,'$time')");
 								$x=$x=$dsql->one("select id from ay_tagindex where tag='$tag' limit 1",1);
-								$o=$x[id];
+								$o=is_array($x) ? ($x['id'] ?? 0) : 0;
 							}else{
 								$dsql->amd("update ay_tagindex set total=total+1 where id=$o limit 1");
 							}
@@ -1886,7 +2069,7 @@ class SortController extends Controller
 							}
 						}
 					}
-		            $backurl=gpvar('backurl');
+		            $backurl=sort_safe_gpvar('backurl');
 		            if(!$backurl || strstr($backurl,'add')){
 		            	if($book){
 		            		$x=$book;
@@ -1901,8 +2084,8 @@ class SortController extends Controller
 					sh_site_notice_error('修改失败...',-1);
 	    		}
 	    	}else{
-	            $xtitle=gpvar('xtitle');
-	            $content=$_POST['content'];
+	            $xtitle=sort_safe_gpvar('xtitle');
+	            $content=isset($_POST['content']) && is_scalar($_POST['content']) ? (string)$_POST['content'] : '';
 	            $content=preg_replace('/<(p|P)(.*?)>/','<p>',$content);
 	            if (!$xtitle) {
 	                sh_site_notice_alert_back('章节名称不能为空！');
@@ -1932,7 +2115,7 @@ class SortController extends Controller
 		            $len=mb_strlen($x);
 					$time=get_datetime();
 					$dsql->amd("update ay_content set update_time='$time',subscode=subscode+$len where id=$chapter limit 1");
-		            $backurl=gpvar('backurl');
+		            $backurl=sort_safe_gpvar('backurl');
 		            if(!$backurl || strstr($backurl,'add')){
 		            	$backurl='?p=/Sort/index/id/'.$chapter;
 		            }
@@ -1946,9 +2129,9 @@ class SortController extends Controller
     	if($book || $content_00){
 			$dd=$dsql->all("select scode,name,mcode from ay_content_sort where pcode=0 order by id asc",1);
 			foreach($dd as $xx){
-				$scodecur=$xx[scode];
-				$namecur=$xx[name];
-				$mcodecur=$xx[mcode];
+				$scodecur=$xx['scode'];
+				$namecur=$xx['name'];
+				$mcodecur=$xx['mcode'];
 				if($scodecur==$book || $scodecur==$content_00){
 					$c=' selected="selected"';
 					$loc01='
@@ -1961,12 +2144,12 @@ class SortController extends Controller
 				if($mcodecur!=18 && $mcodecur!=19){
 					$dd=$dsql->all("select scode,name from ay_content_sort where pcode=$scodecur order by id asc",1);
 					foreach($dd as $xx){
-						$scodesub=$xx[scode];
-						$namesub=$xx[name];
+						$scodesub=$xx['scode'];
+						$namesub=$xx['name'];
 						if($scodesub==$book || $scodesub==$content_00){
 							$c=' selected="selected"';
 							$x=$dsql->one("select name from ay_content_sort where scode=$scodecur limit 1",1);
-							$x=$x[name];
+							$x=is_array($x) ? ($x['name'] ?? '') : '';
 							$loc01='
 							&nbsp;&gt;&nbsp;
 							<a href="?p=/Sort/index/scode/'.$scodecur.'">'.$x.'</a>';
@@ -1987,9 +2170,9 @@ class SortController extends Controller
 
 			$dd=$dsql->all("select ucode,username,realname from ay_user order by ucode asc",1);
 			foreach($dd as $xx){
-				$ucodecur=$xx[ucode];
-				$usernamecur=$xx[username];
-				$realnamecur=$xx[realname];
+				$ucodecur=$xx['ucode'];
+				$usernamecur=$xx['username'];
+				$realnamecur=$xx['realname'];
 				$zbxxx.='<option value="'.$ucodecur.'">'.$usernamecur.'（'.$realnamecur.'）</option>';
 			}
 
@@ -2008,30 +2191,33 @@ class SortController extends Controller
 			}
             $dd=$dsql->all("select scode,name,pcode from ay_zt where pcode=0 order by sorting asc,scode asc",1);
             foreach($dd as $xx){
-                $scode2=$xx[scode];
-                $name2=$xx[name];
-                $pcode2=$xx[pcode];
+                $scode2=$xx['scode'];
+                $name2=$xx['name'];
+                $pcode2=$xx['pcode'];
                 $zt_select.='<option value="'.$scode2.'">'.$name2.'</option>';
                 if($pcode2==0){
                     $dd=$dsql->all("select scode,name from ay_zt where pcode=$scode2 order by sorting asc,scode asc",1);
                     foreach($dd as $xx){
-                        $scode3=$xx[scode];
-                        $name3=$xx[name];
+                        $scode3=$xx['scode'];
+                        $name3=$xx['name'];
                         $zt_select.='<option value="'.$scode3.'">　　'.$name3.'</option>';
                     }
                 }
             }
             $this->assign('zt_select',$zt_select);
     	}else if($chapter){
-    		$dbarr=$dsql->one("select scode,title from ay_content where id=$chapter limit 1",1);
-    		$scode=$dbarr[scode];
-    		$x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
-    		$name=$x[name];
+		$dbarr=$dsql->one("select scode,title from ay_content where id=$chapter limit 1",1);
+			if(!is_array($dbarr) || empty($dbarr)){
+				error('所属作品不存在或已删除！',-1);
+			}
+      	$scode=$dbarr['scode'];
+        $x=$dsql->one("select name from ay_content_sort where scode=$scode limit 1",1);
+		$name=is_array($x) ? ($x['name'] ?? '') : '';
 			$loc03='
 			&nbsp;&gt;&nbsp;
 			<a href="?p=/Sort/index/scode/'.$scode.'">'.$name.'</a>
 			&nbsp;&gt;&nbsp;
-			<a href="?p=/Sort/index/id/'.$chapter.'">'.$dbarr[title].'</a>
+			<a href="?p=/Sort/index/id/'.$chapter.'">'.$dbarr['title'].'</a>
 			&nbsp;&gt;&nbsp;
 			新增章节';
     	}
@@ -2050,7 +2236,7 @@ class SortController extends Controller
 		$pbstr='loc,book,chapter,content,code,navxxx,navxxx2,zbxxx';
 		$pbstr=explode(',',$pbstr);
 		foreach($pbstr as $v){
-			$pbarr[ $v ]=$$v;
+			$pbarr[ $v ]=$$v ?? null;
 		}
 		$this->assign('pbarr',$pbarr);
 		$this->assign('dbarr',$dbarr);
@@ -2063,18 +2249,18 @@ class SortController extends Controller
 			error('传递的参数值错误！',-1);
     	}
         $x=$dsql->one("select title,score,num_dy,num_dy_first,num_zs_month from ay_content where id=$id limit 1",1);
-        $title=$x[title];
-        $score=$x[score];
-        $num_dy=$x[num_dy];
+        $title=is_array($x)?($x['title']??''):'';
+        $score=is_array($x)?($x['score']??0):0;
+        $num_dy=is_array($x)?($x['num_dy']??0):0;
         if($num_dy<0){
             $num_dy=0;
         }
-        $num_dy_first=$x[num_dy_first];
-        $num_zs_month=$x[num_zs_month];
+        $num_dy_first=is_array($x)?($x['num_dy_first']??0):0;
+        $num_zs_month=is_array($x)?($x['num_zs_month']??''):'';
         if($num_zs_month){
-            $x=explode(',',$num_zs_month);
-            $n=$x[0];
-            $t=$x[1];
+            $x=explode(',',$num_zs_month,2);
+            $n=$x[0]??0;
+            $t=$x[1]??'';
             $t_=date('Y-m');
             if($t==$t_){
                 $num_zs_month=$n;
@@ -2101,7 +2287,7 @@ class SortController extends Controller
 		$pbstr='title,score,num_dy,num_dy_first,num_zs_month,num_jd,num_com';
 		$pbstr=explode(',',$pbstr);
 		foreach($pbstr as $v){
-			$pbarr[ $v ]=$$v;
+			$pbarr[ $v ]=$$v ?? null;
 		}
 		$this->assign('pbarr',$pbarr);
 		$this->display('system/sortinfo.html');
@@ -2109,12 +2295,24 @@ class SortController extends Controller
 	public function gf(){
 		global $dsql,$rmb2jinbi;
 		$id=get('id','int');
-    	$act=gpvar('act');
+      	$act=sort_safe_gpvar('act');
+		$list='';
+		$pbarr=array();
 		if(!$id || !$act){
 			error('传递的参数值错误！',-1);
-    	}
+     	}
+		if ($act !== 'auto') {
+			require_once ROOT_PATH . '/include/author-points.fun.php';
+			if (!author_fee_points_schema_available()) {
+				sh_site_notice_error('稿费归属升级未完成，稿费管理暂不可用。', '?p=/Sort/index', 3);
+			}
+		}
 		if($act=='auto'){
 			require_once ROOT_PATH.'/include/gf/monthly.php';
+			require_once ROOT_PATH . '/include/author-points.fun.php';
+			if (!author_fee_monthly_tables_available()) {
+				sh_site_notice_error('本站月度稿费统计尚未升级，暂不可用。', '?p=/Sort/index', 3);
+			}
 			$periodInput=isset($_POST['period'])?$_POST['period']:(isset($_GET['period'])?$_GET['period']:'');
 			$period=gf_monthly_valid_period($periodInput);
 			if(!$period){
@@ -2205,7 +2403,10 @@ class SortController extends Controller
 			return;
 		}
     	if($act=='del'){
-    		$idx=gpvar('idx');
+	     	$idx=(int)sort_safe_gpvar('idx');
+	     	if(!$idx){
+	     		error('传递的参数值错误！',-1);
+	     	}
     		$x=$dsql->amd("delete from ay_gf where id=$id and idx=$idx limit 1");
     		if($x){
     			success('删除成功!',-1);
@@ -2214,13 +2415,13 @@ class SortController extends Controller
     		}
     	}
     	if($_POST){
-    		$yf=gpvar('yf');
-    		$mc=gpvar('mc');
-    		$je=gpvar('je');
-    		$dy=gpvar('dy');
-    		$qd=gpvar('qd');
-    		$pt=gpvar('pt');
-    		$update_time=gpvar('update_time');
+    		$yf=sort_safe_gpvar('yf');
+    		$mc=sort_safe_gpvar('mc');
+    		$je=sort_safe_gpvar('je');
+    		$dy=sort_safe_gpvar('dy');
+    		$qd=sort_safe_gpvar('qd');
+    		$pt=sort_safe_gpvar('pt');
+    		$update_time=sort_safe_gpvar('update_time');
     		$yf=trim($yf);
     		$mc=trim($mc);
     		$je=trim($je);
@@ -2230,7 +2431,7 @@ class SortController extends Controller
     		if(!$yf){
     			error('请填写相关信息！',-1);
     		}
-    		$backurl=gpvar('backurl');
+    		$backurl=sort_safe_gpvar('backurl');
     		if(!$backurl){
     			$backurl='?p=/Sort/index';
     		}
@@ -2244,15 +2445,18 @@ class SortController extends Controller
     			}else{
 					alert_back('添加失败，请确认作品存在且已绑定作者！');
     			}
-    		}else if($act=='edit'){
-    			$idx=gpvar('idx');
-    			$dsql->amd("update ay_gf set yf='$yf',mc='$mc',je='$je',dy='$dy',qd='$qd',pt='$pt',update_time='$update_time' where id=$id and idx=$idx limit 1");
+	     		}else if($act=='edit'){
+	     			$idx=(int)sort_safe_gpvar('idx');
+	     			if(!$idx){
+	     				error('传递的参数值错误！',-1);
+	     			}
+	     			$dsql->amd("update ay_gf set yf='$yf',mc='$mc',je='$je',dy='$dy',qd='$qd',pt='$pt',update_time='$update_time' where id=$id and idx=$idx limit 1");
 				$backurl='?p=/Sort/gf/id/'.$id.'&act=look';
 				success('编辑成功！',$backurl);
     		}
     	}
 		$x=$dsql->one("select title from ay_content where id=$id limit 1",1);
-		$title=$x[title];
+		$title=is_array($x)?($x['title']??''):'';
 		$pbstr='title,id,act';
 		$pbstr=explode(',',$pbstr);
 		foreach($pbstr as $v){
@@ -2264,16 +2468,22 @@ class SortController extends Controller
 			$this->display('system/gf.html');
 		}else if($act=='look'){
 			$dd=$dsql->all("select idx from ay_gf where id=$id order by idx desc",1);
-			foreach($dd as $xx){
-				$idx=$xx[idx];
+			foreach((array)$dd as $xx){
+				$idx=is_array($xx) ? ($xx['idx'] ?? 0) : 0;
+				if(!$idx){
+					continue;
+				}
 				$xx=$dsql->one("select * from ay_gf where idx=$idx limit 1",1);
-				$yf=$xx[yf];
-				$mc=$xx[mc];
-				$je=$xx[je];
-				$dy=$xx[dy];
-				$qd=$xx[qd];
-				$pt=$xx[pt];
-				$update_time=$xx[update_time];
+				if(!is_array($xx) || empty($xx)){
+					continue;
+				}
+				$yf=$xx['yf'] ?? '';
+				$mc=$xx['mc'] ?? '';
+				$je=$xx['je'] ?? '';
+				$dy=$xx['dy'] ?? '';
+				$qd=$xx['qd'] ?? '';
+				$pt=$xx['pt'] ?? '';
+				$update_time=$xx['update_time'] ?? '';
 				$list.='
 				<tr>
 					<td>'.$yf.'</td>
@@ -2292,18 +2502,21 @@ class SortController extends Controller
 			$this->assign('list',$list);
 			$this->display('system/gflook.html');
 		}else if($act=='edit'){
-			$idx=gpvar('idx');
+			$idx=(int)sort_safe_gpvar('idx');
 			if(!$idx){
 				error('传递的参数值错误！',-1);
 			}
 			$xx=$dsql->one("select * from ay_gf where id=$id and idx=$idx limit 1",1);
-			$yf=$xx[yf];
-			$mc=$xx[mc];
-			$je=$xx[je];
-			$dy=$xx[dy];
-			$qd=$xx[qd];
-			$pt=$xx[pt];
-			$update_time=$xx[update_time];
+			if(!is_array($xx) || empty($xx)){
+				error('稿费记录不存在或已删除！',-1);
+			}
+			$yf=$xx['yf'];
+			$mc=$xx['mc'];
+			$je=$xx['je'];
+			$dy=$xx['dy'];
+			$qd=$xx['qd'];
+			$pt=$xx['pt'];
+			$update_time=$xx['update_time'];
 
 			$this->assign('idx',$idx);
 
@@ -2322,6 +2535,10 @@ class SortController extends Controller
 	public function gfmonth(){
 		global $dsql;
 		require_once ROOT_PATH.'/include/gf/monthly.php';
+		require_once ROOT_PATH . '/include/author-points.fun.php';
+		if (!author_fee_monthly_tables_available()) {
+			sh_site_notice_error('本站月度稿费统计尚未升级，暂不可用。', '?p=/Sort/index', 3);
+		}
 		$periodInput=isset($_GET['period'])?$_GET['period']:'';
 		$period=gf_monthly_valid_period($periodInput);
 		if(!$period){
@@ -2452,6 +2669,8 @@ class SortController extends Controller
 
 	public function sq(){
 		global $dsql,$sq_xxx;
+		$sql='';
+		$sq__='';
 		if(!$sq_xxx){
 			$x='未设置渠道！';
 			$url='?p=/Sort/index';
@@ -2468,7 +2687,7 @@ class SortController extends Controller
 	    		$id_=$arr_[0];
 	    		$name_=$arr_[1];
 	    		$sq_='sq_'.$id_;
-	    		$x=gpvar($sq_);
+	    		$x=sort_safe_gpvar($sq_);
 	    		if(!$x){
 	    			$x=0;
 	    		}else{
@@ -2478,14 +2697,17 @@ class SortController extends Controller
         	}
         	$sql=trim($sql,',');
 			$dsql->amd("update ay_content set $sql where id=$id limit 1");
-            $backurl=gpvar('backurl');
+	     	$backurl=sh_site_notice_target(sort_safe_gpvar('backurl'));
             if(!$backurl){
             	$backurl='?p=/Sort/index';
             }
 			success('修改成功！',$backurl);
         }
 		$dbarr=$dsql->one("select * from ay_content where id=$id limit 1",1);
-    	$arr=explode(',',$sq_xxx);
+		if(!is_array($dbarr) || empty($dbarr)){
+			error('作品不存在或已删除！',-1);
+		}
+     	$arr=explode(',',$sq_xxx);
     	foreach($arr as $xx){
     		$arr_=explode('-',$xx);
     		$id_=$arr_[0];
@@ -2495,7 +2717,7 @@ class SortController extends Controller
     		if(!$o){
     			$dsql->amd("ALTER TABLE `ay_content` ADD `$sq_` TINYINT(1) NOT NULL DEFAULT '0', ADD INDEX `$sq_` (`$sq_`);");
     		}
-    		$x=$dbarr[$sq_];
+		$x=$dbarr[$sq_] ?? 0;
     		if($x==1){
     			$ch=' checked';
     		}else{
@@ -2509,14 +2731,17 @@ class SortController extends Controller
     }
 	public function duo(){
 		global $dsql,$sq_xxx;
+		$sql='';
+		$sq__='';
+		$idxxx='';
 		if(!$sq_xxx){
 			$x='未设置渠道！';
 			$url='?p=/Sort/index';
 			error($x,$url,3);
 		}
         if($_POST){
-        	$duo=gpvar('duo');
-        	$status=gpvar('status');
+        	$duo=sort_safe_gpvar('duo');
+        	$status=sort_safe_gpvar('status');
         	if(!$duo){
 				$x='请输入书籍ID！';
 				$url='?p=/Sort/duo';
@@ -2528,7 +2753,7 @@ class SortController extends Controller
 	    		$id_=$arr_[0];
 	    		$name_=$arr_[1];
 	    		$sq_='sq_'.$id_;
-	    		$x=gpvar($sq_);
+	    		$x=sort_safe_gpvar($sq_);
 	    		if(!$x){
 	    			$x=0;
 	    			continue;
@@ -2541,26 +2766,27 @@ class SortController extends Controller
 	    			$x=0;
 	    		}
 	    		$sql.=$sq_.'='.$x.',';
-        	}
-        	$sql=trim($sql,',');
-        	$duo=str_replace('，',',',$duo);
-        	$arr=explode(',',$duo);
-        	foreach($arr as $xx){
-        		$xx=trim($xx);
-        		if(!$xx || !is_numeric($xx)){
-        			continue;
-        		}
-        		$dsql->amd("update ay_content set $sql where id=$xx limit 1");
-        	}
+			}
+			$sql=trim($sql,',');
+			if($sql!==''){
+				$duo=str_replace('，',',',$duo);
+				$arr=explode(',',$duo);
+				foreach($arr as $xx){
+					$xx=trim($xx);
+					if(!ctype_digit($xx) || (int)$xx<=0){
+						continue;
+					}
+					$xx=(int)$xx;
+					$dsql->amd("update ay_content set $sql where id=$xx limit 1");
+				}
+			}
         	$backurl='?p=/Sort/index';
 			success('修改成功！',$backurl);
-        }else{
-        	$x=$_SERVER['QUERY_STRING'];
-        	$x=explode('duo',$x);
-        	$x=$x[1];
-        	$x=explode('/',$x);
-        	$x=$x[1];
-        	$idxxx=str_replace('-',',',$x);
+		}else{
+		 	$query=(string)($_SERVER['QUERY_STRING'] ?? '');
+	 	 	if (preg_match('~(?:^|/)duo/([^/&]+)~', $query, $match)) {
+		 		$idxxx=str_replace('-',',',$match[1]);
+		 	}
         }
     	$arr=explode(',',$sq_xxx);
     	foreach($arr as $xx){
@@ -2580,6 +2806,7 @@ class SortController extends Controller
     }
 }
 function pagebox($pageurl,$total,$pagenum,$page,$prepg,$nextpg){
+	$numnav='';
 	!$pagenum?$prepg='':'';
 	if($prepg){
 		$x=str_replace('&page=','',$pageurl);

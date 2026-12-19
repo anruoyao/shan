@@ -38,6 +38,7 @@ class TipTestDatabase
     public function begin_transaction() { $this->priorStatements = $this->statements; }
     public function commit() { $this->commits++; }
     public function rollback() { $this->statements = $this->priorStatements; $this->rollbacks++; }
+    public function isExist($sql) { $this->queries[] = $sql; return true; }
     public function one($sql, $type = 1)
     {
         if (strpos($sql, 'ay_reader_tip_event') !== false) {

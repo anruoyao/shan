@@ -7,8 +7,14 @@ if(!isset($dsql)){
 }
 require_once(dirname(__FILE__).'/base.inc.php');
 
-$sign=gpvar('sign');
-$bookId=gpvar('bookId');
+$sign=isset($_POST['sign'])
+    ? (is_scalar($_POST['sign']) ? gpvar('sign') : '')
+    : (isset($_GET['sign']) && is_scalar($_GET['sign']) ? gpvar('sign') : '');
+$bookId=isset($_POST['bookId'])
+    ? (is_scalar($_POST['bookId']) ? gpvar('bookId') : '')
+    : (isset($_GET['bookId']) && is_scalar($_GET['bookId']) ? gpvar('bookId') : '');
+$xxx='';
+$ii=0;
 
 if(!$bookId || !is_numeric($bookId)){
 	$xxx='{"code": 302,"content": "","msg": "参数格式错误"}';
@@ -16,13 +22,16 @@ if(!$bookId || !is_numeric($bookId)){
 	$xxx='{"code": 303,"content": "","msg": "签名错误"}';
 }else{
 	$x=$dsql->one("select update_time from ay_content where id=$bookId limit 1",1);
-	$update_time=$x[update_time];
+	$update_time=is_array($x) ? ($x['update_time'] ?? '') : '';
 	$dd=$dsql->all("select xid from ay_article force index(669977_net_six) where status=1 and id=$bookId order by xid asc",1);
-	foreach($dd as $xx){
+	foreach((array)$dd as $xx){
+		$xid=is_array($xx) ? ($xx['xid'] ?? 0) : 0;
+		if(!$xid){
+			continue;
+		}
 		$ii++;
-		$xid=$xx[xid];
 		$xx=$dsql->one("select xtitle from ay_article where xid=$xid limit 1",1);
-		$xtitle=$xx[xtitle];
+		$xtitle=is_array($xx) ? ($xx['xtitle'] ?? '') : '';
 		$url=$pcbaseall.'api/article.php?bookId='.$bookId.'&chapterId='.$xid.'&uid='.$uid.'&sign='.$sign;
 		$xxx.='{"bookId": '.$bookId.',"chapterId": '.$xid.',"chapterIndex": '.$ii.',"chapterName": "'.$xtitle.'","updateDate": "'.$update_time.'","articleUrl": "'.$url.'"},';
 	}

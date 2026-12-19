@@ -77,6 +77,7 @@ $year = date('Y');
 $dsql = new class($year) {
     private $year;
     public function __construct($year) { $this->year = $year; }
+    public function isExist($sql) { return true; }
     public function all($sql, $mode) {
         check($mode === 1 && $sql === 'select je,yf from ay_gf where author_uid=17',
             '稿费分只读取归属于作者的正式稿费，不依赖作品仍存在');

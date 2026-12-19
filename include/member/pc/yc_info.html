@@ -1,6 +1,6 @@
 <?php define('AUTHOR_LAYOUT',1);?>
 {include file=../../../include/member/pc/header.html}
-<?php global $title,$score,$num_com,$num_dy,$num_dy_first,$num_zs_month,$num_jd,$num_chapters,$content_update_time,$gf_total,$gf_month,$gf_last_month,$page,$support_stats,$authorActivity;?>
+<?php global $title,$score,$num_com,$num_dy,$num_dy_first,$num_zs_month,$num_jd,$num_chapters,$content_update_time,$gf_total,$gf_month,$gf_last_month,$gf_available,$page,$support_stats,$authorActivity;?>
 <div class="aw-page-head">
     <div>
         <p class="aw-eyebrow">Analytics</p>
@@ -9,7 +9,7 @@
     </div>
     <div class="aw-page-actions">
         <a class="aw-btn" href="<?php echo author_book_url('yc_chapter',$page);?>"><?php echo aw_icon('book');?>章节管理</a>
-        <a class="aw-btn" href="<?php echo author_book_url('yc_gf',$page);?>"><?php echo aw_icon('wallet');?>稿费明细</a>
+        <?php if($gf_available):?><a class="aw-btn" href="<?php echo author_book_url('yc_gf',$page);?>"><?php echo aw_icon('wallet');?>稿费明细</a><?php endif;?>
         <a class="aw-btn" href="<?php echo pbcode('member','yc');?>">返回作品列表</a>
     </div>
 </div>
@@ -60,12 +60,12 @@
     <section class="aw-card">
         <div class="aw-card__head">
             <h2 class="aw-card__title">收入概览</h2>
-            <a class="aw-card__link" href="<?php echo author_book_url('yc_gf',$page);?>">查看明细 ›</a>
+            <?php if($gf_available):?><a class="aw-card__link" href="<?php echo author_book_url('yc_gf',$page);?>">查看明细 ›</a><?php else:?><span class="aw-card__hint">稿费暂不可用</span><?php endif;?>
         </div>
         <div class="aw-income-grid">
-            <div><span>总稿费</span><strong>¥<?php echo number_format($gf_total,2);?></strong></div>
-            <div><span>本月稿费</span><strong>¥<?php echo number_format($gf_month,2);?></strong></div>
-            <div><span>上月稿费</span><strong>¥<?php echo number_format($gf_last_month,2);?></strong></div>
+            <div><span>总稿费</span><strong><?php echo $gf_available?'¥'.number_format($gf_total,2):'—';?></strong></div>
+            <div><span>本月稿费</span><strong><?php echo $gf_available?'¥'.number_format($gf_month,2):'—';?></strong></div>
+            <div><span>上月稿费</span><strong><?php echo $gf_available?'¥'.number_format($gf_last_month,2):'—';?></strong></div>
             <div><span>今日订阅消费</span><strong><?php echo aw_num($authorActivity['订阅消费金币']['today'] ?? 0);?> 金币</strong></div>
         </div>
     </section>

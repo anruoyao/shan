@@ -358,14 +358,18 @@ function parse_info_tpl($info_tpl, $string, $jump_url = null, $time = 0)
             $string=pbstring(1);
         }
         $tpl_content = file_get_contents($info_tpl);
-        if ($jump_url) {
+        $displayUrl = is_string($jump_url) ? explode('{697}', $jump_url, 2)[0] : $jump_url;
+        if ($jump_url && $jump_url !== -1 && $jump_url !== '-1') {
             $timeout_js = "<script>var timeout = {time};var showbox = document.getElementById('time');show();function show(){showbox.innerHTML = timeout+ ' 秒后自动跳转';timeout--;if (timeout == 0) {window.location.href = '{url}';}else {setTimeout(function(){show();}, 1000);}}</script>";
+            $noscript = '<noscript><p><a href="' . htmlspecialchars((string) $displayUrl, ENT_QUOTES, 'UTF-8') . '">继续</a></p></noscript>';
         } else {
             $timeout_js = '';
+            $noscript = '';
         }
         $tpl_content = str_replace('{js}', $timeout_js, $tpl_content);
+        $tpl_content = str_replace('{noscript}', $noscript, $tpl_content);
         $tpl_content = str_replace('{info}', $string, $tpl_content);
-        $tpl_content = str_replace('{url}', $jump_url, $tpl_content);
+        $tpl_content = str_replace('{url}', $displayUrl, $tpl_content);
         $tpl_content = str_replace('{time}', $time, $tpl_content);
         $tpl_content = str_replace('{sitedir}', SITE_DIR, $tpl_content);
         $tpl_content = str_replace('{coredir}', CORE_DIR, $tpl_content);

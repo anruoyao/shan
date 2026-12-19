@@ -27,7 +27,27 @@ $register_status=$x['value'];
 if($x1=='member'){
 	if($x2==='login'){
 		require_once ROOT_PATH . '/include/member/include/auth-dialog.fun.php';
-		sh_member_auth_launch(sh_member_auth_return_url($_GET['backurl'] ?? ''));
+		$memberReturn=$_GET['auth_return'] ?? $_GET['backurl'] ?? '';
+		if(!is_string($memberReturn) || $memberReturn===''){
+			$memberReturn=$_SERVER['HTTP_REFERER'] ?? '';
+		}
+		sh_member_auth_login_redirect(
+			$memberReturn,
+			$_GET['bu'] ?? '',
+			'wap'
+		);
+	}
+	if($x2==='register'){
+		require_once ROOT_PATH . '/include/member/include/auth-dialog.fun.php';
+		$memberReturn=$_GET['auth_return'] ?? $_GET['backurl'] ?? '';
+		if(!is_string($memberReturn) || $memberReturn===''){
+			$memberReturn=$_SERVER['HTTP_REFERER'] ?? '';
+		}
+		sh_member_auth_register_redirect(
+			$memberReturn,
+			$_GET['bu'] ?? '',
+			'wap'
+		);
 	}
 	require_once('include/member/index.php');
 }else if($x1=='pbcode'){

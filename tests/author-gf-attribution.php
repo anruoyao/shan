@@ -13,6 +13,7 @@ namespace {
     $dsql = new class($db) {
         private $db;
         public function __construct($db) { $this->db = $db; }
+        public function isExist($sql) { return true; }
         public function all($sql, $mode) { return $this->db->query($sql)->fetch_all(MYSQLI_ASSOC); }
         public function amd($sql) { $this->db->query($sql); return $this->db->affected_rows; }
     };

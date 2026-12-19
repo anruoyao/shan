@@ -23,9 +23,10 @@ if ($socket = getenv('SHBOOK_GF_MONTHLY_TEST_SOCKET')) {
     mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
     $db = new mysqli('localhost', 'root', '', 'gf_monthly_test', 0, $socket);
     $fixture = new class($db) {
-        private $db;
-        public function __construct($db) { $this->db = $db; }
-        public function query($sql, $role = 'master') { return $this->db->query($sql); }
+         private $db;
+         public function __construct($db) { $this->db = $db; }
+         public function isExist($sql) { return true; }
+         public function query($sql, $role = 'master') { return $this->db->query($sql); }
         public function one($sql, $mode = 1) { return $this->query($sql)->fetch_assoc(); }
         public function amd($sql, $database = null, $throw = false) { $this->query($sql); return $this->db->affected_rows; }
     };

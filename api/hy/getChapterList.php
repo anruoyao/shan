@@ -7,8 +7,14 @@ if(!isset($dsql)){
 }
 require_once(dirname(__FILE__).'/base.inc.php');
 
-$sign=gpvar('sign');
-$bookid=gpvar('bookid');
+$sign=isset($_POST['sign'])
+    ? (is_scalar($_POST['sign']) ? gpvar('sign') : '')
+    : (isset($_GET['sign']) && is_scalar($_GET['sign']) ? gpvar('sign') : '');
+$bookid=isset($_POST['bookid'])
+    ? (is_scalar($_POST['bookid']) ? gpvar('bookid') : '')
+    : (isset($_GET['bookid']) && is_scalar($_GET['bookid']) ? gpvar('bookid') : '');
+$xxx='';
+$ii=0;
 
 if($sign!=$sign_){
 	$xxx='{"code": 500,"data": "","msg": "身份验证错误"}';
@@ -16,16 +22,19 @@ if($sign!=$sign_){
 	$xxx='{"code": 500,"data": "","msg": "请求参数错误"}';
 }else{
 	$x=$dsql->one("select status from ay_content where id=$bookid limit 1",1);
-	$status=$x['status'];
+	$status=is_array($x) ? ($x['status'] ?? 0) : 0;
 	if(!$status){
 		$xxx='{"code": 500,"data": "","msg": "请求数据不存在"}';
 	}else{
 		$x=$dsql->one("select xid from ay_article where status=1 and id=$bookid limit $free_chapter,1",1);
-		$xid_start=$x['xid'];
+		$xid_start=is_array($x) ? ($x['xid'] ?? 0) : 0;
 		$dd=$dsql->all("select xid from ay_article where status=1 and id=$bookid order by xid asc",1);
 		foreach($dd as $xx){
+			$xid=is_array($xx) ? ($xx['xid'] ?? 0) : 0;
+			if(!$xid){
+				continue;
+			}
 			$ii++;
-			$xid=$xx['xid'];
 			if($xid<$xid_start){
 				$is_vip=0;
 			}else{

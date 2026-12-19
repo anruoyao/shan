@@ -49,9 +49,9 @@ function sh_site_notice_success($message, $jumpUrl = null, $time = 2, string $fa
     sh_site_notice_result(true, $message, $jumpUrl, $time, false, $fallback);
 }
 
-function sh_site_notice_error($message, $jumpUrl = null, $time = 2): void
+function sh_site_notice_error($message, $jumpUrl = null, $time = 2, string $fallback = ''): void
 {
-    sh_site_notice_result(false, $message, $jumpUrl, $time);
+    sh_site_notice_result(false, $message, $jumpUrl, $time, false, $fallback);
 }
 
 function sh_site_notice_login_required($message, string $loginUrl, $time = 3): void
@@ -76,7 +76,19 @@ function sh_site_notice_requested(): bool
 function sh_site_notice_alert_back($message, $status = 0): void
 {
     if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !sh_site_notice_legacy_json()) {
-        sh_site_notice_error($message, -1);
+        $fallback = '';
+        $requestRoute = (string) ($_SERVER['REQUEST_URI'] ?? '');
+        $isAuthPost = preg_match('~(?:^|[/?=&])member/(?:login|register)(?:[/?.&#]|$)~i', $requestRoute);
+        if ($isAuthPost && function_exists('sh_member_auth_login_url')) {
+            $returnUrl = sh_member_auth_return_url($_POST['auth_return'] ?? $_GET['auth_return'] ?? $_GET['backurl'] ?? '');
+            $bookRef = sh_member_auth_book_ref($_POST['bu'] ?? $_GET['bu'] ?? '');
+            $wap = (($_POST['wap'] ?? $_GET['w'] ?? $_GET['wap'] ?? '') === 'wap') ? 'wap' : '';
+            $isRegisterPost = preg_match('~(?:^|[/?=&])member/register(?:[/?.&#]|$)~i', $requestRoute);
+            $fallback = $isRegisterPost && function_exists('sh_member_auth_register_url')
+                ? sh_member_auth_register_url($returnUrl, $bookRef, $wap)
+                : sh_member_auth_login_url($returnUrl, $bookRef, $wap);
+        }
+        sh_site_notice_error($message, -1, 2, $fallback);
     }
     alert_back($message, $status);
 }
@@ -102,6 +114,7 @@ function sh_site_notice_result(bool $ok, $message, $jumpUrl, $time, bool $login 
         $fallback = sh_admin_site_notice_target(sh_site_notice_target($fallback))
             ?: sh_admin_site_notice_target(sh_site_notice_target(url('/admin/Index/home')));
     }
+    $fallback = sh_site_notice_target($fallback);
     if ($post && $ok && $next === '') {
         $next = ($jumpUrl === null ? $referer : '') ?: sh_site_notice_target($fallback) ?: SITE_DIR . '/';
     }
@@ -137,7 +150,7 @@ function sh_site_notice_result(bool $ok, $message, $jumpUrl, $time, bool $login 
     }
 
     // 无脚本、无可用站内目标或未协商的错误时，仍有可读反馈，但不自动重试。
-    $back = (!$ok && $referer !== '') ? $referer : ($next !== '' ? $next : $referer);
+    $back = (!$ok && $referer !== '') ? $referer : ($next !== '' ? $next : $fallback);
     $e = static function (string $value): string {
         return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     };

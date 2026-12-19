@@ -7,8 +7,13 @@ if(!isset($dsql)){
 }
 require_once(dirname(__FILE__).'/base.inc.php');
 
-$sign=gpvar('sign');
-$page=gpvar('page');
+$sign=isset($_POST['sign'])
+    ? (is_scalar($_POST['sign']) ? gpvar('sign') : '')
+    : (isset($_GET['sign']) && is_scalar($_GET['sign']) ? gpvar('sign') : '');
+$page=isset($_POST['page'])
+    ? (is_scalar($_POST['page']) ? gpvar('page') : '')
+    : (isset($_GET['page']) && is_scalar($_GET['page']) ? gpvar('page') : '');
+$xxx='';
 
 if($sign!=$secret_){
 	$xxx='{"code": 303,"content": "","msg": "签名错误"}';
@@ -28,10 +33,13 @@ if($sign!=$secret_){
 	}
 	$dd=$dsql->all("select id from ay_content force index(669977_net_suis) where status=1 and $sq=1 order by update_time desc $sql",1);
 	foreach($dd as $xx){
-		$id=$xx[id];
+		$id=is_array($xx) ? ($xx['id'] ?? 0) : 0;
+		if(!$id){
+			continue;
+		}
 		$xx=$dsql->one("select title,update_time from ay_content where id=$id limit 1",1);
-		$title=$xx[title];
-		$update_time=$xx[update_time];
+		$title=is_array($xx) ? ($xx['title'] ?? '') : '';
+		$update_time=is_array($xx) ? ($xx['update_time'] ?? '') : '';
 		$url=$pcbaseall.'api/book.php?bookId='.$id.'&uid='.$uid.'&sign='.$sign;
 		$xxx.='{"bookId": '.$id.',"bookName": "'.$title.'","bookUrl": "'.$url.'"},';
 	}

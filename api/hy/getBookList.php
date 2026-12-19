@@ -7,7 +7,10 @@ if(!isset($dsql)){
 }
 require_once(dirname(__FILE__).'/base.inc.php');
 
-$sign=gpvar('sign');
+$sign=isset($_POST['sign'])
+    ? (is_scalar($_POST['sign']) ? gpvar('sign') : '')
+    : (isset($_GET['sign']) && is_scalar($_GET['sign']) ? gpvar('sign') : '');
+$xxx='';
 
 if($sign!=$sign_){
 	$xxx='{"code": 500,"data": "","msg": "身份验证错误"}';
@@ -15,7 +18,10 @@ if($sign!=$sign_){
 	$sq='sq_'.$qudao;
 	$dd=$dsql->all("select id from ay_content where status=1 and $sq=1 order by id desc",1);
 	foreach($dd as $xx){
-		$id=$xx[id];
+		$id=is_array($xx) ? ($xx['id'] ?? 0) : 0;
+		if(!$id){
+			continue;
+		}
 		$xxx.='{"id":'.$id.'},';
 	}
 	if(!$xxx){
