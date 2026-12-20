@@ -221,6 +221,17 @@ function sh_club_image_url(string $raw): string
     return $value;
 }
 
+function sh_club_request_path(): string
+{
+    // The Nginx internal rewrite carries the original path in the first
+    // __club_path argument; direct callers fall back to the normal URI.
+    $query = (string) ($_SERVER['QUERY_STRING'] ?? '');
+    if (preg_match('~(?:^|&)__club_path=([^&]*)~', $query, $match)) {
+        return rawurldecode($match[1]);
+    }
+    return explode('?', (string) ($_SERVER['REQUEST_URI'] ?? ''), 2)[0];
+}
+
 function sh_club_is_return_path(string $path): bool
 {
     return preg_match(
