@@ -38,7 +38,7 @@ final class ClubController
         $this->modelReady = false;
         $this->headers();
         require_once ROOT_PATH . '/include/club.fun.php';
-        $path = explode('?', (string) ($_SERVER['REQUEST_URI'] ?? ''), 2)[0];
+        $path = explode('?', (string) ($_SERVER['CLUB_ORIGINAL_URI'] ?? $_SERVER['REQUEST_URI'] ?? ''), 2)[0];
         $route = $this->route($path);
         $json = $this->jsonPath($path);
         $loginPath = null;

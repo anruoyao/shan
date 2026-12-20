@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Fixed internal target of the /club Web rule. Never dispatch using the query string.
 header('Cache-Control: private, no-store');
 header('Content-Type: text/plain; charset=UTF-8');
-$clubPath = explode('?', $_SERVER['REQUEST_URI'] ?? '', 2)[0];
+$clubPath = explode('?', $_SERVER['CLUB_ORIGINAL_URI'] ?? $_SERVER['REQUEST_URI'] ?? '', 2)[0];
 // Nginx internally rewrites /club/ to this fixed PHP entry. Direct /club.php
 // remains blocked by the internal-only location; the marker is not user input.
 $clubInternal = ($_SERVER['CLUB_INTERNAL'] ?? '') === '1';
