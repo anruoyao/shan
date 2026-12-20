@@ -23,8 +23,8 @@
 			global $dsql;$dd=$dsql->all("select scode,name from ay_content_sort where status=1 and pcode=0 order by sorting asc,id asc",1);
 			foreach($dd as $xx)
 		{
-			$id=$xx[scode];
-			$name=$xx[name];
+			$id=$xx['scode'];
+			$name=$xx['name'];
 			$url=pbcode('category',$id);
 			$xxx.='<a href="'.$url.'" title="'.$name.'" target="_blank">'.$name.'</a>';
 			}
