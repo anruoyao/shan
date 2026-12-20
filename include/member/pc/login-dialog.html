@@ -18,6 +18,7 @@
 $authFetchDest = $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '';
 $authFrame = ($_GET['auth_modal'] ?? '') === '1' && in_array($authFetchDest, array('', 'iframe', 'frame'), true);
 $authReturn = sh_member_auth_return_url($_GET['auth_return'] ?? $_GET['backurl'] ?? '');
+$clubPasswordRequired = sh_club_requires_password($authReturn);
 $authBook = sh_member_auth_book_ref($_GET['bu'] ?? '');
 $authWap = (($_GET['w'] ?? '') === 'wap' || ($_GET['wap'] ?? '') === 'wap') ? 'wap' : '';
 $authMessage = $_GET['auth_message'] ?? '';
@@ -29,7 +30,7 @@ $registerUrl = sh_member_auth_register_url($authReturn, $authBook, $authWap);
 <main class="auth-page" data-auth-home="<?php echo htmlspecialchars($authHome, ENT_QUOTES, 'UTF-8');?>">
     <div class="auth-layout">
         <section class="auth-content" id="logbox">
-            <?php if (session('pboot_ucode')) { ?>
+            <?php if (session('pboot_ucode') && !$clubPasswordRequired) { ?>
             <div class="auth-heading">
                 <h1>你已登录</h1>
                 <p>关闭弹窗即可继续阅读。</p>
@@ -38,14 +39,16 @@ $registerUrl = sh_member_auth_register_url($authReturn, $authBook, $authWap);
             <div class="auth-heading">
                 <span class="auth-kicker">账号登录</span>
                 <h1>欢迎回来</h1>
-                <p>登录后继续你的阅读旅程</p>
+                <p><?php echo $clubPasswordRequired ? '使用账号密码登录后，即可在书友圈发帖和回复。' : '登录后继续你的阅读旅程';?></p>
             </div>
             {pboot:if({pboot:loginstatus})}
+            <?php if (!$clubPasswordRequired) { ?>
             <div class="auth-social">
                 <p class="auth-social__label">使用社交账号登录</p>
                 <div class="qc"><?php echo quicklogin();?></div>
             </div>
             <div class="auth-divider"><span>或使用账号密码</span></div>
+            <?php } ?>
             <form class="logform" method="post" action="{pboot:login}" id="shLoginForm">
                 <input type="hidden" name="auth_return" value="<?php echo htmlspecialchars($authReturn, ENT_QUOTES, 'UTF-8');?>">
                 <input type="hidden" name="bu" value="<?php echo htmlspecialchars($authBook, ENT_QUOTES, 'UTF-8');?>">

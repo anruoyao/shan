@@ -1,0 +1,124 @@
+<section class="club-panel" aria-label="筛选记录">
+    <form method="get" action="/admin.php" class="club-filter">
+        <input type="hidden" name="p" value="/ClubModeration/index">
+        <input type="hidden" name="tab" value="<?= sh_club_e($tab) ?>">
+        <?php if ($tab !== 'logs'): ?>
+            <label>状态
+                <select name="status" class="layui-input" lay-ignore>
+                    <?php foreach ($club['statuses'] as $clubStatus => $clubStatusLabel): ?>
+                        <option value="<?= sh_club_e($clubStatus) ?>"<?= $filters['status'] === $clubStatus ? ' selected' : '' ?>><?= sh_club_e($clubStatusLabel) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        <?php endif; ?>
+        <?php if ($tab === 'reports' || $tab === 'logs'): ?>
+            <label>对象类型
+                <select name="target_type" class="layui-input" lay-ignore>
+                    <option value="">全部</option>
+                    <?php foreach ($club['targets'] as $clubType => $clubTypeLabel): ?>
+                        <option value="<?= sh_club_e($clubType) ?>"<?= $filters['target_type'] === $clubType ? ' selected' : '' ?>><?= sh_club_e($clubTypeLabel) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        <?php endif; ?>
+        <label><?= sh_club_e($tab === 'topics' ? '主题 ID' : ($tab === 'replies' ? '回复 ID' : '对象 ID')) ?>
+            <input class="layui-input" type="text" name="target_id" inputmode="numeric" pattern="[1-9][0-9]*" maxlength="19" value="<?= sh_club_e($filters['target_id'] ?? '') ?>" placeholder="按编号定位">
+        </label>
+        <div class="club-buttons">
+            <button type="submit" class="layui-btn">筛选</button>
+            <a class="layui-btn layui-btn-primary" href="<?= sh_club_e($club['resetUrl']) ?>">重置</a>
+        </div>
+    </form>
+</section>
+
+<section class="club-results" aria-label="治理记录">
+    <div class="club-results-header">
+        <h2><?= sh_club_e($clubLabel($club['tabs'], $tab)) ?></h2>
+        <span>第 <?= sh_club_e($filters['page']) ?> 页 · 本页 <?= sh_club_e(count($club['items'])) ?> 条</span>
+    </div>
+    <?php if (!$club['items']): ?>
+        <?php
+        $isFiltered = $filters['target_id'] !== null || $filters['target_type'] !== null || $filters['page'] > 1
+            || $filters['status'] !== ($tab === 'reports' ? 'open' : 'all');
+        ?>
+        <div class="club-panel club-empty">
+            <strong><?= sh_club_e($isFiltered ? '没有符合当前筛选条件的记录' : ($tab === 'reports' ? '暂无待处理举报' : '暂无记录')) ?></strong>
+            <?php if ($isFiltered): ?><p>可调整筛选条件，或返回前一页。</p><?php endif; ?>
+        </div>
+    <?php else: ?>
+        <div class="club-table-wrap">
+            <table class="layui-table club-table" role="table">
+                <thead>
+                    <?php if ($tab === 'reports'): ?>
+                        <tr><th scope="col">举报编号</th><th scope="col">对象</th><th scope="col">举报理由与备注</th><th scope="col">内容当前状态</th><th scope="col">举报状态</th><th scope="col">提交时间</th><th scope="col">操作</th></tr>
+                    <?php elseif ($tab === 'topics' || $tab === 'replies'): ?>
+                        <tr><th scope="col">编号</th><th scope="col"><?= sh_club_e($tab === 'topics' ? '主题' : '回复及所属主题') ?></th><th scope="col">作者编号</th><th scope="col">状态</th><th scope="col">最后更新</th><th scope="col">操作</th></tr>
+                    <?php else: ?>
+                        <tr><th scope="col">日志编号</th><th scope="col">操作人</th><th scope="col">对象</th><th scope="col">动作与理由</th><th scope="col">状态变更</th><th scope="col">操作时间</th></tr>
+                    <?php endif; ?>
+                </thead>
+                <tbody>
+                    <?php foreach ($club['items'] as $clubRow): ?>
+                        <?php if ($tab === 'reports'): ?>
+                            <tr>
+                                <td data-label="举报编号" class="club-num">#<?= sh_club_e($clubRow['id']) ?><small>举报人 #<?= sh_club_e($clubRow['reporter_id']) ?></small></td>
+                                <td data-label="对象"><strong><?= sh_club_e($clubLabel($club['targets'], $clubRow['target_type'])) ?> #<?= sh_club_e($clubRow['target_id']) ?></strong><small><?= sh_club_e($clubRow['target_title'] ?? '目标内容暂不可查看') ?></small></td>
+                                <td data-label="理由与备注"><strong><?= sh_club_e($clubLabel($club['reportReasons'], $clubRow['reason'])) ?></strong><div class="club-text club-list-note"><?= sh_club_e($clubRow['note'] ?? '') ?></div></td>
+                                <td data-label="内容当前状态">
+                                    <span class="club-state state-<?= sh_club_e($clubRow['target_status'] ?? 'missing') ?>"><?= sh_club_e($clubRow['target_status'] === null ? '目标不存在' : $clubLabel($club['contentStatuses'], $clubRow['target_status'])) ?></span>
+                                    <?php if ($clubRow['target_type'] === 'reply' && ($clubRow['topic_status'] ?? null) !== 'visible'): ?><small>父主题不可见</small><?php endif; ?>
+                                    <?php if (($clubRow['current_version'] ?? null) !== null && (string) $clubRow['current_version'] !== (string) $clubRow['target_version']): ?><small class="club-warning">举报后已变更</small><?php endif; ?>
+                                </td>
+                                <td data-label="举报状态"><span class="club-state state-<?= sh_club_e($clubRow['status']) ?>"><?= sh_club_e($clubLabel($club['reportStatuses'], $clubRow['status'])) ?></span></td>
+                                <td data-label="提交时间" class="club-num"><?= sh_club_e($clubRow['created_at']) ?></td>
+                                <td data-label="操作"><a class="layui-btn layui-btn-sm layui-btn-primary" href="<?= sh_club_e($clubRow['detail_url']) ?>"><?= $clubRow['status'] === 'open' ? '查看与处置' : '查看详情' ?></a></td>
+                            </tr>
+                        <?php elseif ($tab === 'topics' || $tab === 'replies'): ?>
+                            <tr>
+                                <td data-label="编号" class="club-num">#<?= sh_club_e($clubRow['id']) ?></td>
+                                <td data-label="内容">
+                                    <?php if ($tab === 'topics'): ?>
+                                        <strong><?= sh_club_e($clubRow['title']) ?></strong><small><?= $clubRow['type'] === 'recommendation' ? '推书帖' : '讨论帖' ?></small>
+                                    <?php else: ?>
+                                        <strong>主题 #<?= sh_club_e($clubRow['topic_id']) ?> · <?= sh_club_e($clubRow['topic_title'] ?? '主题暂不可查看') ?></strong>
+                                        <small>所属主题：<?= sh_club_e($clubLabel($club['contentStatuses'], $clubRow['topic_status'] ?? null)) ?></small>
+                                    <?php endif; ?>
+                                    <div class="club-text club-list-note"><?= sh_club_e($clubPreview($clubRow['body'] ?? '')) ?></div>
+                                </td>
+                                <td data-label="作者编号" class="club-num">#<?= sh_club_e($clubRow['author_id']) ?></td>
+                                <td data-label="状态"><span class="club-state state-<?= sh_club_e($clubRow['status']) ?>"><?= sh_club_e($clubLabel($club['contentStatuses'], $clubRow['status'])) ?></span>
+                                    <?php if ($tab === 'replies' && ($clubRow['topic_status'] ?? null) !== 'visible'): ?><small>父主题不可见</small><?php endif; ?>
+                                </td>
+                                <td data-label="最后更新" class="club-num"><?= sh_club_e($clubRow['updated_at']) ?></td>
+                                <td data-label="操作"><a class="layui-btn layui-btn-sm layui-btn-primary" href="<?= sh_club_e($clubRow['detail_url']) ?>"><?= $clubRow['status'] === 'deleted' ? '查看详情' : '查看与处置' ?></a></td>
+                            </tr>
+                        <?php else: ?>
+                            <tr>
+                                <td data-label="日志编号" class="club-num">#<?= sh_club_e($clubRow['id']) ?></td>
+                                <td data-label="操作人" class="club-num">后台 #<?= sh_club_e($clubRow['admin_id']) ?></td>
+                                <td data-label="对象"><a class="club-link" href="<?= sh_club_e($clubRow['detail_url']) ?>"><?= sh_club_e($clubLabel($club['targets'], $clubRow['target_type'])) ?> #<?= sh_club_e($clubRow['target_id']) ?></a><small>关联举报：<?= sh_club_e($clubRow['report_id'] ?? '—') ?></small></td>
+                                <td data-label="动作与理由"><strong><?= sh_club_e($clubLabel($club['actions'], $clubRow['action'])) ?></strong><div class="club-text club-list-note"><?= sh_club_e($clubRow['reason']) ?></div></td>
+                                <td data-label="状态变更"><div>内容：<?= sh_club_e($clubLabel($club['contentStatuses'], $clubRow['content_status_before'])) ?> → <?= sh_club_e($clubLabel($club['contentStatuses'], $clubRow['content_status_after'])) ?></div><div>举报：<?= sh_club_e($clubLabel($club['reportStatuses'], $clubRow['report_status_before'])) ?> → <?= sh_club_e($clubLabel($club['reportStatuses'], $clubRow['report_status_after'])) ?></div></td>
+                                <td data-label="操作时间" class="club-num"><?= sh_club_e($clubRow['created_at']) ?></td>
+                            </tr>
+                        <?php endif; ?>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+    <nav class="club-pager" aria-label="治理记录分页">
+        <?php if ($club['prevUrl'] !== null): ?>
+            <a class="layui-btn layui-btn-sm layui-btn-primary" href="<?= sh_club_e($club['prevUrl']) ?>">前一页</a>
+        <?php else: ?>
+            <span class="layui-btn layui-btn-sm layui-btn-disabled">前一页</span>
+        <?php endif; ?>
+        <span>第 <?= sh_club_e($filters['page']) ?> 页</span>
+        <?php if ($club['nextUrl'] !== null): ?>
+            <a class="layui-btn layui-btn-sm layui-btn-primary" href="<?= sh_club_e($club['nextUrl']) ?>">后一页</a>
+        <?php else: ?>
+            <span class="layui-btn layui-btn-sm layui-btn-disabled">后一页</span>
+        <?php endif; ?>
+    </nav>
+</section>

@@ -64,16 +64,20 @@ if($x1=='member'){
 		$x=$dsql->one("select id,ucode,gid from ay_member where ucode=$uid and username='$username' and register_time='$register_time' limit 1",1);
 		$id=$x['id'];
 		$ucode=$x['ucode'];
-		$gid=$x['gid'];
+	$gid=$x['gid'];
 		if($uid==$ucode){
 	        session('pboot_uid',$id);
 	        session('pboot_ucode',$ucode);
 	        session('pboot_gcode',$gid);
+			// This is an identity bridge, not a password event. Revoke proof even
+			// when the bridge repeats the same account; never exempt same-account sync.
+			unset($_SESSION['sh_club_auth']);
 		}
 	}else{
         session('pboot_uid','');
         session('pboot_ucode','');
         session('pboot_gcode','');
+        unset($_SESSION['sh_club_auth']);
 	}
 	if(!$url){
 		$url=$pcbaseall;

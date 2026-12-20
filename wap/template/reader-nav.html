@@ -1,10 +1,20 @@
 <?php
 require_once __DIR__ . '/../include/reader-ui.fun.php';
 $sh_reader_nav_active = $sh_reader_nav_active ?? '';
+$sh_reader_discover_url = rtrim(wapbase('all'), '/') . '/?pbcode/shuku/';
+// 书友圈关闭或配置缺失时保留旧分类入口，避免全站底部导航指向失效页面。
+if (defined('ROOT_PATH') && is_file(ROOT_PATH . '/include/club.fun.php')) {
+    require_once ROOT_PATH . '/include/club.fun.php';
+    try {
+        if (sh_club_show_entry()) $sh_reader_discover_url = rtrim(pcbase('all'), '/') . '/club/';
+    } catch (Throwable $error) {
+        // 导航是附属入口；社区异常不应阻断精选、书架和个人中心。
+    }
+}
 $sh_reader_nav_items = array(
     array('home', rtrim(wapbase('all'), '/') . '/', '精选'),
     array('shelf', sh_reader_member_url('fav'), '书架'),
-    array('discover', rtrim(wapbase('all'), '/') . '/?pbcode/shuku/', '发现'),
+    array('discover', $sh_reader_discover_url, '发现'),
     array('user', sh_reader_member_url('index'), '个人中心')
 );
 ?>

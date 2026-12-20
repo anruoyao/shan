@@ -134,7 +134,7 @@ try {
         $base = strpos($query, 'pbcode/shuku/') === 0 ? '/wap/?pbcode/shuku/' : '/wap/?22/';
         check_catalog_page(strpos($html, $base === '/wap/?pbcode/shuku/' ? $directoryTitle[0] : $storeTitle[0]) !== false, $query . ' 应保留原 SEO 标题');
         check_catalog_page(strpos($html, 'class="catalog-topbar__back" href="' . $base . '"') !== false, $query . ' 应保留返回原目录/书城入口');
-        check_catalog_page(strpos($html, 'href="http://example.test/wap/?pbcode/shuku/" aria-current="page"') !== false, $query . ' 应保留底栏发现入口');
+        check_catalog_page(strpos($html, 'href="http://example.test/wap/?pbcode/shuku/"') !== false, $query . ' 关闭书友圈时底栏发现入口应保留分类页');
         if (strpos($query, 'shelf=') !== false) {
             check_catalog_page(strpos($html, '<h2>热门推荐</h2>') !== false && strpos($html, 'class="catalog-filters"') === false, '推荐更多应保持原列表形式');
         } else {

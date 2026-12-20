@@ -81,6 +81,7 @@
     var closeButtons = modal.querySelectorAll('[data-auth-modal-close]');
     var previousFocus = null;
     var returnUrl = '';
+    var returnFocus = '';
     var mobileHome = new URL(modal.getAttribute('data-wap-home'), window.location.href);
     function isMobileModal() {
         return window.matchMedia('(max-width: 600px)').matches;
@@ -158,7 +159,11 @@
         if (modal.hidden) {
             previousFocus = document.activeElement;
             var backurl = url ? new URL(url, window.location.href).searchParams.get('backurl') : '';
-            returnUrl = readerUrl(nextUrl) || readerUrl(backurl) || (nextUrl === '' ? '' : window.location.href);
+            var authReturn = url ? new URL(url, window.location.href).searchParams.get('auth_return') : '';
+            returnUrl = readerUrl(nextUrl) || readerUrl(backurl) || readerUrl(authReturn) || (nextUrl === '' ? '' : window.location.href);
+            var requestedFocus = arguments.length > 4 && typeof arguments[4] === 'string' ? arguments[4] : '';
+            returnFocus = /^(?:#)?(?:club-reply-box|replies)$/.test(requestedFocus)
+                ? (requestedFocus.charAt(0) === '#' ? requestedFocus : '#' + requestedFocus) : '';
         }
         modal.hidden = false;
         modal.setAttribute('aria-hidden', 'false');
@@ -178,6 +183,7 @@
         frame.src = 'about:blank';
         frame.style.height = '';
         returnUrl = '';
+        returnFocus = '';
         if (previousFocus && previousFocus.focus) previousFocus.focus();
     }
 
@@ -212,7 +218,7 @@
         if (!mode) return;
         if (!requiresAuth && !authLinkUrl(link.href, mode)) return;
         event.preventDefault();
-        openAuthModal(mode, requiresAuth ? '' : link.href, '', requiresAuth ? link.href : undefined);
+        openAuthModal(mode, link.href, '', requiresAuth ? link.href : undefined, link.getAttribute('data-auth-focus') || '');
     });
 
     document.addEventListener('submit', function (event) {
@@ -247,6 +253,15 @@
             setFrame(message.mode, message.url, message.message);
         } else if (message.type === 'sh-auth-login') {
             var landing = readerUrl(message.url) || returnUrl || window.location.href;
+            if (returnFocus && landing) {
+                try {
+                    var focusTarget = new URL(landing, window.location.href);
+                    if (focusTarget.origin === window.location.origin) {
+                        focusTarget.hash = returnFocus;
+                        landing = focusTarget.href;
+                    }
+                } catch (error) {}
+            }
             function completeLogin() {
                 closeAuthModal();
                 if (landing === window.location.href) window.location.reload();

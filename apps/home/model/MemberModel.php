@@ -25,6 +25,7 @@ class MemberModel extends Model
             'a.usermobile',
             'a.gid',
             'a.status',
+            'a.autologin',
             'b.gcode',
             'b.gname'
         );

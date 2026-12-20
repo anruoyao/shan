@@ -16,6 +16,7 @@ $x=ROOT_PATH.'/i'.'nc'.'l'.'ud'.'e/me'.'m'.'ber/inc'.'lude/m'.'e'.'mbe'.'r.f'.'u
 require_once($x);
 require_once ROOT_PATH . '/include/member/include/book-contract.fun.php';
 require_once ROOT_PATH . '/include/member/include/auth-dialog.fun.php';
+require_once ROOT_PATH . '/include/club.fun.php';
 require_once ROOT_PATH . '/include/site-notice.fun.php';
 
 class MemberController extends Controller
@@ -48,6 +49,7 @@ class MemberController extends Controller
         foreach(array('pboot_uid','pboot_ucode','pboot_username','pboot_useremail','pboot_usermobile','pboot_gid','pboot_gcode','pboot_gname') as $key){
             session($key,'');
         }
+        unset($_SESSION['sh_club_auth']);
     }
 
     // 独立登录页已移除；旧 GET 地址打开读者弹窗，POST 维持既有校验。
@@ -57,6 +59,7 @@ class MemberController extends Controller
         $isPost = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
         $fetchDest = $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '';
         $isFrame = ($_GET['auth_modal'] ?? '') === '1' && in_array($fetchDest, array('', 'iframe', 'frame'), true);
+        $returnUrl = sh_member_auth_return_url($_POST['auth_return'] ?? $_GET['auth_return'] ?? $_GET['backurl'] ?? '');
         // 已经登录时跳转到用户中心
         $uid=session('pboot_ucode');
         if ($uid) {
@@ -65,11 +68,11 @@ class MemberController extends Controller
             if($o){
                 session('pboot_uid',0);
                 session('pboot_ucode',0);
-            }elseif (!$isFrame || $isPost) {
+                unset($_SESSION['sh_club_auth']);
+            }elseif ((!$isFrame || $isPost) && !sh_club_requires_password($returnUrl)) {
                 location(pbcode('member','ucenter','','all'));
             }
         }
-        $returnUrl = sh_member_auth_return_url($_POST['auth_return'] ?? $_GET['auth_return'] ?? $_GET['backurl'] ?? '');
         $log_url = $returnUrl ?: sh_member_auth_return_url($_SERVER['HTTP_REFERER'] ?? '')
             ?: sh_member_auth_return_url(session('log_url')) ?: pcbase('all');
         // 执行登录验证
@@ -125,6 +128,11 @@ class MemberController extends Controller
                 $gid=$x['id'];
                 session('pboot_gid', $gid);
                 session('pboot_gname', $login->gname);
+                if (sh_club_mode() !== 'off' && (int) $login->status === 1 && empty($login->autologin)) {
+                    sh_club_confirm_password_login($login->id, $login->ucode);
+                } else {
+                    unset($_SESSION['sh_club_auth']);
+                }
                 $uid=$login->ucode;
                 $username=$login->username;
                 $x=$dsql->one("select register_time from ay_member where ucode=$uid limit 1",1);
@@ -148,7 +156,12 @@ class MemberController extends Controller
                         }
                     }
                 }
-                $log_url.='{697}'.$url;
+                // A community return is already on the authenticated site. Do not run the
+                // legacy WAP identity bridge after signing the community proof: that bridge
+                // is not a password event and must revoke any proof it overwrites.
+                if (!sh_club_is_login_return($returnUrl)) {
+                    $log_url.='{697}'.$url;
+                }
                 $x='登录成功！';
                 success($x,$log_url,3);
             } else {
@@ -188,6 +201,7 @@ class MemberController extends Controller
             if($o){
                 session('pboot_uid',0);
                 session('pboot_ucode',0);
+                unset($_SESSION['sh_club_auth']);
             }else{
                 location(pbcode('member','ucenter','','all'));
             }
@@ -562,14 +576,7 @@ class MemberController extends Controller
     // 退出登录
     public function logout()
     {
-        session('pboot_uid', '');
-        session('pboot_ucode', '');
-        session('pboot_username', '');
-        session('pboot_useremail', '');
-        session('pboot_usermobile', '');
-        session('pboot_gid', '');
-        session('pboot_gcode', '');
-        session('pboot_gname', '');
+        $this->clearMemberSession();
         $x='安全退出！';
         $log_url=$_SERVER['HTTP_REFERER'];
         if(strstr($log_url,'member')){

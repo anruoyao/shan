@@ -1,0 +1,9 @@
+<?php
+declare(strict_types=1);
+
+// Copy to config/club.php on the target instance. Pilot IDs are ay_member.id, not ucode.
+return [
+    'club_mode' => 'off', // off | pilot | public
+    'club_write_enabled' => false, // Keep disabled until real PC/WAP member authentication is verified.
+    'club_pilot_member_ids' => [],
+];

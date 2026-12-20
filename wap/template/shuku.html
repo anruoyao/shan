@@ -7,6 +7,8 @@ $sh_wap_catalog_total = 0;
 foreach ($sh_wap_catalog_items as $item) {
     if ($item['channel'] === $sh_wap_catalog_channel) $sh_wap_catalog_total += $item['count'];
 }
+require_once ROOT_PATH . '/include/club.fun.php';
+$sh_club_link = sh_club_show_entry();
 require dirname(__FILE__) . '/header_inner.html';
 ?>
 <main class="catalog-directory">
@@ -14,6 +16,7 @@ require dirname(__FILE__) . '/header_inner.html';
         <a href="<?php echo sh_wap_catalog_e(sh_wap_catalog_url(0, array('channel' => 'boy')));?>"<?php echo $sh_wap_catalog_channel === 'boy' ? ' aria-current="page"' : '';?>>男生</a>
         <a href="<?php echo sh_wap_catalog_e(sh_wap_catalog_url(0, array('channel' => 'girl')));?>"<?php echo $sh_wap_catalog_channel === 'girl' ? ' aria-current="page"' : '';?>>女生</a>
         <a class="catalog-channels__honor" href="<?php echo sh_wap_catalog_e(pbcode('paihang'));?>">荣誉殿堂</a>
+        <?php if ($sh_club_link) { ?><a href="/club/">书友圈</a><?php } ?>
     </nav>
     <section class="catalog-directory__main" aria-label="<?php echo $sh_wap_catalog_channel === 'boy' ? '男生' : '女生';?>分类">
         <p class="catalog-directory__count">共<?php echo number_format($sh_wap_catalog_total);?>部</p>

@@ -1,0 +1,57 @@
+{include file='common/head.html'}
+{include file='member/club/style.html'}
+<?php
+$club = $this->getVar('clubModeration');
+$filters = $club['filters'];
+$tab = $filters['tab'] ?? '';
+$detail = $club['detail'];
+$clubLabel = static function (array $labels, mixed $item): string {
+    return $item === null || $item === '' ? '—' : ($labels[(string) $item] ?? '未知');
+};
+$clubPreview = static function (mixed $item): string {
+    $text = (string) $item;
+    return mb_strlen($text, 'UTF-8') > 100 ? mb_substr($text, 0, 100, 'UTF-8') . '…' : $text;
+};
+?>
+<div class="layui-body">
+    <main class="club-admin">
+        <div class="club-breadcrumb">会员管理 &nbsp;/&nbsp; 书友圈管理</div>
+        <div class="club-heading">
+            <div>
+                <h1>书友圈管理</h1>
+                <p>查看举报、治理内容并追溯审核记录。仅对明确授权的运营开放。</p>
+            </div>
+        </div>
+        <?php if ($filters !== null): ?>
+            <nav class="club-tabs" aria-label="书友圈管理分类">
+                <?php foreach ($club['tabs'] as $clubTab => $clubTabLabel): ?>
+                    <a href="<?= sh_club_e($club['entry'] . '&tab=' . $clubTab) ?>"<?= $tab === $clubTab ? ' aria-current="page"' : '' ?>><?= sh_club_e($clubTabLabel) ?></a>
+                <?php endforeach; ?>
+            </nav>
+        <?php endif; ?>
+
+        <?php if ($club['error'] !== ''): ?>
+            <div class="club-message club-message-error" role="alert"><?= sh_club_e($club['error']) ?></div>
+        <?php elseif ($club['notice'] !== ''): ?>
+            <div class="club-message" role="status"><?= sh_club_e($club['notice']) ?></div>
+        <?php endif; ?>
+
+        <?php if ($filters === null): ?>
+            <div class="club-panel club-empty">
+                <a class="layui-btn layui-btn-primary" href="<?= sh_club_e($club['backUrl']) ?>">返回管理入口</a>
+            </div>
+        <?php elseif ($detail !== null): ?>
+            {include file='member/club/detail.html'}
+        <?php else: ?>
+            {include file='member/club/list.html'}
+        <?php endif; ?>
+
+        <?php if ($club['reason'] !== '' && !$detail): ?>
+            <div class="club-panel club-retained">
+                <label for="club-reason-draft">本次填写的处理理由（未提交）</label>
+                <textarea class="layui-textarea" id="club-reason-draft" readonly><?= sh_club_e($club['reason']) ?></textarea>
+            </div>
+        <?php endif; ?>
+    </main>
+</div>
+{include file='common/foot.html'}

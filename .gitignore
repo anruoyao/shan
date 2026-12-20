@@ -2,6 +2,7 @@
 /base.inc.php
 /config/database.php
 /config/config.php
+/config/club.php
 /configs/
 /api/base.inc.php
 /api/hy/base.inc.php

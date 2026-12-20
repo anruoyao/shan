@@ -25,6 +25,7 @@ if(!$uid){
         session('pboot_gid','');
         session('pboot_gcode','');
         session('pboot_gname','');
+        unset($_SESSION['sh_club_auth']);
 	}else{
 		$nickname=$x['nickname'];
 		$register_time=$x['register_time'];

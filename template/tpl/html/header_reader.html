@@ -2,6 +2,8 @@
 require_once ROOT_PATH . '/include/site-notice.fun.php';
 sh_site_notice_flash();
 require_once(ROOT_PATH . '/include/reader.fun.php');
+require_once ROOT_PATH . '/include/club.fun.php';
+$sh_club_link = sh_club_show_entry();
 $sh_tpl = isset($GLOBALS['template']) ? $GLOBALS['template'] : '';
 $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
 ?>
@@ -77,6 +79,7 @@ $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
 				</div>
 				<a href="<?php echo pbcode('quanben');?>"<?php echo $sh_nav_over;?>>完本</a>
 				<a href="<?php echo pbcode('tags');?>"<?php echo $sh_nav_tags;?>>标签</a>
+				<?php if ($sh_club_link) { ?><a href="/club/">书友圈</a><?php } ?>
 				<a class="sh-nav-app" href="app/" target="_blank">下载APP</a>
 			</nav>
 			<div class="sh-actions">
@@ -104,6 +107,7 @@ $sh_is_home = (!$sh_tpl || strpos($sh_tpl, 'index') !== false);
 			<a href="/paihang/">排行</a>
 			<a href="<?php echo pbcode('quanben');?>">完本</a>
 			<a href="<?php echo pbcode('tags');?>">标签</a>
+			<?php if ($sh_club_link) { ?><a href="/club/">书友圈</a><?php } ?>
 			<a href="app/" target="_blank">下载APP</a>
 			<a href="<?php echo sh_e(pbcode('member','pay'));?>"<?php echo session('pboot_ucode') ? '' : ' data-auth-required';?>>充值中心</a>
 			<a href="<?php echo sh_e(pbcode('member','ucenter'));?>"<?php echo session('pboot_ucode') ? '' : ' data-auth-required';?>>作家专区</a>

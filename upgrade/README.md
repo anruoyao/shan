@@ -1,5 +1,76 @@
 # 数据库升级
 
+## 2026-12-20 书友圈
+
+### 发布前：先迁移，入口和写入保持关闭
+
+1. 核对目标部署提交、PHP 8.3/FPM、MySQL 8.4 及 `mbstring`、`pdo_mysql`（书友圈原生预处理）、`mysqli`（现网站依赖），确认站点连接使用 `utf8mb4`、表前缀是 `ay_`，记录备份及恢复点。先在同基线的独立脱敏库演练，不在生产发测试帖、不使用生产会员或授予未经确认的任何角色。迁移账号需能读取表结构和菜单/权限信息、创建永久表及临时表并写入新增菜单；回滚账号还需能删除菜单和权限。维护窗口内暂停后台菜单与角色修改：旧权限表可能不是 InnoDB，不能依赖事务回滚。
+2. 从项目根执行正向脚本，选定正确的数据库（替换示例中的 `DB_USER`、`DB_NAME`；不要使用 `--force`）。在隔离库连续执行两次，均应成功且显示 `club_preflight = OK` 和同一个菜单编码；新增十一张 InnoDB、`utf8mb4` 社区表（含 `ay_club_repost`、`ay_club_repost_reply`、`ay_club_like`、`ay_club_like_request`、`ay_club_notification`）与唯一书友圈菜单，不修改旧字段、不给角色授权。任何冲突或报错都要停止发布；先核对 `club_preflight`、`SHOW CREATE TABLE` 和会员菜单，不强制重跑，不覆盖旧定义。转发及其回复通过源主题可见性 JOIN 隐藏，不扩展现有举报/后台治理对象类型。
+
+   ```sh
+   mysql --default-character-set=utf8mb4 --skip-force -u DB_USER -p DB_NAME < upgrade/sql/20261220_club.sql
+   ```
+
+3. 迁移只定位唯一启用的顶级「会员管理」，或带启用的 `/Member/index`（也接受 `/admin/Member/index`）子菜单的顶级「会员中心」。以后者命名的旧版侧栏中，「书友圈管理」与「会员管理」「文章评论」同级，均归入「会员中心」。若目标库沿用其他命名、层级或存在多个候选，先确认真实菜单树与授权策略；不能改挂到「内容管理」或给全部责编添加父级权限。以下核对须返回一行正确的父子关系；首次迁移后第二个查询应返回零行。重复迁移应保留已明确授予的运营权限。
+
+   ```sql
+   SELECT child.mcode, child.pcode, child.name, parent.name AS parent_name, parent.pcode AS parent_depth
+   FROM ay_menu AS child JOIN ay_menu AS parent ON parent.mcode = child.pcode
+   WHERE child.url = '/admin/ClubModeration/index';
+   SELECT rcode, level FROM ay_role_level WHERE level = '/admin/ClubModeration/index';
+
+   SHOW CREATE TABLE ay_club_topic;
+   SHOW CREATE TABLE ay_club_reply;
+   SHOW CREATE TABLE ay_club_topic_book;
+   SHOW CREATE TABLE ay_club_report;
+   SHOW CREATE TABLE ay_club_moderation_log;
+     SHOW CREATE TABLE ay_club_rate_limit;
+     SHOW CREATE TABLE ay_club_repost;
+     SHOW CREATE TABLE ay_club_repost_reply;
+     SHOW CREATE TABLE ay_club_like;
+     SHOW CREATE TABLE ay_club_like_request;
+     SHOW CREATE TABLE ay_club_notification;
+   EXPLAIN SELECT id, created_at FROM ay_club_topic
+      WHERE status = 'visible' ORDER BY created_at DESC, id DESC LIMIT 20;
+   EXPLAIN SELECT id, created_at FROM ay_club_topic
+      WHERE status = 'visible' AND type = 'recommendation' ORDER BY created_at DESC, id DESC LIMIT 20;
+   EXPLAIN SELECT id FROM ay_club_reply
+      WHERE topic_id = 1 AND status = 'visible' AND id > 0 ORDER BY id LIMIT 30;
+    EXPLAIN SELECT id FROM ay_club_report WHERE status = 'open' AND id > 0 ORDER BY id LIMIT 20;
+    EXPLAIN SELECT id FROM ay_club_repost
+       WHERE source_topic_id = 1 AND status = 'visible' AND id > 0 ORDER BY id LIMIT 30;
+     EXPLAIN SELECT id FROM ay_club_repost_reply
+        WHERE repost_id = 1 AND status = 'visible' AND id > 0 ORDER BY id LIMIT 30;
+     EXPLAIN SELECT id FROM ay_club_like
+        WHERE target_type = 'topic' AND target_id = 1 AND status = 'active';
+     EXPLAIN SELECT id,created_at FROM ay_club_notification
+        WHERE recipient_id = 1 AND read_at IS NULL ORDER BY created_at DESC,id DESC LIMIT 20;
+   ```
+
+    核对索引分别为 `idx_club_topic_public`、`idx_club_topic_type`、`idx_club_reply_topic`、`idx_club_report_queue`、`idx_club_repost_source`、`idx_club_repost_reply_parent`、`uq_club_like_target`、`idx_club_like_request_target`、`idx_club_notification_recipient` 和 `idx_club_notification_unread`；在空库或极小夹具上优化器可能不选索引，应用有代表性的隔离数据复核。确认会员、作品、后台操作人引用的都是对应旧表的 `INT UNSIGNED` 主键；社区自增主键与内部引用为 `BIGINT UNSIGNED`。页面请求不会执行建表或改表。
+    点赞写入使用 `setLike()` 或 `toggleLike()` 的 32 位小写十六进制 `requestKey`。`ay_club_like_request` 永久保留 `(member_id,request_key)` 的目标和期望状态；旧请求重试返回当前状态，不会因后续取消/重赞而再次翻转。`setLike()` 适合客户端明确传递目标状态，`toggleLike()` 也具备同一请求键的强幂等保护。当前状态保存在 `ay_club_like.status`（`active`/`removed`），计数只统计 `active`，对象或任一可见父级隐藏/删除时模型返回 404，不泄漏点赞记录。
+    主题回复、转发和转发回复会在各自内容事务内写入消息事件；点赞仅在从未点赞切换为 `active` 时写入。`ay_club_notification` 以 `(actor_id,recipient_id,type,target_type,target_id,reference_type,reference_id)` 唯一去重，取消点赞不删除历史通知，取消后再点赞返回同一事件 ID，不重复通知。`type` 为 `like`、`reply`、`repost`、`repost_reply`；消息中心分类 `likes` 映射 `like`，`comments` 映射 `reply`/`repost`/`repost_reply`（转发事件在现有评论页合并展示），`follows` 当前固定空（尚无关注数据源）。只有收件人可标记已读；查询先按对象及所有父级可见性过滤，再分页。
+4. 核对目标 Web 已包含 [`sh_member_auth_login_url()`](../include/member/include/auth-dialog.fun.php#L59-L81)。该登录回跳助手由 `9a78532` 引入；历史切换记录中的 `93b9d36` 不含此助手，补丁能应用不代表可直接启用。社区只使用现有账号密码、验证码和状态校验；严格 `/club/` 回跳不执行旧 WAP 身份桥，普通登录回跳仍保持原行为。缺助手时保持社区关闭，先确认目标应用版本，不在社区另造登录。
+5. 更新应用后清理 `runtime/complile` 模板编译缓存。如果 Nginx 需要显式映射，按 `deploy/nginx-club.conf` 核对现有 HTTPS 站点，变更只涉及 `/club` 和 `/club/…`，通过 `nginx -t` 才重载，不改旧站 URL、FastCGI 分流或 Cookie 范围。实际部署值仅填入可选的 `config/club.php`，不提交私有配置或白名单：`club_mode` 默认为 `off`，`club_write_enabled` 默认为 `false`，`club_pilot_member_ids` 使用已启用会员的 `ay_member.id`。
+
+### 运营授权与试运行
+
+- 首次未特别授权运营角色时，只有沿用现有超管规则的后台账号可浏览治理页。由管理员在原「角色管理 → 修改 → 菜单权限」只勾选已经确认的运营角色的「书友圈管理」，其内部权限值为 `/admin/ClubModeration/index`（不是浏览器路径）；保留已有其他授权不变。侧栏还沿用原有的父组浏览权限：若角色原本没有该权限，不因本功能自动增授，可先验证其直接入口。授权后退出重登以刷新菜单和会话权限；撤权后即使旧会话还显示菜单，也不应再读写社区治理数据。
+- 后台固定入口为 `/admin.php?p=/ClubModeration/index`，`tab` 可取 `reports`、`topics`、`replies` 或 `logs`。先在隔离环境检查超管、明确授权运营、未授权账号和撤权后旧会话；跑通登记举报、处置、审计和恢复。
+- 开启白名单写入前，按[真实登录放行判据](../书友圈开发文档.md#真实登录放行判据)用 PC/WAP 在隔离 HTTPS 环境验收真实登录、注销及切号。当前接入只在原账号密码、验证码和状态成功后签发社区标记，严格社区回跳跳过非密码 WAP 桥；如果任一真实认证验收失败，保持 `club_write_enabled=false`，不以注入测试会话替代。核对通过后前台设 `club_mode=pilot` 并按计划开启写入，用白名单测试会员验证选书、发帖、回复和举报；确认仅登录且启用的注册会员可回复。双端和旧站回归通过后才按审批将 `club_mode` 设为 `public`，游客只读。先设 `club_write_enabled=false` 即可停写而保留允许的阅读，后台仍可治理。
+
+### 保留数据回滚
+
+1. 先设 `club_write_enabled=false`，有需要再设 `club_mode=off`；在回退前停止后台治理并冻结菜单和角色修改。记录十一张社区表的准确行数和必要的样本状态，保留备份。将应用回退到发布前版本；如果加过路由，撤回专用社区映射，`nginx -t` 成功后重载，清理模板编译缓存。保留当前 PHP/MySQL 基线，不切库。
+2. 对已成功执行正向迁移的同一数据库执行回滚脚本（同样不用 `--force`）：
+
+   ```sh
+   mysql --default-character-set=utf8mb4 --skip-force -u DB_USER -p DB_NAME < upgrade/sql/20261220_club_rollback.sql
+   ```
+
+     `club_rollback_preflight` 应为 `OK`，`remaining_club_menus`、`remaining_club_grants` 都为 `0`；脚本逐表给出保留行数，应与停写时一致。在隔离环境重复回滚，结果应相同，并用上面的 `SHOW CREATE TABLE` 查核十一张表和索引均在。若发现非本迁移拥有的菜单、菜单子项或非规范权限，不扩大删除范围，先核对。脚本只撤销本模块菜单和同 URL 的明确授权，不删除帖子、回复、转发、作品关联、举报、审计、限频、点赞请求账本、点赞或消息数据；其他后台权限与菜单保留。转发及转发回复暂不接入现有举报/后台治理对象类型。
+3. 复测旧站首页、作品与章节、登录和原后台入口。恢复发布时重跑正向迁移，核对已保留数据，重新确认并明确授予运营角色，再由白名单开始；不会自动恢复曾撤销的授权。
+
 ## 2026-12-16 作品签约与合同生成
 
 - 本地或目标环境先备份数据库，再执行 `upgrade/sql/20261216_book_contract.sql`。脚本新增 `ay_book_contract`，把现有签约作者名下已审核的作品按历史已签约记录导入；不会改写 `ay_member.sign`、作品归属或渠道字段。脚本可重复执行。
