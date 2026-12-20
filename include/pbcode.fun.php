@@ -471,7 +471,8 @@ function login($id=null,$my=null,$nickname=null,$headpic=null,$hash=null,$userna
 			$pboot_gname=$x['gname'];
 			session('pboot_uid',$pboot_id);
 			session('pboot_ucode',$pboot_ucode);
-			unset($_SESSION['sh_club_auth']);
+			if (function_exists('sh_club_revoke_auth')) sh_club_revoke_auth();
+			else unset($_SESSION['sh_club_auth']);
 			session('pboot_username',$pboot_username);
 			session('pboot_useremail',$pboot_useremail);
 			session('pboot_usermobile',$pboot_usermobile);
@@ -507,7 +508,8 @@ function login($id=null,$my=null,$nickname=null,$headpic=null,$hash=null,$userna
 				$pboot_gname=$x['gname'];
 				session('pboot_uid',$pboot_id);
 				session('pboot_ucode',$pboot_ucode);
-				unset($_SESSION['sh_club_auth']);
+				if (function_exists('sh_club_revoke_auth')) sh_club_revoke_auth();
+				else unset($_SESSION['sh_club_auth']);
 				session('pboot_username',$pboot_username);
 				session('pboot_useremail',$pboot_useremail);
 				session('pboot_usermobile',$pboot_usermobile);

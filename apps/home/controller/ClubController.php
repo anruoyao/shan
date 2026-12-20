@@ -156,7 +156,7 @@ final class ClubController
 
     private function loadViewer(bool $pilot = false): void
     {
-        $proof = sh_club_principal();
+        $proof = sh_club_principal() ?? sh_club_adopt_existing_login();
         if ($proof === null || ($pilot && !sh_club_is_pilot_member((int) $proof['id']))) {
             return;
         }

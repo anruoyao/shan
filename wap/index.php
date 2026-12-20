@@ -71,13 +71,15 @@ if($x1=='member'){
 	        session('pboot_gcode',$gid);
 			// This is an identity bridge, not a password event. Revoke proof even
 			// when the bridge repeats the same account; never exempt same-account sync.
-			unset($_SESSION['sh_club_auth']);
+			if (function_exists('sh_club_revoke_auth')) sh_club_revoke_auth();
+			else unset($_SESSION['sh_club_auth']);
 		}
 	}else{
         session('pboot_uid','');
         session('pboot_ucode','');
         session('pboot_gcode','');
-        unset($_SESSION['sh_club_auth']);
+        if (function_exists('sh_club_revoke_auth')) sh_club_revoke_auth();
+        else unset($_SESSION['sh_club_auth']);
 	}
 	if(!$url){
 		$url=$pcbaseall;

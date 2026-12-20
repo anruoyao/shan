@@ -49,7 +49,7 @@ class MemberController extends Controller
         foreach(array('pboot_uid','pboot_ucode','pboot_username','pboot_useremail','pboot_usermobile','pboot_gid','pboot_gcode','pboot_gname') as $key){
             session($key,'');
         }
-        unset($_SESSION['sh_club_auth']);
+        sh_club_revoke_auth();
     }
 
     // 独立登录页已移除；旧 GET 地址打开读者弹窗，POST 维持既有校验。
@@ -68,7 +68,7 @@ class MemberController extends Controller
             if($o){
                 session('pboot_uid',0);
                 session('pboot_ucode',0);
-                unset($_SESSION['sh_club_auth']);
+                sh_club_revoke_auth();
             }elseif ((!$isFrame || $isPost) && !sh_club_requires_password($returnUrl)) {
                 location(pbcode('member','ucenter','','all'));
             }
@@ -131,7 +131,7 @@ class MemberController extends Controller
                 if (sh_club_mode() !== 'off' && (int) $login->status === 1 && empty($login->autologin)) {
                     sh_club_confirm_password_login($login->id, $login->ucode);
                 } else {
-                    unset($_SESSION['sh_club_auth']);
+                    sh_club_revoke_auth();
                 }
                 $uid=$login->ucode;
                 $username=$login->username;
@@ -201,7 +201,7 @@ class MemberController extends Controller
             if($o){
                 session('pboot_uid',0);
                 session('pboot_ucode',0);
-                unset($_SESSION['sh_club_auth']);
+                sh_club_revoke_auth();
             }else{
                 location(pbcode('member','ucenter','','all'));
             }

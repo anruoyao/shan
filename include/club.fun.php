@@ -91,6 +91,7 @@ function sh_club_positive_id(mixed $value): int
 function sh_club_confirm_password_login(mixed $memberId, mixed $memberCode): void
 {
     unset($_SESSION['sh_club_auth']);
+    unset($_SESSION['sh_club_auth_blocked']);
     $id = sh_club_positive_id($memberId);
     $ucode = sh_club_positive_id($memberCode);
     if (!$id || !$ucode || $id !== sh_club_positive_id($_SESSION['pboot_uid'] ?? null)
@@ -118,7 +119,48 @@ function sh_club_confirm_password_login(mixed $memberId, mixed $memberCode): voi
     }
 }
 
-/** Read only the proof from credential login; legacy pboot_* fields alone are not proof. */
+/** Revoke community proof after logout, account switching, or non-password sync. */
+function sh_club_revoke_auth(): void
+{
+    unset($_SESSION['sh_club_auth']);
+    $_SESSION['sh_club_auth_blocked'] = true;
+}
+
+/**
+ * Upgrade an already valid main-site member session without forcing a second
+ * login. This is deliberately limited to an authoritative active registered
+ * member row; sessions explicitly revoked by logout, bridge, or social login
+ * are not eligible for adoption.
+ */
+function sh_club_adopt_existing_login(): ?array
+{
+    if (session_status() !== PHP_SESSION_ACTIVE || ($_SESSION['sh_club_auth_blocked'] ?? false) === true) {
+        return null;
+    }
+    $id = sh_club_positive_id($_SESSION['pboot_uid'] ?? null);
+    $ucode = sh_club_positive_id($_SESSION['pboot_ucode'] ?? null);
+    if (!$id || !$ucode || !is_string($_SESSION['pboot_username'] ?? null)
+        || trim($_SESSION['pboot_username']) === '') {
+        return null;
+    }
+    try {
+        $member = sh_club_model()->member($id, $ucode);
+        if ($member === null) {
+            return null;
+        }
+        $_SESSION['sh_club_auth'] = [
+            'id' => $id,
+            'ucode' => $ucode,
+            'csrf' => bin2hex(random_bytes(32)),
+        ];
+        return $_SESSION['sh_club_auth'];
+    } catch (Throwable $error) {
+        error_log('club: existing login adoption unavailable (' . get_class($error) . ')');
+        return null;
+    }
+}
+
+/** Read the proof issued at login or by a verified existing main-site session. */
 function sh_club_principal(): ?array
 {
     if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -134,7 +176,7 @@ function sh_club_principal(): ?array
     $code = sh_club_positive_id($_SESSION['pboot_ucode'] ?? null);
     if (!$id || !$code || ($proof['id'] ?? null) !== $id || ($proof['ucode'] ?? null) !== $code
         || !is_string($proof['csrf'] ?? null) || !preg_match('/\A[a-f0-9]{64}\z/D', $proof['csrf'])) {
-        unset($_SESSION['sh_club_auth']);
+        sh_club_revoke_auth();
         return null;
     }
     return $proof;
@@ -148,7 +190,7 @@ function sh_club_viewer(ClubModel $model): ?array
     }
     $member = $model->member($proof['id'], $proof['ucode']);
     if ($member === null) {
-        unset($_SESSION['sh_club_auth']);
+        sh_club_revoke_auth();
     }
     return $member;
 }
@@ -252,7 +294,13 @@ function sh_club_is_login_return(string $returnUrl): bool
 
 function sh_club_requires_password(string $returnUrl): bool
 {
-    return sh_club_mode() !== 'off' && sh_club_is_login_return($returnUrl) && sh_club_principal() === null;
+    if (sh_club_mode() === 'off' || !sh_club_is_login_return($returnUrl)) {
+        return false;
+    }
+    if (sh_club_principal() === null) {
+        sh_club_adopt_existing_login();
+    }
+    return sh_club_principal() === null;
 }
 
 function sh_club_login_url(string $canonicalPath): string
