@@ -16,6 +16,26 @@ function contract_lifecycle_check($condition, $message)
     }
 }
 
+class ContractLifecycleFixtureResult
+{
+    private $rows;
+    private $index = 0;
+
+    public function __construct($rows)
+    {
+        $this->rows = array_values($rows);
+    }
+
+    public function fetch_assoc()
+    {
+        return $this->index < count($this->rows) ? $this->rows[$this->index++] : null;
+    }
+
+    public function free()
+    {
+    }
+}
+
 function contract_lifecycle_remove_tree($path)
 {
     if (!is_dir($path)) {
@@ -64,6 +84,17 @@ class ContractLifecycleFixtureDb
 
     public function query($sql)
     {
+        if (preg_match('/^\s*select\b/i', $sql)) {
+            if (strpos($sql, 'from ay_content') !== false) {
+                return new ContractLifecycleFixtureResult(array($this->book));
+            }
+            if (strpos($sql, 'from ay_member') !== false) {
+                return new ContractLifecycleFixtureResult(array($this->profile));
+            }
+            if (strpos($sql, 'from ay_book_contract') !== false) {
+                return new ContractLifecycleFixtureResult(is_array($this->contract) ? array($this->contract) : array());
+            }
+        }
         return true;
     }
 

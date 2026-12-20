@@ -1427,8 +1427,27 @@ function biglist(){
 	if($my=='yc'){
 		author_book_word_totals($uid);
 		$x=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-		$sign=$x['sign'];
+		$sign=(int)($x['sign'] ?? 0);
 		$dd=$dsql->all("select id,status from ay_content where status in(0,1,2) and uid=$uid order by id desc",1);
+		// 清空入口覆盖全部作者作品，而不是仅当前分页/状态列表中的作品。
+		$allWorkIds=array();
+		$allWorks=$dsql->query("select id from ay_content where uid=$uid");
+		$GLOBALS['author_work_delete_has_protected']=true;
+		if(is_object($allWorks) && method_exists($allWorks,'fetch_assoc')){
+			while($work=$allWorks->fetch_assoc()){
+				$workId=(int)($work['id'] ?? 0);
+				if($workId) $allWorkIds[$workId]=$workId;
+			}
+			if(method_exists($allWorks,'free')) $allWorks->free();
+			$GLOBALS['author_work_delete_has_protected']=false;
+		}
+		$GLOBALS['author_work_contract_states']=author_work_contract_states($uid,$allWorkIds,$sign);
+		foreach($GLOBALS['author_work_contract_states'] as $workState){
+			if(author_work_contract_protected($workState)){
+				$GLOBALS['author_work_delete_has_protected']=true;
+				break;
+			}
+		}
 		foreach($dd as $xx){
 			$id=$xx['id'];
 			$status=$xx['status'];
@@ -1751,6 +1770,15 @@ function big_list($data=null,$js=null){
 			<p><span>'.$update_time.'，我回复：</span>'.$content.'</p>';
 			$content.=$list;
 		}
+		$workProtected=false;
+		if($my==='yc'){
+			$uid=session('pboot_ucode');
+			$m=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
+			$sign=intval($m['sign'] ?? 0);
+			$workState=(string)($GLOBALS['author_work_contract_states'][$id] ?? 'unknown');
+			$displayWorkState=preg_replace('/_historical$/','',$workState);
+			$workProtected=author_work_contract_protected($workState);
+		}
 		// 作者端工作台：作品卡片
 		if(defined('AUTHOR_LAYOUT') && $my=='yc'){
 			$status_text=$status==1?'已通过':($status==2?'审核中':'未通过');
@@ -1762,9 +1790,6 @@ function big_list($data=null,$js=null){
 			$name_aw=htmlspecialchars($name,ENT_QUOTES,'UTF-8');
 			$author_aw=htmlspecialchars($author,ENT_QUOTES,'UTF-8');
 			$edit_url=author_book_url('yc_edit',$id);
-			$uid=session('pboot_ucode');
-			$m=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-			$sign=intval($m['sign']);
 			$actions='';
 			if($mcode==18){
 				$actions.='<a class="aw-work__action" href="'.author_book_url('yc_add',$id).'">'.aw_icon('plus').'发布章节</a>';
@@ -1775,12 +1800,18 @@ function big_list($data=null,$js=null){
 				$actions.='<a class="aw-work__action" href="'.author_book_url('yc_info',$id).'">'.aw_icon('chart').'作品数据</a>';
 				$actions.='<a class="aw-work__action" href="'.author_book_url('yc_gf',$id).'">'.aw_icon('wallet').'查看稿费</a>';
 			}
-			if($sign==2){
-				$actions.='<a class="aw-work__action" href="'.pbcode('member','sign').'">'.aw_icon('star').'申请签约</a>';
-			}else if($sign==3){
+			if($displayWorkState==='signed' || $displayWorkState==='legacy_signed'){
 				$actions.='<span class="aw-work__action is-signed">'.aw_icon('check').'已签约</span>';
+			}else if($displayWorkState==='cancelled'){
+				$actions.='<span class="aw-work__action">'.aw_icon('lock').'签约已取消</span>';
+			}else if($displayWorkState==='pending_editor' || $displayWorkState==='pending_author'){
+				$actions.='<span class="aw-work__action">'.aw_icon('clock').'签约申请处理中</span>';
+			}else if($sign==2){
+				$actions.='<a class="aw-work__action" href="'.pbcode('member','sign').'">'.aw_icon('star').'申请签约</a>';
 			}
-			$actions.='<a class="aw-work__action is-danger" id="delbox'.$id.'" href="javascript:MissData(\'DEL_yc\','.$id.');" onclick="return tipx(1);">'.aw_icon('trash').'删除</a>';
+			if(!$workProtected){
+				$actions.='<a class="aw-work__action is-danger" id="delbox'.$id.'" href="javascript:MissData(\'DEL_yc\','.$id.');" onclick="return tipx(1);">'.aw_icon('trash').'删除</a>';
+			}
 			$xxx.='<li class="aw-work-card">';
 			$xxx.='<a class="aw-work-card__cover" href="'.$url.'"'.$tar.' title="'.$title_aw.'"><img crs="'.$cover.'" src="template/tpl/image/blank.gif" onerror="this.src=&#39;uploads/empty.jpg&#39;" alt="'.$title_aw.'"></a>';
 			$xxx.='<div class="aw-work-card__body">';
@@ -1793,11 +1824,12 @@ function big_list($data=null,$js=null){
 			continue;
 		}
 		if($my!='cmt' && $my!='re'){
+			$deleteLink=($my==='yc' && !empty($workProtected))?'':'<a id="delbox'.$id.'" href="javascript:MissData(\'DEL_'.$my.'\','.$id.'\');" title="删除记录" onclick="return tipx(1);">删除记录</a>';
 			$xxx.='
 	        <li>
 	            <div class="d1">
 	            	<a id="title'.$id.'" href="'.$url.'" title="'.$title.'"'.$tar.'>'.$sh.$title.'</a>
-	            	<a id="delbox'.$id.'" href="javascript:MissData(\'DEL_'.$my.'\','.$id.');" title="删除记录" onclick="return tipx(1);">删除记录</a>
+	            '.$deleteLink.'
 	            </div>
 	            <div class="d2">
 	            	<a href="'.pbcode('category',$scode).'" title="'.$name.'" target="_blank">'.$name.'</a>
@@ -1897,7 +1929,9 @@ function memberpage($pagenum=null,$prepg=null,$my=null,$nextpg=null,$OnePAGE_NUM
 			$numnav.="\n";
 		}
 	}
-	if(!strstr($my,'vip') && !strstr($my,'money') && !strstr($my,'tg')){
+	if($my==='yc' && !empty($GLOBALS['author_work_delete_has_protected'])){
+		$del='';
+	}else if(!strstr($my,'vip') && !strstr($my,'money') && !strstr($my,'tg')){
 		$del='<a class="delbox" id="delbox" href="javascript:MissData(\'DEL_all_'.$my.'\');" onclick="return tipx(2);">清空所有记录</a>';
 	}else{
 		$c=' c';
@@ -2017,6 +2051,65 @@ function memberdel($my=null,$id=null,$lc=null){
 	return $ok;
 }
 
+function author_contract_table_exists(){
+	global $dsql;
+	$result=$dsql->query("SHOW TABLES LIKE 'ay_book_contract'");
+	if(is_object($result) && method_exists($result,'fetch_assoc')){
+		$row=$result->fetch_assoc();
+		if(method_exists($result,'free')) $result->free();
+		return is_array($row) && !empty($row);
+	}
+	return null;
+}
+
+function author_work_contract_protected($status){
+	return !in_array((string)$status,array('none','rejected'),true);
+}
+
+function author_work_contract_states($uid,$bookIds,$memberSign=null,$forUpdate=false){
+	global $dsql;
+	$uid=author_object_id($uid);
+	if($memberSign!==null) $memberSign=(int)$memberSign;
+	$ids=array();
+	foreach((array)$bookIds as $bookId){
+		$bookId=author_object_id($bookId);
+		if($bookId) $ids[$bookId]=$bookId;
+	}
+	if(!$uid || !$ids) return array();
+	if($memberSign===null){
+		$member=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
+		$memberSign=(int)($member['sign'] ?? 0);
+	}
+	$states=array();
+	$historical=array();
+	$hasContracts=author_contract_table_exists();
+	if($hasContracts===null) return array_fill_keys($ids,'unknown');
+	if($hasContracts){
+		$idSql=implode(',',array_values($ids));
+		$result=$dsql->query("select book_id,status from ay_book_contract where book_id in ($idSql) order by book_id asc,id desc".($forUpdate?' for update':''));
+		// 查询失败不能等同于无合同；未知状态默认保护。
+		if(!is_object($result) || !method_exists($result,'fetch_assoc')) return array_fill_keys($ids,'unknown');
+		while($row=$result->fetch_assoc()){
+			$bookId=(int)($row['book_id'] ?? 0);
+			$status=(string)($row['status'] ?? '');
+			if($bookId && $status!=='rejected'){
+				$historical[$bookId]=true;
+			}
+			if($bookId && !array_key_exists($bookId,$states)){
+				$states[$bookId]=in_array($status,array('signed','cancelled','pending_editor','pending_author','rejected'),true)?$status:'unknown';
+			}
+		}
+		if(method_exists($result,'free')) $result->free();
+	}
+	foreach($ids as $bookId){
+		if(!array_key_exists($bookId,$states)) $states[$bookId]=$memberSign===3?'legacy_signed':'none';
+		if(!empty($historical[$bookId]) && $states[$bookId]==='rejected'){
+			$states[$bookId].='_historical';
+		}
+	}
+	return $states;
+}
+
 function author_delete_works($uid,$id,$all){
 	global $dsql;
 	if(($_SERVER['REQUEST_METHOD'] ?? '')!=='POST'){
@@ -2036,21 +2129,48 @@ function author_delete_works($uid,$id,$all){
 	}
 	$scope="uid=$uid".($all?'':" and id=$id");
 	$dsql->query('START TRANSACTION');
+	$memberLock=$dsql->query("select ucode,sign from ay_member where ucode=$uid limit 1 for update");
+	$memberRow=is_object($memberLock) && method_exists($memberLock,'fetch_assoc')?$memberLock->fetch_assoc():array();
+	if(is_object($memberLock) && method_exists($memberLock,'free')) $memberLock->free();
+	if(!$memberRow){
+		$dsql->query('ROLLBACK');
+		http_response_code(404);
+		return false;
+	}
 	$books=$dsql->query("select id from ay_content where $scope for update");
-	$expected=(int)$books->num_rows;
-	$books->free();
+	$bookIds=array();
+	if(is_object($books) && method_exists($books,'fetch_assoc')){
+		while($book=$books->fetch_assoc()){
+			$bookId=author_object_id($book['id'] ?? 0);
+			if($bookId) $bookIds[$bookId]=$bookId;
+		}
+	}
+	$expected=count($bookIds);
+	if(is_object($books) && method_exists($books,'free')) $books->free();
 	if(!$expected){
 		$dsql->query('ROLLBACK');
 		http_response_code(404);
 		return false;
 	}
+	$idSql=implode(',',array_values($bookIds));
+	// 与签约申请共用会员锁顺序，并在同一 master 事务内核验全部历史合同。
+	$contractStates=author_work_contract_states($uid,$bookIds,(int)($memberRow['sign'] ?? 0),true);
+	$protected=array();
+	foreach($contractStates as $bookId=>$status){
+		if(author_work_contract_protected($status)) $protected[]=(int)$bookId;
+	}
+	if($protected){
+		$dsql->query('ROLLBACK');
+		http_response_code(409);
+		return false;
+	}
 	$articles=$dsql->query("SHOW TABLES LIKE 'ay_article'");
 	if($articles->num_rows){
-		$where="c.uid=$uid".($all?'':" and c.id=$id");
+		$where="c.uid=$uid and c.id in ($idSql)";
 		$dsql->amd("delete a from ay_article a inner join ay_content c on c.id=a.id where $where");
 	}
 	$articles->free();
-	$deleted=$dsql->amd("delete from ay_content where $scope");
+	$deleted=$dsql->amd("delete from ay_content where uid=$uid and id in ($idSql)");
 	if($deleted!==$expected){
 		$dsql->query('ROLLBACK');
 		http_response_code(409);

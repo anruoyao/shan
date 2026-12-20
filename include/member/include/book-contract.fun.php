@@ -899,6 +899,21 @@ function book_contract_decode_snapshot($encoded)
     return is_array($data) ? $data : array();
 }
 
+// 关键锁查询必须从 master 读取；区分查询异常（null）与无记录（空数组）。
+function book_contract_master_row($sql)
+{
+    global $dsql;
+    $result = $dsql->query($sql);
+    if (is_object($result) && method_exists($result, 'fetch_assoc')) {
+        $row = $result->fetch_assoc();
+        if (method_exists($result, 'free')) {
+            $result->free();
+        }
+        return is_array($row) ? $row : array();
+    }
+    return null;
+}
+
 function book_contract_start($bookId, $actorType, $actorUid)
 {
     global $dsql;
@@ -907,8 +922,24 @@ function book_contract_start($bookId, $actorType, $actorUid)
     if (!$bookId || !$actorUid || !in_array($actorType, array('author', 'editor'), true)) {
         return array('ok' => false, 'message' => '签约信息不完整');
     }
+
+    // 先定位作者；事务内按删除路径相同的顺序锁住会员行，再重新读取作品。
+    $initialBook = $dsql->one("select uid from ay_content where id=$bookId limit 1", 1);
+    $lockUid = (int) ($initialBook['uid'] ?? 0);
+    if (!$lockUid) {
+        return array('ok' => false, 'message' => '作品不存在或尚未通过审核');
+    }
     $dsql->query('START TRANSACTION');
-    $book = $dsql->one("select id,title,uid,ucode,status,gtype,subscode,ico,description from ay_content where id=$bookId for update", 1);
+    $member = book_contract_master_row("select ucode from ay_member where ucode=$lockUid limit 1 for update");
+    if (!$member) {
+        $dsql->query('ROLLBACK');
+        return array('ok' => false, 'message' => '作者账号不存在，无法发起签约');
+    }
+    $book = book_contract_master_row("select id,title,uid,ucode,status,gtype,subscode,ico,description from ay_content where id=$bookId limit 1 for update");
+    if (!is_array($book) || (int) ($book['uid'] ?? 0) !== $lockUid) {
+        $dsql->query('ROLLBACK');
+        return array('ok' => false, 'message' => '作品不存在或作者已变更');
+    }
     if (!is_array($book) || (int) $book['status'] !== 1) {
         $dsql->query('ROLLBACK');
         return array('ok' => false, 'message' => '作品不存在或尚未通过审核');
@@ -936,8 +967,9 @@ function book_contract_start($bookId, $actorType, $actorUid)
         $dsql->query('ROLLBACK');
         return array('ok' => false, 'message' => '只能为分配给自己的作品发起签约');
     }
-    $current = $dsql->one("select id,status from ay_book_contract where book_id=$bookId order by id desc limit 1 for update", 1);
-    if (is_array($current) && in_array((string) $current['status'], array('pending_editor', 'pending_author', 'signed'), true)) {
+    $current = book_contract_master_row("select id,status from ay_book_contract where book_id=$bookId order by id desc limit 1 for update");
+    $currentStatus = (string) ($current['status'] ?? '');
+    if ($current === null || in_array($currentStatus, array('pending_editor', 'pending_author', 'signed'), true)) {
         $dsql->query('ROLLBACK');
         return array('ok' => false, 'message' => '该作品已有签约申请或有效合同');
     }
@@ -956,10 +988,19 @@ function book_contract_start($bookId, $actorType, $actorUid)
             $editorUid = $actorUid;
         }
     }
-    $dsql->amd("insert into ay_book_contract (book_id,author_uid,editor_ucode,initiator_type,initiator_uid,status,author_agreed_at,editor_agreed_at,source,created_at,updated_at) values ($bookId,$authorUid,$editorUid,'$actorType',$initiatorUid,'$status',$authorAgreed,$editorAgreed,'workflow',NOW(),NOW())");
-    $newRecord = $dsql->one("select id from ay_book_contract where book_id=$bookId order by id desc limit 1", 1);
+    $inserted = $dsql->amd("insert into ay_book_contract (book_id,author_uid,editor_ucode,initiator_type,initiator_uid,status,author_agreed_at,editor_agreed_at,source,created_at,updated_at) values ($bookId,$authorUid,$editorUid,'$actorType',$initiatorUid,'$status',$authorAgreed,$editorAgreed,'workflow',NOW(),NOW())");
+    if (!$inserted) {
+        $dsql->query('ROLLBACK');
+        return array('ok' => false, 'message' => '签约申请保存失败，请稍后重试');
+    }
+    $newRecord = book_contract_master_row("select id from ay_book_contract where book_id=$bookId order by id desc limit 1");
+    $newId = (int) ($newRecord['id'] ?? 0);
+    if (!$newId) {
+        $dsql->query('ROLLBACK');
+        return array('ok' => false, 'message' => '签约申请保存失败，请稍后重试');
+    }
     $dsql->query('COMMIT');
-    return array('ok' => true, 'id' => (int) ($newRecord['id'] ?? 0));
+    return array('ok' => true, 'id' => $newId);
 }
 
 function book_contract_agree($contractId, $side, $actorUid)
@@ -971,8 +1012,9 @@ function book_contract_agree($contractId, $side, $actorUid)
         return array('ok' => false, 'message' => '签约信息不完整');
     }
     $dsql->query('START TRANSACTION');
-    $record = $dsql->one("select * from ay_book_contract where id=$contractId for update", 1);
-    if (!is_array($record)) {
+    // 与删除检查锁定的是同一合同行，避免在 slave 上读到已失效的待确认状态。
+    $record = book_contract_master_row("select * from ay_book_contract where id=$contractId for update");
+    if (!$record) {
         $dsql->query('ROLLBACK');
         return array('ok' => false, 'message' => '签约记录不存在');
     }
@@ -994,7 +1036,11 @@ function book_contract_agree($contractId, $side, $actorUid)
         }
         $dsql->amd("update ay_book_contract set editor_ucode=IF(editor_ucode=0,$actorUid,editor_ucode),editor_agreed_at=NOW(),updated_at=NOW() where id=$contractId and status='pending_editor'");
     }
-    $record = $dsql->one("select * from ay_book_contract where id=$contractId limit 1", 1);
+    $record = book_contract_master_row("select * from ay_book_contract where id=$contractId limit 1");
+    if (!$record) {
+        $dsql->query('ROLLBACK');
+        return array('ok' => false, 'message' => '签约记录不存在');
+    }
     if (empty($record['author_agreed_at']) || empty($record['editor_agreed_at'])) {
         $dsql->query('COMMIT');
         return array('ok' => true, 'signed' => false);
