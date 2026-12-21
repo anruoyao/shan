@@ -1,5 +1,12 @@
 # 数据库升级
 
+## 2026-12-21 App 作品男频/女频分流
+
+- 发布前备份 `ay_content`，在维护窗口执行 `upgrade/sql/20261221_app_channel.sql`，再部署后台和 App API PHP。脚本通过 `information_schema` 检查字段和索引，兼容 MySQL 5.5+，连续执行多次不会重复 `ALTER TABLE`；页面请求不会建表或改表。执行后核对 `SHOW COLUMNS FROM ay_content LIKE 'app_channel'` 和 `SHOW INDEX FROM ay_content`，应看到 `app_channel`（`0=未分配，1=男频，2=女频`）及 `idx_ay_content_app_channel`。
+- 首次迁移保留已有 `1/2` 明确值；其余存量作品优先使用现有 `wap_cat_<scode>_channel` 配置（`boy`/`girl`），再按栏目名中的 `女频`、`女生`、`言情`、`耽美`、`纯爱` 标记为女频，按 `历史`、`军事`、`玄幻`、`奇幻`、`都市`、`游戏`、`科幻`、`悬疑`、`仙侠`、`武侠` 标记为男频。无法确定的栏目故意保留为 `0`，不会被 App 任一频道返回；请在后台「内容管理 → 书籍 → 编辑」逐本选择男频或女频。
+- 后台书籍新增/编辑提供 App 频道选择；App `home`、`categories`、`category/store`、`books`、`rank`、`search` 均按该作品字段精确过滤。缺少迁移字段或 schema 探测失败时 API fail-closed（返回空结果），不会回退到栏目名或 UI tab 推断，也不会让男女频互串。WAP 目录与栏目频道规则保持不变。
+- 验证：核对频道分布查询结果，并运行 `php -l include/app-channel.fun.php`、`php -l api/v1/app/content.php`、`php -l apps/admin/controller/content/ContentController.php`。如需销毁字段（会丢失人工分配），先备份再执行 `upgrade/sql/20261221_app_channel_rollback.sql`。
+
 ## 2026-12-20 书友圈
 
 ### 发布前：先迁移，入口和写入保持关闭

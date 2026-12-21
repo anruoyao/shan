@@ -4,6 +4,36 @@ defined('IS_INDEX') || exit('Forbidden');
 class AppApiAuthorException extends RuntimeException {}
 function app_api_author_error($code, $message) { throw new AppApiAuthorException($message, $code); }
 
+function app_api_author_private_headers(): void
+{
+    if (headers_sent()) return;
+    header('Cache-Control: private, no-store, max-age=0');
+    header('Pragma: no-cache');
+    header('Vary: Authorization, X-Token');
+}
+
+function app_api_author_file_path_is_owned(string $path): bool
+{
+    return preg_match('~\A/uploads/author/[0-9]{4}/[0-9]{2}/[a-f0-9]{32}\.(?:jpg|png|webp)\z~', $path) === 1
+        || preg_match('~\A/uploads/thumb/characters/[0-9]+/[a-f0-9]{32}\.png\z~', $path) === 1;
+}
+
+function app_api_author_schedule_file_cleanup($path, bool $afterCommit): void
+{
+    if (!is_string($path) || !app_api_author_file_path_is_owned($path)) return;
+    $key = $afterCommit ? 'app_api_author_commit_files' : 'app_api_author_abort_files';
+    if (!isset($GLOBALS[$key]) || !is_array($GLOBALS[$key])) $GLOBALS[$key] = array();
+    $GLOBALS[$key][$path] = true;
+}
+
+function app_api_author_cleanup_files(string $key): void
+{
+    foreach (array_keys((array) ($GLOBALS[$key] ?? array())) as $path) {
+        if (app_api_author_file_path_is_owned($path)) @unlink(ROOT_PATH . $path);
+    }
+    $GLOBALS[$key] = array();
+}
+
 function app_api_author_header_token()
 {
     // Author credentials never fall back to request parameters or cookies.
@@ -41,7 +71,10 @@ function app_api_author_current_user()
 
 function app_api_author_run($handler, $write = false)
 {
+    app_api_author_private_headers();
     $transaction = false;
+    $GLOBALS['app_api_author_commit_files'] = array();
+    $GLOBALS['app_api_author_abort_files'] = array();
     try {
         $user = app_api_author_current_user();
         // member.fun.php initializes legacy route globals: include only after authenticating an author request.
@@ -53,8 +86,12 @@ function app_api_author_run($handler, $write = false)
         if ($write) { app_api_author_query('START TRANSACTION'); $transaction = true; }
         $data = $handler($uid, $user);
         if ($transaction) { app_api_author_query('COMMIT'); $transaction = false; }
+        app_api_author_cleanup_files('app_api_author_commit_files');
+        $GLOBALS['app_api_author_abort_files'] = array();
     } catch (Throwable $e) {
         if ($transaction) { try { app_api_author_query('ROLLBACK'); } catch (Throwable $ignored) {} }
+        app_api_author_cleanup_files('app_api_author_abort_files');
+        $GLOBALS['app_api_author_commit_files'] = array();
         if ($e instanceof AppApiAuthorException) app_api_fail($e->getCode(), $e->getMessage());
         error_log('App author API failed: ' . get_class($e));
         app_api_fail(500, '操作失败，请稍后重试');
@@ -143,12 +180,16 @@ function app_api_author_owned_book($uid, $id, $lock = false)
     if (!$row) app_api_author_error(404, '作品不存在或无权访问');
     return $row;
 }
-function app_api_author_book_card($row, $sign)
+function app_api_author_book_card($row, $sign, $contractState = null)
 {
     global $dsql;
     static $directory;
     if ($directory === null) $directory = sh_reader_directory();
     $editor = $directory['editors'][(int) ($row['ucode'] ?? 0)] ?? array();
+    if ($contractState === null) {
+        $states = author_work_contract_states((int) ($row['uid'] ?? 0), array((int) $row['id']), (int) $sign);
+        $contractState = (string) ($states[(int) $row['id']] ?? 'unknown');
+    }
     return array('id' => (int) $row['id'], 'title' => app_api_author_display_text($row['title']),
         'description' => app_api_author_display_text($row['description'] ?? ''), 'ico' => app_api_cover($row['ico'] ?? ''),
         'status' => (int) $row['status'], 'update_time' => (string) ($row['update_time'] ?? ''),
@@ -156,10 +197,29 @@ function app_api_author_book_card($row, $sign)
         'chapter_count' => (int) ($row['chapter_count'] ?? 0), 'word_count' => max(0, (int) ($row['subscode'] ?? 0)),
         'scode' => (int) $row['scode'], 'subtitle' => (int) ($row['subtitle'] ?? 0),
         'tags' => app_api_author_display_text($row['tags'] ?? ''),
-        'signed' => sh_book_contract_is_signed($dsql, (int) $row['id'], $sign));
+        'app_channel' => isset($row['app_channel']) ? (int) $row['app_channel'] : 0,
+        'signed' => $contractState === 'signed' || $contractState === 'legacy_signed',
+        'contract_status' => $contractState);
+}
+function app_api_author_book_characters($bookId, $book)
+{
+    global $dsql;
+    require_once ROOT_PATH . '/include/book-characters.fun.php';
+    if (!sh_book_characters_ready($dsql, 'master')) {
+        $book['characters_available'] = false;
+        $book['characters_revision'] = 0;
+        $book['characters'] = array();
+        return $book;
+    }
+    $editor = sh_book_characters_editor($dsql, (int) $bookId);
+    $book['characters_available'] = true;
+    $book['characters_revision'] = (int) ($editor['revision'] ?? 0);
+    $book['characters'] = array_values((array) ($editor['cards'] ?? array()));
+    return $book;
 }
 function app_api_author_overview()
 {
+    app_api_author_private_headers();
     if (app_api_method() !== 'GET') app_api_fail(405, '请使用 GET 请求');
     app_api_author_run(function ($uid, $user) {
         $result = app_api_author_query("select c.*,(select count(*) from ay_article a where a.id=c.id) as chapter_count
@@ -183,12 +243,13 @@ function app_api_author_overview()
 }
 function app_api_author_book()
 {
+    app_api_author_private_headers();
     if (app_api_method() === 'POST') app_api_author_run('app_api_author_save_book', true);
     if (app_api_method() !== 'GET') app_api_fail(405, '请使用 GET 或 POST 请求');
     app_api_author_run(function ($uid, $user) {
         global $dsql;
         $id = app_api_author_id(app_api_input('book_id'), '作品ID');
-        $book = app_api_author_book_card(app_api_author_owned_book($uid, $id), $user['sign']);
+        $book = app_api_author_book_characters($id, app_api_author_book_card(app_api_author_owned_book($uid, $id), $user['sign']));
         $updated = sh_article_updated_at_ready($dsql) ? 'a.updated_at' : 'null as updated_at';
         $result = app_api_author_query("select a.xid,a.id,a.xtitle,a.status,a.content,$updated,
             (select max(q.update_time) from ay_member_add_update q where q.xid=a.xid) as scheduled_at
@@ -211,13 +272,192 @@ function app_api_author_book_category($body, $book)
     }
     return $scode;
 }
+function app_api_author_assert_book_editable($book, $contractState)
+{
+    if ((int) ($book['status'] ?? -1) === 2) {
+        app_api_author_error(409, '作品审核中，暂时不能修改作品信息');
+    }
+    if (!in_array((string) $contractState, array('none', 'rejected'), true)) {
+        app_api_author_error(403, '签约中或已签约作品不能修改作品信息');
+    }
+}
+function app_api_author_channel_value($raw, $name = '目标读者')
+{
+    if (is_int($raw)) $value = $raw;
+    elseif (is_string($raw) && preg_match('/\A[12]\z/D', $raw)) $value = (int) $raw;
+    else app_api_author_error(400, $name . '请选择男频或女频');
+    if (!in_array($value, array(1, 2), true)) app_api_author_error(400, $name . '请选择男频或女频');
+    return $value;
+}
+function app_api_author_character_rows($raw, $current)
+{
+    $oldByName = array();
+    foreach ((array) ($current['cards'] ?? array()) as $index => $card) {
+        $oldByName[(string) ($card['name'] ?? '')] = array('index' => (int) $index, 'card' => $card);
+    }
+    $rows = array();
+    foreach ($raw as $name) {
+        if (!is_string($name)) app_api_author_error(400, '主角名称格式有误');
+        $name = app_api_author_string($name, '主角名', 40, true);
+        $old = $oldByName[$name] ?? null;
+        $rows[] = array(
+            'name' => $name,
+            'role' => (string) ($old['card']['role'] ?? '主角'),
+            'description' => (string) ($old['card']['description'] ?? ''),
+            'avatar_source_index' => (int) ($old['index'] ?? -1),
+        );
+    }
+    return $rows;
+}
+function app_api_author_save_characters($uid, $bookId, $body, $isNew)
+{
+    global $dsql;
+    if (!array_key_exists('characters', $body)) return;
+    $raw = $body['characters'];
+    if (!is_array($raw) || !array_is_list($raw) || count($raw) > SH_BOOK_CHARACTER_LIMIT) {
+        app_api_author_error(400, '主角名格式有误，最多填写12位');
+    }
+    if (!$raw && $isNew) return;
+    if (!sh_book_characters_ready($dsql, 'master')) {
+        if (!$raw) return;
+        app_api_author_error(503, '主角资料功能尚未升级，请稍后重试');
+    }
+    $current = $isNew ? array('revision' => 0, 'cards' => array()) : sh_book_characters_editor($dsql, (int) $bookId);
+    if (!$isNew) {
+        $revision = $body['characters_revision'] ?? null;
+        $validRevision = is_int($revision) && $revision >= 0;
+        $validRevision = $validRevision || (is_string($revision) && preg_match('/\A(?:0|[1-9][0-9]*)\z/D', $revision));
+        if (!$validRevision || (int) $revision !== (int) ($current['revision'] ?? 0)) {
+            app_api_author_error(409, '主角资料已更新，请刷新作品后重试');
+        }
+    }
+    $rows = app_api_author_character_rows($raw, $current);
+    $post = array(
+        'characters_complete' => '1',
+        'characters_revision' => (string) ($current['revision'] ?? 0),
+        'characters' => $rows,
+    );
+    try {
+        if ($isNew) {
+            $post['character_editor'] = '1';
+            sh_book_characters_save_new($dsql, (int) $bookId, (int) $uid, $post, array());
+        } else {
+            $removed = sh_book_characters_save($dsql, (int) $bookId, (int) $uid, $post, array(), false);
+            foreach ($removed as $path) app_api_author_schedule_file_cleanup($path, true);
+        }
+    } catch (ShBookCharacterEditException $error) {
+        app_api_author_error(409, $error->getMessage());
+    }
+}
+function app_api_author_preflight_characters($uid, $bookId, $body, $isNew)
+{
+    if (!array_key_exists('characters', $body)) return;
+    $raw = $body['characters'];
+    if (!is_array($raw) || !array_is_list($raw) || count($raw) > SH_BOOK_CHARACTER_LIMIT) {
+        app_api_author_error(400, '主角名格式有误，最多填写12位');
+    }
+    if (!$raw && $isNew) return;
+    global $dsql;
+    if (!sh_book_characters_ready($dsql, 'master')) {
+        if (!$raw) return;
+        app_api_author_error(503, '主角资料功能尚未升级，请稍后重试');
+    }
+    if ($isNew) {
+        $current = array('revision' => 0, 'cards' => array());
+    } else {
+        $result = app_api_author_query("select revision,cards from ay_book_characters where book_id=" . (int) $bookId . " limit 1 for update");
+        $row = $result->fetch_assoc();
+        $result->free();
+        $current = array(
+            'revision' => (int) ($row['revision'] ?? 0),
+            'cards' => sh_book_characters_decode($row['cards'] ?? '', (int) $bookId),
+        );
+        $revision = $body['characters_revision'] ?? null;
+        $validRevision = (is_int($revision) && $revision >= 0)
+            || (is_string($revision) && preg_match('/\A(?:0|[1-9][0-9]*)\z/D', $revision));
+        if (!$validRevision || (int) $revision !== $current['revision']) {
+            app_api_author_error(409, '主角资料已更新，请刷新作品后重试');
+        }
+    }
+    $rows = app_api_author_character_rows($raw, $current);
+    try {
+        sh_book_characters_form(array(
+            'characters_complete' => '1',
+            'characters_revision' => (string) $current['revision'],
+            'characters' => $rows,
+        ), $current);
+    } catch (ShBookCharacterEditException $error) {
+        app_api_author_error(400, $error->getMessage());
+    }
+}
+function app_api_author_store_cover_upload()
+{
+    $file = $_FILES['cover'] ?? null;
+    if ($file === null) return '';
+    if (!is_array($file)) app_api_author_error(400, '封面文件格式有误');
+    $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+    if ($error === UPLOAD_ERR_NO_FILE) return '';
+    if ($error !== UPLOAD_ERR_OK) app_api_author_error(400, '封面上传失败，请检查文件大小后重试');
+    $tmp = $file['tmp_name'] ?? '';
+    $size = is_string($tmp) && is_file($tmp) ? filesize($tmp) : false;
+    if (!is_string($tmp) || !is_uploaded_file($tmp) || $size === false || $size < 1 || $size > 5 * 1024 * 1024) {
+        app_api_author_error(400, '封面须为 5 MB 以内的 JPG、PNG 或 WebP 图片');
+    }
+    $image = @getimagesize($tmp);
+    $types = array('image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp');
+    $mime = is_array($image) ? (string) ($image['mime'] ?? '') : '';
+    if (!$image || !isset($types[$mime]) || (int) $image[0] < 1 || (int) $image[1] < 1
+        || max((int) $image[0], (int) $image[1]) > 4096) {
+        app_api_author_error(400, '封面须为边长不超过 4096 像素的 JPG、PNG 或 WebP 图片');
+    }
+    $relativeDir = '/uploads/author/' . date('Y/m');
+    $absoluteDir = ROOT_PATH . $relativeDir;
+    if (!is_dir($absoluteDir) && !@mkdir($absoluteDir, 0755, true) && !is_dir($absoluteDir)) {
+        app_api_author_error(500, '无法保存封面，请稍后重试');
+    }
+    $relative = $relativeDir . '/' . bin2hex(random_bytes(16)) . '.' . $types[$mime];
+    if (!@move_uploaded_file($tmp, ROOT_PATH . $relative)) {
+        app_api_author_error(500, '封面保存失败，请稍后重试');
+    }
+    app_api_author_schedule_file_cleanup($relative, false);
+    return $relative;
+}
 function app_api_author_save_book($uid)
 {
     global $dsql;
     $body = app_api_body();
+    if (array_key_exists('characters_json', $body)) {
+        if (!is_string($body['characters_json'])) app_api_author_error(400, '主角名格式有误');
+        $characters = json_decode($body['characters_json'], true);
+        if (!is_array($characters) || !array_is_list($characters)) app_api_author_error(400, '主角名格式有误');
+        $body['characters'] = $characters;
+    }
     $id = app_api_author_id(array_key_exists('book_id', $body) ? $body['book_id'] : 0, '作品ID', true);
-    $book = $id ? app_api_author_owned_book($uid, $id, true) : array();
+    $isNew = $id === 0;
+    if (array_key_exists('characters', $body)) {
+        require_once ROOT_PATH . '/include/book-characters.fun.php';
+        $rawCharacters = $body['characters'];
+        if (!is_array($rawCharacters) || !array_is_list($rawCharacters) || count($rawCharacters) > SH_BOOK_CHARACTER_LIMIT) {
+            app_api_author_error(400, '主角名格式有误，最多填写12位');
+        }
+        if ($rawCharacters && !sh_book_characters_ready($dsql, 'master')) {
+            app_api_author_error(503, '主角资料功能尚未升级，请稍后重试');
+        }
+    }
     $member = app_api_author_can_write($uid);
+    $book = $id ? app_api_author_owned_book($uid, $id, true) : array();
+    if ($id) {
+        $states = author_work_contract_states($uid, array($id), (int) $member['sign'], true);
+        app_api_author_assert_book_editable($book, $states[$id] ?? 'unknown');
+    }
+    app_api_author_preflight_characters($uid, $id, $body, $isNew);
+    $channelColumnReady = function_exists('sh_app_channel_column_exists')
+        && sh_app_channel_column_exists($dsql, 'master') === true;
+    $channelSubmitted = array_key_exists('app_channel', $body);
+    if ($channelSubmitted && !$channelColumnReady) app_api_author_error(503, '作品频道字段尚未升级，请稍后重试');
+    $channel = $channelSubmitted
+        ? app_api_author_channel_value($body['app_channel'])
+        : (int) ($book['app_channel'] ?? 0);
     $title = app_api_author_string($body['title'] ?? null, '作品标题', 100);
     $description = app_api_author_string($body['description'] ?? null, '作品简介', 2000, true, true);
     $scode = app_api_author_book_category($body, $book);
@@ -230,23 +470,78 @@ function app_api_author_save_book($uid)
     $sqlDescription = app_api_author_checked_storage('ay_content', 'description', app_api_author_store_metadata($description), '作品简介');
     $sqlTags = app_api_author_checked_storage('ay_content', 'tags', app_api_author_store_metadata($tags), '作品标签');
     $now = get_datetime();
-    if ($id) {
-        $dsql->amd("update ay_content set scode=$scode,title=$sqlTitle,description=$sqlDescription,status=2,subtitle=$subtitle,tags=$sqlTags,update_time='$now'
-            where id=$id and uid=$uid and mcode=18 limit 1", null, true);
-    } else {
-        $pending = app_api_author_one("select count(*) as total from ay_content where uid=$uid and status in(0,2)");
-        if ((int) $pending['total'] >= 5) app_api_author_error(409, '您有5部或更多作品待审或待处理，暂不能发布新作品');
-        require_once ROOT_PATH . '/include/py.php';
-        $filename = substr(py($title), 0, 60);
-        $sqlFilename = author_sql_text($filename);
-        if (app_api_author_one("select id from ay_content where filename=$sqlFilename limit 1")) $sqlFilename = author_sql_text($filename . bin2hex(random_bytes(5)));
-        $sqlAuthor = author_sql_text($member['nickname'] ?? '');
-        if (!$dsql->amd("insert into ay_content (acode,scode,title,titlecolor,author,source,date,content,description,sorting,status,create_time,update_time,gtype,uid,mcode,subtitle,filename,tags)
-            values ('cn',$scode,$sqlTitle,'#333333',$sqlAuthor,'','$now','',$sqlDescription,255,2,'$now','$now',4,$uid,18,$subtitle,$sqlFilename,$sqlTags)", null, true)) app_api_author_error(500, '发布作品失败');
-        $id = (int) $dsql->insertId();
-        $dsql->amd("update ay_member set sign=1 where ucode=$uid and sign=0 limit 1", null, true);
+    $coverPath = app_api_author_store_cover_upload();
+    try {
+        $sqlCover = $coverPath !== '' ? author_sql_text($coverPath) : '';
+        if ($id) {
+            $channelSet = $channelSubmitted ? ",app_channel=$channel" : '';
+            $coverSet = $coverPath !== '' ? ",ico=$sqlCover" : '';
+            $changed = $dsql->amd("update ay_content set scode=$scode,title=$sqlTitle,description=$sqlDescription,status=2,subtitle=$subtitle,tags=$sqlTags,update_time='$now'$channelSet$coverSet
+                where id=$id and uid=$uid and mcode=18 limit 1", null, true);
+            if ($changed === false) app_api_author_error(500, '保存作品失败');
+            if ($coverPath !== '') app_api_author_schedule_file_cleanup((string) ($book['ico'] ?? ''), true);
+        } else {
+            $pending = app_api_author_one("select count(*) as total from ay_content where uid=$uid and status in(0,2)");
+            if ((int) $pending['total'] >= 5) app_api_author_error(409, '您有5部或更多作品待审或待处理，暂不能发布新作品');
+            require_once ROOT_PATH . '/include/py.php';
+            $filename = substr(py($title), 0, 60);
+            $sqlFilename = author_sql_text($filename);
+            if (app_api_author_one("select id from ay_content where filename=$sqlFilename limit 1")) $sqlFilename = author_sql_text($filename . bin2hex(random_bytes(5)));
+            $sqlAuthor = author_sql_text($member['nickname'] ?? '');
+            $channelColumn = $channelSubmitted ? ',app_channel' : '';
+            $channelValue = $channelSubmitted ? ",$channel" : '';
+            $coverColumn = $coverPath !== '' ? ',ico' : '';
+            $coverValue = $coverPath !== '' ? ",$sqlCover" : '';
+            if (!$dsql->amd("insert into ay_content (acode,scode,title,titlecolor,author,source,date,content,description,sorting,status,create_time,update_time,gtype,uid,mcode,subtitle,filename,tags$channelColumn$coverColumn)
+                values ('cn',$scode,$sqlTitle,'#333333',$sqlAuthor,'','$now','',$sqlDescription,255,2,'$now','$now',4,$uid,18,$subtitle,$sqlFilename,$sqlTags$channelValue$coverValue)", null, true)) app_api_author_error(500, '发布作品失败');
+            $id = (int) $dsql->insertId();
+            $dsql->amd("update ay_member set sign=1 where ucode=$uid and sign=0 limit 1", null, true);
+        }
+    } catch (Throwable $error) {
+        if ($coverPath !== '' && is_file(ROOT_PATH . $coverPath)) @unlink(ROOT_PATH . $coverPath);
+        throw $error;
     }
-    return app_api_author_book_card(app_api_author_owned_book($uid, $id), $member['sign']);
+    app_api_author_save_characters($uid, $id, $body, $isNew);
+    return app_api_author_book_characters($id, app_api_author_book_card(app_api_author_owned_book($uid, $id), $member['sign']));
+}
+
+function app_api_author_book_delete()
+{
+    app_api_author_private_headers();
+    app_api_require_post();
+    app_api_author_run(function ($uid, $user) {
+        global $dsql;
+        $body = app_api_body();
+        $id = app_api_author_id($body['book_id'] ?? null, '作品ID');
+        $member = app_api_author_can_write($uid);
+        $book = app_api_author_owned_book($uid, $id, true);
+        $states = author_work_contract_states($uid, array($id), (int) ($member['sign'] ?? $user['sign'] ?? 0), true);
+        $contractState = (string) ($states[$id] ?? 'unknown');
+        if (author_work_contract_protected($contractState)) {
+            app_api_author_error(409, '作品存在有效或待处理签约记录，不能删除');
+        }
+        app_api_author_schedule_file_cleanup((string) ($book['ico'] ?? ''), true);
+        if (sh_book_characters_ready($dsql, 'master')) {
+            $characterRow = app_api_author_one("select cards from ay_book_characters where book_id=$id limit 1 for update");
+            foreach (sh_book_characters_decode($characterRow['cards'] ?? '', $id) as $character) {
+                app_api_author_schedule_file_cleanup((string) ($character['avatar'] ?? ''), true);
+            }
+            app_api_author_query("delete from ay_book_characters where book_id=$id");
+        }
+        $chapterIds = app_api_author_query("select xid from ay_article where id=$id order by xid asc");
+        $ids = array();
+        while ($row = $chapterIds->fetch_assoc()) $ids[] = (int) $row['xid'];
+        $chapterIds->free();
+        if ($ids) {
+            $chapterSql = implode(',', $ids);
+            app_api_author_query("delete from ay_member_add_update where xid in($chapterSql)");
+        }
+        $deletedChapters = $dsql->amd("delete a from ay_article a inner join ay_content c on c.id=a.id
+            where a.id=$id and c.uid=$uid and c.mcode=18", null, true);
+        $deletedBook = $dsql->amd("delete from ay_content where id=$id and uid=$uid and mcode=18 limit 1", null, true);
+        if ($deletedBook !== 1) app_api_author_error(409, '作品状态已变化，请刷新后重试');
+        return array('book_id' => $id, 'deleted' => true, 'deleted_chapters' => (int) $deletedChapters);
+    }, true);
 }
 function app_api_author_chapter_card($row)
 {
@@ -319,6 +614,7 @@ function app_api_author_chapter_detail($row)
 }
 function app_api_author_chapter()
 {
+    app_api_author_private_headers();
     if (app_api_method() === 'POST') app_api_author_run('app_api_author_save_chapter', true);
     if (app_api_method() !== 'GET') app_api_fail(405, '请使用 GET 或 POST 请求');
     app_api_author_run(function ($uid) {
@@ -334,8 +630,8 @@ function app_api_author_save_chapter($uid)
     $body = app_api_body();
     $id = app_api_author_id($body['book_id'] ?? null, '作品ID');
     $xid = app_api_author_id(array_key_exists('chapter_id', $body) ? $body['chapter_id'] : 0, '章节ID', true);
-    $book = app_api_author_owned_book($uid, $id, true);
-    $member = app_api_author_can_write($uid);
+        $member = app_api_author_can_write($uid);
+        $book = app_api_author_owned_book($uid, $id, true);
     $chapter = $xid ? app_api_author_owned_chapter($uid, $id, $xid, true) : array();
     $title = app_api_author_string($body['title'] ?? null, '章节标题', 100);
     $content = app_api_author_string($body['content'] ?? null, '章节正文', 50000, true, true);
@@ -417,6 +713,7 @@ function app_api_author_save_chapter($uid)
 }
 function app_api_author_chapter_delete()
 {
+    app_api_author_private_headers();
     app_api_require_post();
     app_api_author_run(function ($uid) {
         global $dsql;
@@ -428,8 +725,8 @@ function app_api_author_chapter_delete()
         foreach ($raw as $value) $ids[] = app_api_author_id($value, '章节ID');
         $ids = array_values(array_unique($ids));
         $idSql = implode(',', $ids);
-        $book = app_api_author_owned_book($uid, $id, true);
         app_api_author_can_write($uid);
+        $book = app_api_author_owned_book($uid, $id, true);
         $rows = app_api_author_query("select a.xid,a.content,a.status from ay_article a inner join ay_content c on c.id=a.id where a.id=$id and a.xid in($idSql) and c.uid=$uid for update");
         if ($rows->num_rows !== count($ids)) { $rows->free(); app_api_author_error(404, '章节不存在或无权访问'); }
         $removedWords = 0;

@@ -8,7 +8,7 @@ function app_api_me()
 {
     global $dsql;
     $user = app_api_current_user(true);
-    $fresh = $dsql->one("select id,ucode,username,nickname,headpic,gid,status,jinbi,score,sign,validdate,mka,mka_date
+    $fresh = $dsql->one("select id,ucode,username,nickname,headpic,gid,status,jinbi,score,sign,validdate,mka,mka_date,register_time
         from ay_member where ucode=" . intval($user['ucode']) . " limit 1", 1);
     if (!$fresh) {
         app_api_fail(401, '账号不存在或已失效');

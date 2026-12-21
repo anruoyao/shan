@@ -5,6 +5,50 @@
  */
 defined('IS_INDEX') || exit('Forbidden');
 require_once ROOT_PATH . '/include/book-contract-state.fun.php';
+require_once ROOT_PATH . '/include/app-channel.fun.php';
+
+/**
+ * Normalize the channel carried by App catalogue requests.
+ *
+ * The legacy client did not send a channel.  Keeping its deterministic male
+ * default is safer than returning an unscoped mixed catalogue; the female
+ * client must explicitly request `channel=girl`.
+ */
+function app_api_channel($default = 'boy')
+{
+    $default = in_array($default, array('boy', 'girl'), true) ? $default : 'boy';
+    $channel = app_api_str('channel', $default);
+    return in_array($channel, array('boy', 'girl'), true) ? $channel : $default;
+}
+
+function app_api_channel_select($alias = '')
+{
+    global $dsql;
+    if (sh_app_channel_column_exists($dsql, 'slave') !== true) {
+        return '';
+    }
+    $alias = (string) $alias;
+    if ($alias !== '' && !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $alias)) {
+        $alias = '';
+    }
+    return ',' . ($alias === '' ? '' : $alias . '.') . 'app_channel';
+}
+
+/** Return App categories that actually contain works assigned to this channel. */
+function app_api_channel_categories($channel)
+{
+    global $dsql;
+    require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+    $rows = sh_wap_catalog_categories();
+    $scope = sh_app_channel_scope_sql($channel);
+    $items = array();
+    foreach ($rows as $scode => $category) {
+        $count = $dsql->one('select count(*) as total from ay_content where status=1 and mcode=18'
+            . sh_wap_catalog_scope((int) $scode) . $scope, 1);
+        if ((int) ($count['total'] ?? 0) > 0) $items[(int) $scode] = $category;
+    }
+    return $items;
+}
 
 function app_api_book_card($row, $categories = null)
 {
@@ -47,19 +91,24 @@ function app_api_home()
     require_once ROOT_PATH . '/wap/include/catalog.fun.php';
     require_once ROOT_PATH . '/wap/include/home.fun.php';
 
-    $channel = app_api_str('channel', 'boy');
-    if (!in_array($channel, array('boy', 'girl'), true)) {
-        $channel = 'boy';
-    }
-    $categories = sh_wap_catalog_channel_categories($channel);
-    $scope = sh_wap_catalog_code_scope(array_keys($categories));
-    $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time';
+    $channel = app_api_channel();
+    $categories = app_api_channel_categories($channel);
+    $scope = ' and mcode=18' . sh_app_channel_scope_sql($channel);
+    $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time' . app_api_channel_select();
 
     $banner = $dsql->all("select $fields from ay_content where status=1 $scope and isheadline=1 order by id desc limit 4", 1);
     if (!$banner) {
         $banner = $dsql->all("select $fields from ay_content where status=1 $scope order by visits desc,id desc limit 4", 1);
     }
-    $placements = sh_wap_home_placements($fields);
+    // Filter before LIMIT so global WAP placements cannot be filled by works
+    // from the opposite App channel.
+    $placements = array();
+    foreach (array('isrecommend' => 8, 'isheadline' => 5, 'bjlj' => 100, 'rdjx' => 100, 'hrlz' => 100, 'qljz' => 100) as $flag => $limit) {
+        $placements[$flag] = (array) $dsql->all(
+            "select $fields from ay_content where status=1 $scope and $flag=1 order by id desc limit $limit",
+            1
+        );
+    }
     $allCategories = sh_wap_catalog_categories();
     $recommendations = array();
     foreach (array('bjlj', 'rdjx', 'hrlz', 'qljz') as $flag) {
@@ -98,24 +147,37 @@ function app_api_home()
 
 function app_api_categories()
 {
+    global $dsql;
     require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+    $channel = app_api_channel();
+    $categories = app_api_channel_categories($channel);
+    $channelScope = ' and mcode=18' . sh_app_channel_scope_sql($channel);
     $items = array();
-    foreach (sh_wap_catalog_directory() as $category) {
+    foreach ($categories as $category) {
+        $categoryScope = sh_wap_catalog_scope($category['scode']);
+        $count = $dsql->one('select count(*) as total from ay_content where status=1' . $categoryScope . $channelScope, 1);
+        $cover = $category['ico'] ?? '';
+        if (!$cover) {
+            $coverRow = $dsql->one('select ico from ay_content where status=1' . $categoryScope . $channelScope
+                . " and ico<>'' order by isrecommend desc,visits desc,id desc limit 1", 1);
+            $cover = $coverRow['ico'] ?? '';
+        }
         $items[] = array(
             'id' => intval($category['scode']),
             'name' => $category['name'],
-            'cover' => app_api_cover($category['ico']),
-            'book_count' => intval($category['count']),
-            'channel' => $category['channel']
+            'cover' => app_api_cover($cover),
+            'book_count' => intval($count['total'] ?? 0),
+            'channel' => $channel
         );
     }
-    app_api_ok(array('list' => $items));
+    app_api_ok(array('channel' => $channel, 'list' => $items));
 }
 
 function app_api_category_store()
 {
     require_once ROOT_PATH . '/wap/include/catalog.fun.php';
-    $categories = sh_wap_catalog_categories();
+    $channel = app_api_channel();
+    $categories = app_api_channel_categories($channel);
     $scode = app_api_int('category_id');
     if (!isset($categories[$scode])) {
         app_api_fail(404, '分类不存在');
@@ -123,20 +185,29 @@ function app_api_category_store()
     $settings = sh_wap_catalog_settings($scode);
     $shelves = array();
     foreach (array_keys(sh_wap_catalog_sections()) as $section) {
-        $rows = sh_wap_catalog_recommendations($scode, $section, 20, $settings);
+        $rows = sh_wap_catalog_recommendations($scode, $section, 20, $settings, $channel);
         $shelves[$section] = app_api_book_cards($rows, $categories);
     }
-    app_api_ok(array('shelves' => $shelves));
+    app_api_ok(array('channel' => $channel, 'shelves' => $shelves));
 }
 
 function app_api_books()
 {
     global $dsql;
     require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+    $channel = app_api_channel();
+    $channelCategories = app_api_channel_categories($channel);
 
-    $scode = app_api_int('category_id');
-    if (!$scode) {
-        $scode = app_api_int('scode');
+    $categoryInput = app_api_input('category_id', null);
+    if ($categoryInput === null || $categoryInput === '') $categoryInput = app_api_input('scode', null);
+    if ($categoryInput === null || $categoryInput === '') {
+        $scode = 0;
+    } elseif (is_int($categoryInput) && $categoryInput >= 0) {
+        $scode = $categoryInput;
+    } elseif (is_string($categoryInput) && preg_match('/\A(?:0|[1-9][0-9]*)\z/D', $categoryInput)) {
+        $scode = (int) $categoryInput;
+    } else {
+        app_api_fail(400, '分类参数无效');
     }
     $sort = app_api_str('sort', 'update');
     $state = app_api_str('state', 'all');
@@ -152,7 +223,10 @@ function app_api_books()
     if (!isset($orders[$sort])) {
         $sort = 'update';
     }
-    $where = sh_wap_catalog_scope($scode);
+    if ($scode && !isset($channelCategories[$scode])) {
+        app_api_fail(404, '分类不存在');
+    }
+    $where = ' and mcode=18' . sh_wap_catalog_scope($scode) . sh_app_channel_scope_sql($channel);
     if ($state === 'serial') {
         $where .= " and subtitle<>'1'";
     } elseif ($state === 'finished') {
@@ -164,11 +238,12 @@ function app_api_books()
     $pages = max(1, intval(ceil($total / $perPage)));
     $page = min($pages, $page);
     $offset = ($page - 1) * $perPage;
-    $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time';
+    $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time' . app_api_channel_select();
     $rows = $dsql->all("select $fields from ay_content where status=1 $where order by {$orders[$sort]} limit $offset,$perPage", 1);
     $categories = sh_wap_catalog_categories();
 
     app_api_ok(array(
+        'channel' => $channel,
         'list' => app_api_book_cards($rows, $categories),
         'total' => $total,
         'page' => $page,
@@ -194,22 +269,25 @@ function app_api_rank()
     }
     $days = $periods[$period];
 
-    $channel = app_api_str('channel', '');
-    if (!in_array($channel, array('boy', 'girl'), true)) {
-        $channel = '';
-    }
-    $categories = sh_wap_catalog_channel_categories($channel);
-    $category = app_api_int('category_id');
-    if (!$categories || !isset($categories[$category])) {
+    $channel = app_api_channel();
+    $categories = app_api_channel_categories($channel);
+    $categoryInput = app_api_input('category_id', null);
+    if ($categoryInput === null || $categoryInput === '') {
         $category = 0;
+    } elseif (is_int($categoryInput) && $categoryInput >= 0) {
+        $category = $categoryInput;
+    } elseif (is_string($categoryInput) && preg_match('/\A(?:0|[1-9][0-9]*)\z/D', $categoryInput)) {
+        $category = (int) $categoryInput;
+    } else {
+        app_api_fail(400, '分类参数无效');
+    }
+    if ($category !== 0 && !isset($categories[$category])) {
+        app_api_fail(404, '分类不存在');
     }
     $scope = sh_wap_catalog_scope($category);
     $bookScope = sh_wap_catalog_scope($category, 'b.');
-    if ($channel !== '') {
-        $codes = array_keys($categories);
-        $scope .= sh_wap_catalog_code_scope($codes);
-        $bookScope .= sh_wap_catalog_code_scope($codes, 'b.');
-    }
+    $scope = ' and mcode=18' . $scope . sh_app_channel_scope_sql($channel);
+    $bookScope = ' and b.mcode=18' . $bookScope . sh_app_channel_scope_sql($channel, 'b');
 
     if ($type === 'new' && app_api_int('signed') === 1) {
         $scope .= sh_wap_catalog_signed_scope();
@@ -243,11 +321,12 @@ function app_api_rank()
                 $note = '近期作品较少，已扩大时间范围';
             }
         }
-        $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,likes,update_time';
+        $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,likes,update_time' . app_api_channel_select();
         $rows = $dsql->all("select $fields from ay_content where status=1 $scope $filter order by {$orders[$type]} limit 50", 1);
     }
 
     app_api_ok(array(
+        'channel' => $channel,
         'type' => $type,
         'period' => $period,
         'note' => $note,
@@ -265,6 +344,7 @@ function app_api_search()
 {
     global $dsql;
     require_once ROOT_PATH . '/wap/include/catalog.fun.php';
+    $channel = app_api_channel();
 
     $query = app_api_str('q');
     if ($query === '') {
@@ -273,26 +353,28 @@ function app_api_search()
     $page = max(1, app_api_int('page', 1));
     $perPage = 20;
     if ($query === '') {
-        app_api_ok(array('list' => array(), 'total' => 0, 'page' => 1, 'pages' => 1, 'page_size' => $perPage));
+        app_api_ok(array('channel' => $channel, 'list' => array(), 'total' => 0, 'page' => 1, 'pages' => 1, 'page_size' => $perPage));
     }
 
     // 与 WAP 搜索保持相同的实体与通配符处理
     $term = htmlspecialchars($query, ENT_QUOTES, 'UTF-8');
     $exact = addslashes($term);
     $like = addslashes(str_replace(array('!', '%', '_'), array('!!', '!%', '!_'), $term));
-    $where = "status=1 and (title like '%$like%' escape '!' or author like '%$like%' escape '!')";
+    $where = "status=1 and mcode=18 and (title like '%$like%' escape '!' or author like '%$like%' escape '!')"
+        . sh_app_channel_scope_sql($channel);
 
     $count = $dsql->one("select count(*) as total from ay_content where $where", 1);
     $total = $count ? intval($count['total']) : 0;
     $pages = max(1, intval(ceil($total / $perPage)));
     $page = min($pages, $page);
     $offset = ($page - 1) * $perPage;
-    $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time';
+    $fields = 'id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time' . app_api_channel_select();
     $rows = $dsql->all("select $fields from ay_content where $where
         order by (title='$exact') desc,(author='$exact') desc,visits desc,id desc limit $offset,$perPage", 1);
     $categories = sh_wap_catalog_categories();
 
     app_api_ok(array(
+        'channel' => $channel,
         'keyword' => $query,
         'list' => app_api_book_cards($rows, $categories),
         'total' => $total,
@@ -314,7 +396,7 @@ function app_api_book()
     if (!$id) {
         app_api_fail(400, '缺少作品ID');
     }
-    $book = $dsql->one("select * from ay_content where status=1 and id=$id limit 1", 1);
+    $book = $dsql->one("select * from ay_content where status=1 and mcode=18 and id=$id limit 1", 1);
     if (!$book) {
         app_api_fail(404, '作品不存在');
     }
@@ -385,8 +467,20 @@ function app_api_book()
     $card['characters'] = $detail['characters'];
     $card['author_title'] = $detail['author_title'];
     $card['author_bio'] = $detail['author_bio'];
-    $card['author_book_count'] = $detail['author_count'];
-    $card['author_books'] = app_api_book_cards($detail['author_books'], $categories);
+    $channelCode = sh_app_channel_value($book['app_channel'] ?? 0);
+    $channelName = $channelCode === 1 ? 'boy' : ($channelCode === 2 ? 'girl' : '');
+    $authorBooks = array();
+    $authorBookCount = 0;
+    if ($channelName !== '' && sh_app_channel_column_exists($dsql, 'slave') === true) {
+        $authorScope = "status=1 and mcode=18 and author=(select author from ay_content where id=$id limit 1)"
+            . sh_app_channel_scope_sql($channelName);
+        $count = $dsql->one("select count(*) as total from ay_content where $authorScope", 1);
+        $authorBookCount = (int) ($count['total'] ?? 0);
+        $authorBooks = (array) $dsql->all("select id,scode,title,author,ico,description,subscode,subtitle,tags,visits,num_dy,update_time"
+            . app_api_channel_select() . " from ay_content where $authorScope order by update_time desc,id desc limit 2", 1);
+    }
+    $card['author_book_count'] = $authorBookCount;
+    $card['author_books'] = app_api_book_cards($authorBooks, $categories);
     // 公开目录优先。App 按配置回退到作品绑定的后台姓名，但不读取登录名。
     // WAP 保持只使用公开目录；后台姓名不代表该责编已在公开目录启用展示。
     $editorName = trim((string) ($detail['editor']['name'] ?? ''));
@@ -417,7 +511,7 @@ function app_api_catalog()
     if (!$id) {
         app_api_fail(400, '缺少作品ID');
     }
-    $book = $dsql->one("select id,gid,title,update_time from ay_content where status=1 and id=$id limit 1", 1);
+    $book = $dsql->one("select id,gid,title,update_time from ay_content where status=1 and mcode=18 and id=$id limit 1", 1);
     if (!$book) {
         app_api_fail(404, '作品不存在');
     }
@@ -498,7 +592,7 @@ function app_api_chapter_payload($xid, $includeNavigation = true)
         app_api_fail(404, '章节不存在');
     }
     $bookId = intval($article['id']);
-    $book = $dsql->one("select id,title,gid,mcode,author,update_time from ay_content where status=1 and id=$bookId limit 1", 1);
+    $book = $dsql->one("select id,title,gid,mcode,author,update_time from ay_content where status=1 and mcode=18 and id=$bookId limit 1", 1);
     if (!$book) {
         app_api_fail(404, '作品不存在');
     }

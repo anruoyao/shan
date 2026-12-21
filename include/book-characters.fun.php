@@ -107,11 +107,20 @@ function sh_book_characters_form(array $post, array $current): array
         }
         $name = sh_book_character_field($row['name'] ?? '', 40, '角色名称');
         if ($name === '') throw new ShBookCharacterEditException('请填写每张角色卡的名称。');
+        $avatarIndex = $row['avatar_source_index'] ?? ($current['cards'] ? $index : -1);
+        if (is_string($avatarIndex) && preg_match('/\A-?(?:0|[1-9][0-9]*)\z/D', $avatarIndex)) {
+            $avatarIndex = (int) $avatarIndex;
+        }
+        if (!is_int($avatarIndex) || $avatarIndex < -1
+            || ($avatarIndex >= 0 && (!$current['cards'] || $avatarIndex >= count($current['cards'])))) {
+            throw new ShBookCharacterEditException('角色卡头像来源有误。');
+        }
         $cards[$index] = array(
             'name' => $name,
             'role' => sh_book_character_field($row['role'] ?? '', 30, '角色身份'),
             'description' => sh_book_character_field($row['description'] ?? '', 500, '角色介绍'),
-            'avatar' => ($row['remove_avatar'] ?? '') === '1' ? '' : ($current['cards'][$index]['avatar'] ?? ''),
+            'avatar' => ($row['remove_avatar'] ?? '') === '1' || $avatarIndex < 0
+                ? '' : ($current['cards'][$avatarIndex]['avatar'] ?? ''),
         );
     }
     return $cards;
@@ -189,7 +198,7 @@ function sh_book_characters_save_new($db, int $bookId, int $ownerId, array $post
     }
 }
 
-function sh_book_characters_save($db, int $bookId, int $ownerId, array $post, array $files): void
+function sh_book_characters_save($db, int $bookId, int $ownerId, array $post, array $files, bool $manageTransaction = true): array
 {
     $current = sh_book_characters_editor($db, $bookId);
     $cards = sh_book_characters_form($post, $current);
@@ -224,9 +233,12 @@ function sh_book_characters_save($db, int $bookId, int $ownerId, array $post, ar
         foreach ($created as $path) @unlink(ROOT_PATH . $path);
         throw $error;
     }
-    $db->query('COMMIT');
     $removed = array_diff(array_column($current['cards'], 'avatar'), array_column($cards, 'avatar'));
-    foreach ($removed as $path) {
-        if ($path !== '') @unlink(ROOT_PATH . $path);
+    if ($manageTransaction) {
+        $db->query('COMMIT');
+        foreach ($removed as $path) {
+            if ($path !== '') @unlink(ROOT_PATH . $path);
+        }
     }
+    return array_values(array_filter($removed, 'strlen'));
 }

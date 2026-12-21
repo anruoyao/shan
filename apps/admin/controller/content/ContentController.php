@@ -13,6 +13,7 @@ use app\admin\model\content\ContentModel;
 use app\admin\model\content\ContentSortModel;
 
 require_once ROOT_PATH . '/include/site-notice.fun.php';
+require_once ROOT_PATH . '/include/app-channel.fun.php';
 
 class ContentController extends Controller
 {
@@ -24,6 +25,40 @@ class ContentController extends Controller
     public function __construct()
     {
         $this->model = new ContentModel();
+    }
+
+    private function appChannelReady()
+    {
+        global $dsql;
+        return sh_app_channel_column_exists($dsql, 'master') === true;
+    }
+
+    private function appChannelFromPost()
+    {
+        $raw = isset($_POST['app_channel']) ? $_POST['app_channel'] : null;
+        if (!is_string($raw) && !is_int($raw)) {
+            sh_site_notice_alert_back('请选择有效的 App 频道。');
+        }
+        $channel = sh_app_channel_value($raw, -1);
+        if (!in_array($channel, array(0, 1, 2), true)) {
+            sh_site_notice_alert_back('请选择有效的 App 频道。');
+        }
+        return $channel;
+    }
+
+    private function isAppNovel($id)
+    {
+        global $dsql;
+        $result = $dsql->query(
+            'select id from ay_content where id=' . (int) $id . ' and mcode=18 limit 1',
+            'master',
+            null,
+            true
+        );
+        if (!is_object($result) || !method_exists($result, 'fetch_assoc')) return false;
+        $row = $result->fetch_assoc();
+        if (method_exists($result, 'free')) $result->free();
+        return is_array($row) && !empty($row['id']);
     }
 
     // 文章列表
@@ -103,6 +138,7 @@ class ContentController extends Controller
         $this->assign('tpls', file_list(ROOT_PATH . current($this->config('tpl_dir')) . '/' . $model->getTheme() . $htmldir));
         $configs = model('admin.system.Config')->getList();
         $this->assign('configs', $configs);
+        $this->assign('app_channel_ready', $this->appChannelReady());
         $this->display('content/'.$template);
     }
 
@@ -148,8 +184,13 @@ class ContentController extends Controller
             $gid = post('gid', 'int') ?: 0;
             $gtype = post('gtype', 'int') ?: 4;
             $gnote = post('gnote');
+            $appChannelReady = $this->appChannelReady() && array_key_exists('app_channel', $_POST);
+            $appChannel = $appChannelReady ? $this->appChannelFromPost() : 0;
             // $tpl = post('tpl');
             $mcode=gpvar('mcode');
+            if ($appChannelReady && (int) $mcode !== 18) {
+                sh_site_notice_alert_back('App 频道只能设置在小说作品上。');
+            }
             
             if (! $scode) {
                 sh_site_notice_alert_back('内容分类不能为空！');
@@ -221,6 +262,9 @@ class ContentController extends Controller
                 'update_user' => session('username'),
                 'mcode' => $mcode
             );
+            if ($appChannelReady) {
+                $data['app_channel'] = $appChannel;
+            }
             
             // 执行添加
             if (! ! $id = $this->model->addContent($data)) {
@@ -405,6 +449,7 @@ class ContentController extends Controller
             $this->assign('model_id', $mcode);
             // 扩展字段
             $this->assign('extfield', model('admin.content.ExtField')->getModelField($mcode));
+            $this->assign('app_channel_ready', $this->appChannelReady());
             $this->display('content/'.$template);
         }
     }
@@ -576,9 +621,42 @@ class ContentController extends Controller
         }
         
         // 单独修改状态
-        if (($field = get('field', 'var')) && ! is_null($value = get('value', 'var'))) {
+        $field = get('field', 'var');
+        if ($field === 'app_channel') {
+            // Manual channel assignment must use the normal POST formcheck;
+            // the legacy GET quick-edit links do not carry CSRF protection.
+            if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST' || !array_key_exists('value', $_POST)) {
+                sh_site_notice_alert_back('请通过作品编辑表单修改 App 频道。');
+            }
+            if (!is_string($_POST['value']) && !is_int($_POST['value'])) {
+                sh_site_notice_alert_back('请选择有效的 App 频道。');
+            }
+            $value = sh_app_channel_value($_POST['value'], -1);
+            if (!$this->appChannelReady()) {
+                sh_site_notice_alert_back('请先执行 App 频道字段升级。');
+            }
+            if (!in_array($value, array(0, 1, 2), true)) {
+                sh_site_notice_alert_back('请选择有效的 App 频道。');
+            }
+            if (!$this->isAppNovel($id)) {
+                sh_site_notice_alert_back('App 频道只能设置在小说作品上。');
+            }
+        } elseif ($field && !is_null($value = get('value', 'var'))) {
             if ($this->model->modContent($id, "$field='$value',update_user='" . session('username') . "'")) {
                 $x=$_SERVER['HTTP_REFERER'];
+                if(strstr($x,'f=inner')){
+                    $x='';
+                }else{
+                    $x='1';
+                }
+                location(-1,$x);
+            } else {
+                alert_back('修改失败！');
+            }
+        }
+        if ($field === 'app_channel') {
+            if ($this->model->modContent($id, "app_channel='$value',update_user='" . session('username') . "'")) {
+                $x=$_SERVER['HTTP_REFERER'] ?? '';
                 if(strstr($x,'f=inner')){
                     $x='';
                 }else{
@@ -636,6 +714,11 @@ class ContentController extends Controller
             $gid = post('gid', 'int') ?: 0;
             $gtype = post('gtype', 'int') ?: 4;
             $gnote = post('gnote');
+            $appChannelReady = $this->appChannelReady() && array_key_exists('app_channel', $_POST);
+            $appChannel = $appChannelReady ? $this->appChannelFromPost() : 0;
+            if ($appChannelReady && !$this->isAppNovel($id)) {
+                sh_site_notice_alert_back('App 频道只能设置在小说作品上。');
+            }
             // $tpl = post('tpl');
             
             if (! $scode) {
@@ -698,6 +781,9 @@ class ContentController extends Controller
                 // 'tpl' => $tpl,
                 'update_user' => session('username')
             );
+            if ($appChannelReady) {
+                $data['app_channel'] = $appChannel;
+            }
             
             // 执行添加
             if ($this->model->modContent($id, $data)) {
@@ -791,6 +877,7 @@ class ContentController extends Controller
             $this->assign('groups', model('admin.member.MemberGroup')->getSelect());
             $configs = model('admin.system.Config')->getList();
             $this->assign('configs', $configs);
+            $this->assign('app_channel_ready', $this->appChannelReady());
             $this->display('content/'.$template);
         }
     }

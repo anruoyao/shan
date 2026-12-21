@@ -263,7 +263,7 @@ function app_api_current_user($required = true)
             $row = $dsql->one("select t.id as token_id,t.expire_time,t.last_time,t.device,
                     m.id,m.ucode,m.username,m.nickname,m.headpic,m.gid,m.status,m.jinbi,m.score,
                     m.sign,m.validdate,m.mka,m.mka_date
-                from ay_app_token t inner join ay_member m on m.ucode=t.ucode
+                from ay_app_token t inner join ay_member m on m.ucode=t.ucode and m.id=t.uid
                 where t.token_hash='$hash' limit 1", 1);
             if ($row && intval($row['status']) === 1 && strtotime($row['expire_time']) >= time()) {
                 $user = $row;
@@ -308,14 +308,15 @@ function app_api_user_payload($user)
         'account_valid_until' => $user['validdate'],
         'vip_card' => intval($user['mka']),
         'vip_card_until' => $vipEnd ? date('Y-m-d H:i:s', $vipEnd) : '',
-        'buy_count' => $buy ? intval($buy['c']) : 0
+        'buy_count' => $buy ? intval($buy['c']) : 0,
+        'created_at' => (string) ($user['register_time'] ?? '')
     );
 }
 
 function app_api_dispatch()
 {
     $route = app_api_route();
-    if (strpos($route, 'author/') === 0 || $route === 'author') {
+    if (strpos($route, 'author/') === 0 || $route === 'author' || strpos($route, 'messages/') === 0) {
         // Includes unauthenticated, method-error and preflight responses.
         header('Cache-Control: private, no-store');
         header('Vary: Authorization, X-Token', false);
@@ -342,8 +343,14 @@ function app_api_dispatch()
         'author/overview' => 'app_api_author_overview',
         'author/books' => 'app_api_author_overview',
         'author/book' => 'app_api_author_book',
+        'author/book/delete' => 'app_api_author_book_delete',
         'author/chapter' => 'app_api_author_chapter',
         'author/chapter/delete' => 'app_api_author_chapter_delete',
+        'author/calendar' => 'app_api_author_calendar',
+        'author/metrics' => 'app_api_author_metrics',
+        'author/earnings' => 'app_api_author_earnings',
+        'messages/inbox' => 'app_api_messages_inbox',
+        'messages/read' => 'app_api_messages_read',
         'shelf/list' => 'app_api_shelf_list',
         'shelf/toggle' => 'app_api_shelf_toggle',
         'shelf/sync' => 'app_api_shelf_sync',

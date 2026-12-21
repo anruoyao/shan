@@ -233,6 +233,19 @@
                                         </select>
                                     </div>
                                 </div>
+                                {if([$app_channel_ready])}
+                                <div class="layui-form-item">
+                                    <label class="layui-form-label">App频道 <span class="layui-text-red">*</span></label>
+                                    <div class="layui-input-block">
+                                        <select name="app_channel" lay-verify="required">
+                                            <option value="">请选择 App 频道</option>
+                                            <option value="1">男频</option>
+                                            <option value="2">女频</option>
+                                        </select>
+                                        <div class="layui-form-mid layui-word-aux">未分配频道的作品不会出现在 App 男频或女频列表。</div>
+                                    </div>
+                                </div>
+                                {/if}
                                 <div class="layui-form-item">
                                     <label class="layui-form-label">书名 <span class="layui-text-red">*</span></label>
                                     <div class="layui-input-block">
@@ -502,6 +515,19 @@
                                         </select>
                                     </div>
                                 </div>
+                                {if([$app_channel_ready])}
+                                <div class="layui-form-item">
+                                    <label class="layui-form-label">App频道 <span class="layui-text-red">*</span></label>
+                                    <div class="layui-input-block">
+                                        <select name="app_channel" lay-verify="required">
+                                            <option value="">请选择 App 频道</option>
+                                            <option value="1" {if([$content->app_channel]==1)}selected="selected"{/if}>男频</option>
+                                            <option value="2" {if([$content->app_channel]==2)}selected="selected"{/if}>女频</option>
+                                        </select>
+                                        <div class="layui-form-mid layui-word-aux">未分配频道的作品不会出现在 App 男频或女频列表。</div>
+                                    </div>
+                                </div>
+                                {/if}
                                 <div class="layui-form-item">
                                     <label class="layui-form-label">书名 <span class="layui-text-red">*</span></label>
                                     <div class="layui-input-block">

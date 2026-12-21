@@ -175,7 +175,7 @@ function sh_wap_catalog_directory()
     return $items;
 }
 
-function sh_wap_catalog_recommendations($scode, $section, $limit = 20, $settings = null)
+function sh_wap_catalog_recommendations($scode, $section, $limit = 20, $settings = null, $appChannel = '')
 {
     global $dsql;
     $sections = sh_wap_catalog_sections();
@@ -183,6 +183,10 @@ function sh_wap_catalog_recommendations($scode, $section, $limit = 20, $settings
     if ($settings === null) $settings = sh_wap_catalog_settings($scode);
     $key = sh_wap_catalog_key($scode, $section);
     $where = sh_wap_catalog_scope($scode);
+    if ($appChannel !== '') {
+        require_once dirname(__DIR__, 2) . '/include/app-channel.fun.php';
+        $where .= ' and mcode=18' . sh_app_channel_scope_sql($appChannel);
+    }
     if ($section === 'serial') $where .= " and subtitle<>'1'";
     if (array_key_exists($key, $settings)) {
         try {
