@@ -1693,159 +1693,26 @@ function paysession($my=null,$ding=null,$je=null,$jb=null,$lx=null,$id=null){
 	}
 }
 function dycontent($dy=null,$id=null,$xid=null){
-	global $dsql,$pay_fn,$pay_xxx,$rmb2jinbi;
-	$uid=session('pboot_ucode');
-	if(!$uid){
+	if (!ctype_digit((string) $id) || ($xid && !ctype_digit((string) $xid))) {
 		return false;
 	}
-	if(($dy!='jf' && $dy!='jb') || !$id || !is_numeric($id)){
+	$id = (int) $id;
+	$xid = (int) $xid;
+	$result = sh_purchase_content((int) session('pboot_ucode'), (string) $dy, $id, $xid);
+	if ($result['status'] === 'already') {
+		$url = file_exists(ROOT_PATH.'/include/chapter_pbcode_xyz/index.php')
+			? ($xid ? pbcode('article', $xid) : pbcode('book', $id))
+			: pbcode('content', $id);
+		success('当前内容已经订阅过啦！', $url, 3);
+	}
+	if ($result['status'] !== 'purchased') {
 		return false;
 	}
-	$x=$dsql->one("select title,jinbi,jifen,gid,uid from ay_content where status=1 and id=$id limit 1",1);
-	$title=$x['title'];
-	$jinbi=$x['jinbi'];
-	$jifen=$x['jifen'];
-	$gid=$x['gid'];
-	$uid_=$x['uid'];
-	global $vip_all;
-    if(!$title || (!$gid && !$vip_all)){
-		return false;
-	}
-	$chargeGuard='';
-	if($xid){
-		if(!ctype_digit((string)$xid) || (int)$xid<1){
-			return false;
-		}
-		$xid=(int)$xid;
-		require_once __DIR__.'/chapter-publish.fun.php';
-		$publishFilter=sh_chapter_not_awaiting_publication_sql();
-		$chapterWhere="xid=$xid and id=$id and status<>0 and $publishFilter";
-		if(!$dsql->query("select xid from ay_article where $chapterWhere limit 1")->fetch_assoc()){
-			return false;
-		}
-		// 扣款写入时再确认，避免与章节关闭或撤回交错。
-		$chargeGuard="and exists (select 1 from ay_article where $chapterWhere)";
-	}else{
-		$xid=0;
-	}
-	$x=$dsql->one("select idx from ay_member_buy where uid=$uid and id=$id and (xid=$xid or xid=0) limit 1",1);
-	$idx=$x['idx'];
-	if($idx){
-		$x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';
-		if(file_exists($x)){
-			$url=pbcode('book',$id);
-        	if($xid){
-        		$url=pbcode('article',$xid);
-        	}
-		}else{
-			$url=pbcode('content',$id);
-		}
-
-		$x=$dsql->one("select idx,max_xid from ay_member_buy where id=$id and xid=0 and uid=$uid order by idx desc limit 1",1);
-		$idx=$x['idx'];
-		$max_xid=$x['max_xid'];
-		if($max_xid){
-			// 补订计费：按本书实际新增章节计数，不按全站章节号差（xid 全站自增会包含其他书）
-			$x=$dsql->one("select count(*) from ay_article where status=1 and id=$id and xid>$max_xid",1);
-			$new_chapters=$x['count(*)'];
-			if($new_chapters>0){
-				// 减去上次购买后又单独买过的章节
-				$x=$dsql->one("select count(*) from ay_member_buy where id=$id and uid=$uid and idx>$idx order by idx asc",1);
-				$count=$x['count(*)'];
-				$need_pay_chapter_num=$new_chapters-$count;
-				if(!$need_pay_chapter_num || $need_pay_chapter_num<0){
-					$need_pay_chapter_num=0;
-				}
-			}else{
-	            $x='当前内容已经订阅过啦！';
-	            success($x,$url,3);
-			}
-		}else{
-	        $x='当前内容已经订阅过啦！';
-	        success($x,$url,3);
-		}
-
-	}
-    global $chapter_jb,$free_chapter;
-    if($xid){
-    	$jinbi=$chapter_jb;
-    	$num_dy=1;
-    	$max_xid=0;
-    }else{
-        $x=$dsql->one("select count(*) from ay_article where status=1 and id=$id",1);
-        $count=$x['count(*)'];
-        $x=$dsql->one("select count(*) from ay_member_buy where id=$id and uid=$uid",1);
-        $count_=$x['count(*)'];
-        $num_dy=$count-$free_chapter-$count_;
-        if($need_pay_chapter_num){
-        	$num_dy=$need_pay_chapter_num;
-        }
-        $jinbi=$num_dy*$chapter_jb;
-
-        $x=$dsql->one("select xid from ay_article where status=1 and id=$id order by xid desc limit 1",1);
-        $max_xid=$x['xid'];
-    }
-	$time=get_datetime();
-	$x=$dsql->one("select score,jinbi from ay_member where status=1 and ucode=$uid limit 1",1);
-	$jifen_uid=$x['score'];
-	$jinbi_uid=$x['jinbi'];
-	if($dy=='jf'){
-		if($jifen_uid<$jifen){
-			return false;
-		}
-		$o=$dsql->amd("update ay_member set score=score-$jifen where ucode=$uid and status=1 and score>=$jifen $chargeGuard limit 1");
-		if(!$o){
-			return false;
-		}
-		$v="'$uid','$id','$xid','$jifen',0,'$time','$max_xid'";
-	}else{
-		if($jinbi<=0 || $jinbi_uid<$jinbi){
-			return false;
-		}
-		$o=$dsql->amd("update ay_member set jinbi=jinbi-$jinbi where ucode=$uid and status=1 and jinbi>=$jinbi $chargeGuard limit 1");
-		if(!$o){
-			return false;
-		}
-		$v="'$uid','$id','$xid','$jinbi',1,'$time','$max_xid'";
-
-		// 作者提成
-		if($uid_){
-			global $vip_to_author;
-			$x=floatval(rtrim($vip_to_author,'%'))/100;
-			$x=$jinbi*$x;
-			$jb=ceil($x);
-			if($jb<0){
-				$jb=0;
-			}
-			$dsql->amd("update ay_member set jinbi=jinbi+$jb where ucode=$uid_ limit 1");
-		}
-	}
-	$o=$dsql->amd("insert into ay_member_buy (uid,id,xid,jz,lx,create_time,max_xid) values ($v)");
-	if(!$o){
-		return false;
-	}
-	if($dy=='jb' && $uid_){
-		require_once ROOT_PATH.'/include/gf/monthly.php';
-		gf_monthly_record_subscription($dsql,$dsql->insertId(),$id,$uid_,$jinbi,$rmb2jinbi,$time,$uid);
-	}
-
-	// 订阅量
-	if($dy!='jf'){
-		$dsql->amd("update ay_content set num_dy=num_dy+$num_dy where id=$id limit 1");
-		if($xid){
-			$x=$dsql->one("select xid from ay_article force index(669977_net_six) where status=1 and id=$id order by xid asc limit $free_chapter,1",1);
-			$xid_=$x['xid'];
-			if($xid_==$xid){
-				$dsql->amd("update ay_content set num_dy_first=num_dy_first+1 where id=$id limit 1");
-			}
-		}else{
-			$dsql->amd("update ay_content set num_dy_first=num_dy_first+1 where id=$id limit 1");
-		}
-	}
-
-	$xxx=$id.'{697}'.$title.'{697}'.$jifen.'{697}'.$jinbi.'{697}'.$time;
-	return $xxx;
+	return implode('{697}', array($id, $result['title'], $result['book_score'], $result['coin_quote'], $result['time']));
 }
+
+require_once __DIR__.'/content-purchase.fun.php';
+
 function downfile($scode=null,$id=null,$type='txt'){
 	global $dsql,$pcbaseall,$HTTP_HOST,$lang;
 	$scode=strip_tags($scode);

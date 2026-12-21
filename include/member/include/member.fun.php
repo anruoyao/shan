@@ -1,5 +1,6 @@
 <?php
 global $uid,$my,$page,$QUERY_STRING_ARR,$is4wap;
+require_once dirname(__DIR__,2).'/book-contract-state.fun.php';
 $x=$_SERVER['QUERY_STRING'] ?? '';
 $memberPath=ltrim(defined('P') && P ? P : explode('&',$x,2)[0],'/');
 if(strpos($memberPath,'member/')!==0){
@@ -2053,13 +2054,7 @@ function memberdel($my=null,$id=null,$lc=null){
 
 function author_contract_table_exists(){
 	global $dsql;
-	$result=$dsql->query("SHOW TABLES LIKE 'ay_book_contract'");
-	if(is_object($result) && method_exists($result,'fetch_assoc')){
-		$row=$result->fetch_assoc();
-		if(method_exists($result,'free')) $result->free();
-		return is_array($row) && !empty($row);
-	}
-	return null;
+	return sh_book_contract_table_exists($dsql);
 }
 
 function author_work_contract_protected($status){
@@ -2859,11 +2854,12 @@ function yc_add_fun($uid,$book){
         sh_site_notice_error('数据有误！',-1,3);
     }
 
-    $member=$dsql->one("select sign,nickname from ay_member where ucode=$uid limit 1",1);
-    $time=get_datetime();
-    $sqlTitle=author_sql_text($title);
-    if($bookId){
-        $duplicate=$dsql->query("select xid from ay_article where id=$bookId and xtitle=$sqlTitle limit 1")->fetch_assoc();
+	$member=$dsql->one("select nickname from ay_member where ucode=$uid limit 1",1);
+	$time=get_datetime();
+	$sqlTitle=author_sql_text($title);
+	if($bookId){
+		$bookSigned=sh_book_contract_is_signed($dsql,$bookId,null,true);
+		$duplicate=$dsql->query("select xid from ay_article where id=$bookId and xtitle=$sqlTitle limit 1")->fetch_assoc();
         if($duplicate){
             $dsql->query('ROLLBACK');
             sh_site_notice_error('已存在相同标题！',-1,3);
@@ -2880,7 +2876,7 @@ function yc_add_fun($uid,$book){
             $publishAt=$scheduled->format('Y-m-d H:i:s');
         }
         // MyISAM 不支持事务回滚。预约入队前，章节不可审核或公开。
-        $status=$publishAt!==''?4:($member['sign']==3?1:2);
+		$status=$publishAt!==''?4:($bookSigned?1:2);
         $authorSay=trim(strip_tags(author_post_text('author_say')));
         $authorSay=str_replace(array("'",'"'),'',$authorSay);
         $sqlAuthorSay=author_sql_text(mb_substr($authorSay,0,500,'UTF-8'));
@@ -2908,7 +2904,7 @@ function yc_add_fun($uid,$book){
         $xid=$dsql->insertId();
         if($publishAt!==''){
             $sqlPublishAt=author_sql_text($publishAt);
-            $appointmentStatus=$member['sign']==3?3:2;
+			$appointmentStatus=$bookSigned?3:2;
             if(!$dsql->amd("insert into ay_member_add_update (xid,update_time) values ($xid,$sqlPublishAt)") ||
                 !$dsql->amd("update ay_article set status=$appointmentStatus where xid=$xid and status=4 limit 1")){
                 $dsql->query('ROLLBACK');
@@ -3000,10 +2996,10 @@ function yc_edit_fun($uid,$book,$chapter){
     $sqlTitle=author_sql_text($title);
     if($chapter){
         $xid=(int)$chapter['xid'];
-        $previous=$chapter['content'] ?? '';
-        $previousLength=author_stored_chapter_length($previous);
-        $member=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-        require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
+		$previous=$chapter['content'] ?? '';
+		$previousLength=author_stored_chapter_length($previous);
+		$bookSigned=sh_book_contract_is_signed($dsql,$bookId,null,true);
+		require_once dirname(__DIR__,2).'/chapter-publish.fun.php';
         $guard=sh_chapter_status_change_guard_sql('a');
         $now=get_datetime();
         $scheduleSubmitted=array_key_exists('ycupdate',$_POST);
@@ -3029,8 +3025,8 @@ function yc_edit_fun($uid,$book,$chapter){
         $status="case when a.status=4 then 4 else 2 end";
         if($scheduleSubmitted){
             // 多表 UPDATE 已把 q 列纳入目标表，不能在 SET 中再次子查询 q；前置校验已确认是活动预约。
-            $status=$member['sign']==3?'3':'2';
-        }elseif($member['sign']==3){
+			$status=$bookSigned?'3':'2';
+		}elseif($bookSigned){
             $validTime=sh_chapter_valid_appointment_time_sql();
             $status="case when a.status=4 then 4 when exists (
                 select 1 from ay_member_add_update q where q.xid=a.xid and q.update_time>'$now' and ($validTime)=1
@@ -3056,7 +3052,7 @@ function yc_edit_fun($uid,$book,$chapter){
             $target="a.xid=$xid and a.id=$bookId and c.uid=$uid and a.status in(2,3) and exists (select 1 from ay_member_add_update q where q.xid=a.xid and q.update_time=".author_sql_text((string)$scheduleRow['update_time']).")";
         }
         $publication='';
-        if($member['sign']==3 && sh_chapter_publication_ready($dsql)){
+		if($bookSigned && sh_chapter_publication_ready($dsql)){
             $publication="a.first_published_at=case when a.status<>1 and ($status)=1 then coalesce(a.first_published_at,'$now') else a.first_published_at end,";
         }
         $updated=sh_article_updated_at_ready($dsql)?"a.updated_at='$now',":'';

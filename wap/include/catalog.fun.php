@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__,2).'/include/book-contract-state.fun.php';
 if (!function_exists('sh_author_is_private')) {
     function sh_author_is_private($author) { return false; }
 }
@@ -147,8 +148,8 @@ function sh_wap_catalog_channel_categories($channel)
 
 function sh_wap_catalog_signed_scope()
 {
-    // 与作品详情页使用相同的作者签约状态。
-    return ' and exists (select 1 from ay_member m where m.ucode=ay_content.uid and m.sign=3)';
+    // 与作品详情页使用相同的当前作品签约状态。
+    return sh_book_contract_signed_scope_sql('ay_content', 'slave');
 }
 
 function sh_wap_catalog_directory()

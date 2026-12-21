@@ -111,7 +111,10 @@ class AuthorWorkProtectionFixtureDb
             });
             return new AuthorWorkProtectionFixtureResult($rows);
         }
-        if (preg_match('/^\s*show\s+tables\s+like\s+\'(ay_book_contract|ay_article)\'/i', $sql, $match)) {
+        if (stripos($sql, 'select 1 from information_schema.TABLES') === 0) {
+            return new AuthorWorkProtectionFixtureResult(array(array('1' => 1)));
+        }
+        if (preg_match('/^\s*show\s+tables\s+like\s+\'(ay_article)\'/i', $sql, $match)) {
             return new AuthorWorkProtectionFixtureResult(array(array($match[1] => $match[1])));
         }
         if (in_array($sql, array('START TRANSACTION', 'COMMIT', 'ROLLBACK'), true)) return true;

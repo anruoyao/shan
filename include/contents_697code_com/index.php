@@ -1,4 +1,5 @@
 <?php
+require_once ROOT_PATH.'/include/book-contract-state.fun.php';
 $pbstr='scode,name,id,xid,title,status,likes,oppose,author,ico,visits,update_time,subtitle,subscode,lastid,lasttitle,firstid,keywords,description,over,mcode,tip_,uid,qyxxx';
 $pbstr=explode(',',$pbstr);
 foreach($pbstr as $v){
@@ -116,9 +117,7 @@ if($scode!='none' && !is_numeric($scode) && is_numeric($id)){
 
 	$qyxxx='';
 	if($uid){
-		$x=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
-		$sign=$x['sign'];
-		if($sign==3){
+		if(sh_book_contract_is_signed($dsql,$id)){
 			$qyxxx='
 			<style>.Con_.jj .j_box .title h2{display: flex;align-items: center;}</style>
 			<span style="color:#f90303;display:flex;font-size:14px;align-items: center;">

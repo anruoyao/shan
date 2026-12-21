@@ -46,7 +46,7 @@ function gf_monthly_record_subscription($dsql, $buyIdx, $bookId, $authorUid, $co
 {
     static $eventTableReady = null;
     if ($eventTableReady === null) {
-        $eventTableReady = !empty($dsql->one("SHOW TABLES LIKE 'ay_gf_subscription_event'", 1));
+        $eventTableReady = (bool) $dsql->query("SHOW TABLES LIKE 'ay_gf_subscription_event'", 'master', null, true)->fetch_assoc();
     }
     $buyIdx = intval($buyIdx);
     $bookId = intval($bookId);
@@ -61,7 +61,7 @@ function gf_monthly_record_subscription($dsql, $buyIdx, $bookId, $authorUid, $co
     $rateSql = number_format($coinRate, 6, '.', '');
     $grossRmb = number_format($coinAmount / $coinRate, 8, '.', '');
     $createTime = escape_string($createTime);
-    return $dsql->amd("INSERT IGNORE INTO ay_gf_subscription_event (buy_idx,book_id,author_uid,coin_amount,coin_rate,gross_rmb,create_time) VALUES ($buyIdx,$bookId,$authorUid,$coinAmount,'$rateSql','$grossRmb','$createTime')");
+    return $dsql->amd("INSERT IGNORE INTO ay_gf_subscription_event (buy_idx,book_id,author_uid,coin_amount,coin_rate,gross_rmb,create_time) VALUES ($buyIdx,$bookId,$authorUid,$coinAmount,'$rateSql','$grossRmb','$createTime')", null, true);
 }
 
 function gf_monthly_channel_fields($dsql)

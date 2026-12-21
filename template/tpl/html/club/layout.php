@@ -23,7 +23,6 @@ $clubHeaderUnread = max(0, (int) ($data['notificationUnreadCount'] ?? 0));
     <header class="club-header">
         <div class="club-wrap club-header-inner">
             <a class="club-brand" href="/" aria-label="山海书盟首页">
-                <span class="club-brand-mark" aria-hidden="true">山</span>
                 <strong>山海书盟</strong>
             </a>
             <nav class="club-channel-tabs" aria-label="书友圈频道">

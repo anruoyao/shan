@@ -337,8 +337,9 @@ namespace {
         'ay_content' => "id int primary key,uid int,ucode int default 0,title varchar(80),status tinyint default 1,scode int default 1,zt varchar(20) default '',ico varchar(80) default '',gid int default 1,gtype int default 4,jinbi int default 0,jifen int default 0,num_zs_month varchar(30) default '',subscode int default 0,update_time datetime,mcode int default 18,author varchar(80) default '',description varchar(255) default '',visits int default 0,pics varchar(80) default '',num_dy int default 0,num_dy_first int default 0",
         'ay_content_sort' => 'id int primary key,scode int,status tinyint,name varchar(80)',
         'ay_member' => 'ucode int primary key,sign tinyint,nickname varchar(150),status tinyint default 1,score int default 30,jinbi int default 50,read_xxx int default 0',
-        'ay_member_buy' => 'idx int auto_increment primary key,uid int,id int,xid int,jz int,lx int,create_time datetime,max_xid int',
-        'ay_ztlist' => 'id int primary key,zt varchar(20)',
+         'ay_member_buy' => 'idx int auto_increment primary key,uid int,id int,xid int,jz int,lx int,create_time datetime,max_xid int',
+         'ay_book_contract' => "id int auto_increment primary key,book_id int not null,status varchar(24) not null,key idx_book_contract_book (book_id,id)",
+         'ay_ztlist' => 'id int primary key,zt varchar(20)',
     );
     check($dsql->all('show tables') === array(), '测试数据库必须为空');
     $created = array();
@@ -351,8 +352,9 @@ namespace {
         $due = '2030-01-01 10:00:00';
         $later = '2030-01-01 11:00:00';
         $dsql->query("insert into ay_content (id,uid,title,zt,update_time,jinbi,jifen) values
-            (1,5,'Test book','','$fixtureNow',10,4),(11,5,'Topic sentinel',',9,','$fixtureNow',0,0),
+            (1,5,'Test book','','$fixtureNow',10,4),(2,5,'Per-book signed','','$fixtureNow',10,4),(11,5,'Topic sentinel',',9,','$fixtureNow',0,0),
             (12,5,'Old topic behavior',',8,','$fixtureNow',10,4),(31,0,'Paid fixture','','$fixtureNow',10,4)");
+        $dsql->query("insert into ay_book_contract (book_id,status) values (2,'signed')");
         $dsql->query("insert into ay_member (ucode,sign,nickname) values (5,3,'Author fixture'),(6,0,'Reader fixture')");
         $dsql->query("insert into ay_content_sort values (1,1,1,'Fixture category')");
         $dsql->query("insert into ay_article (xid,id,xtitle,content,status) values
@@ -526,6 +528,24 @@ namespace {
         $fixtureNow = '2030-01-01 12:00:00';
         check(sh_chapter_run_publish_job(new ChapterTestPublishJobDatabase(), $fixtureNow) === array($new) && chapter_status($new) === 1, '签约作者预约章节未在到时自动发布');
         $dsql->amd('update ay_member set sign=2 where ucode=5');
+        $book2 = $dsql->one('select * from ay_content where id=2');
+        $_POST = array('yctitle' => 'Single-book signed immediate', 'yccontent' => 'FIXTURE_BODY single-book immediate', 'ycscode' => '1', 'ycid' => '2');
+        action(static function () use ($book2) { yc_add_fun(5, $book2); }, 'success');
+        $singleBookImmediate = (int)$dsql->one("select xid from ay_article where xtitle='Single-book signed immediate'")['xid'];
+        check(chapter_status($singleBookImmediate) === 1, '单书签约且作者 sign=2 时新章应免审');
+        $_POST = array('yctitle' => 'Single-book signed appointment', 'yccontent' => 'FIXTURE_BODY single-book appointment', 'ycscode' => '1', 'ycid' => '2', 'ycupdate' => '2030-01-01 14:00');
+        action(static function () use ($book2) { yc_add_fun(5, $book2); }, 'success');
+        $singleBookAppointment = (int)$dsql->one("select xid from ay_article where xtitle='Single-book signed appointment'")['xid'];
+        check(chapter_status($singleBookAppointment) === 3, '单书签约且作者 sign=2 时预约章应进入待发布');
+        $dsql->query("insert into ay_article (id,xtitle,content,status,pmk,wmk,ts,errid,cjid) values (2,'Single-book signed edit','FIXTURE_BODY single-book edit',2,0,0,0,0,0)");
+        $singleBookEdit = $dsql->one("select * from ay_article where xtitle='Single-book signed edit'");
+        edit_chapter($book2, (int)$singleBookEdit['xid']);
+        check(chapter_status((int)$singleBookEdit['xid']) === 1, '单书签约且作者 sign=2 时改稿应免审');
+        $dsql->query("insert into ay_book_contract (book_id,status) values (2,'cancelled')");
+        $_POST = array('yctitle' => 'Single-book cancelled', 'yccontent' => 'FIXTURE_BODY single-book cancelled', 'ycscode' => '1', 'ycid' => '2');
+        action(static function () use ($book2) { yc_add_fun(5, $book2); }, 'success');
+        $singleBookCancelled = (int)$dsql->one("select xid from ay_article where xtitle='Single-book cancelled'")['xid'];
+        check(chapter_status($singleBookCancelled) === 2, '取消最新单书合同后新章必须回到待审');
         $_POST = array('yctitle' => 'Ordinary appointment', 'yccontent' => 'FIXTURE_BODY ordinary appointment', 'ycscode' => '1', 'ycid' => '1', 'ycupdate' => '2030-01-01 13:00');
         action(static function () use ($before) { yc_add_fun(5, $before); }, 'success');
         $ordinaryAppointment = (int)$dsql->one("select xid from ay_article where xtitle='Ordinary appointment'")['xid'];

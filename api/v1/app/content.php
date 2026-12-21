@@ -4,6 +4,7 @@
  * 分类与频道规则直接复用 WAP 现有函数，保持与站点展示一致。
  */
 defined('IS_INDEX') || exit('Forbidden');
+require_once ROOT_PATH . '/include/book-contract-state.fun.php';
 
 function app_api_book_card($row, $categories = null)
 {
@@ -12,13 +13,13 @@ function app_api_book_card($row, $categories = null)
         $categories = sh_wap_catalog_categories();
     }
     $scode = intval(isset($row['scode']) ? $row['scode'] : 0);
-    $tags = preg_split('/[\s,，、|]+/u', app_api_text(isset($row['tags']) ? $row['tags'] : ''), -1, PREG_SPLIT_NO_EMPTY);
+    $tags = preg_split('/[\s,，、|]+/u', app_api_book_metadata_text($row['tags'] ?? ''), -1, PREG_SPLIT_NO_EMPTY);
     return array(
         'id' => intval($row['id']),
-        'title' => app_api_text(isset($row['title']) ? $row['title'] : ''),
+        'title' => app_api_book_metadata_text($row['title'] ?? ''),
         'author' => sh_public_author_name(app_api_text(isset($row['author']) ? $row['author'] : '')),
         'cover' => app_api_cover(isset($row['ico']) ? $row['ico'] : ''),
-        'description' => app_api_text(isset($row['description']) ? $row['description'] : '', 120),
+        'description' => app_api_book_metadata_text($row['description'] ?? '', 120),
         'category_id' => $scode,
         'category' => isset($categories[$scode]) ? $categories[$scode]['name'] : '',
         'state' => intval(isset($row['subtitle']) ? $row['subtitle'] : 0) === 1 ? '完结' : '连载',
@@ -320,7 +321,7 @@ function app_api_book()
 
     $categories = sh_wap_catalog_categories();
     $card = app_api_book_card($book, $categories);
-    $card['description'] = app_api_text($book['description'] ?? '');
+    $card['description'] = app_api_book_metadata_text($book['description'] ?? '');
     $count = $dsql->one("select count(*) as c from ay_article where status=1 and id=$id", 1);
     $chapterCount = $count ? intval($count['c']) : 0;
     $first = $dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid asc limit 1", 1);
@@ -334,15 +335,21 @@ function app_api_book()
     $shelved = false;
     $boughtFull = false;
     $readXid = 0;
-    $boughtCount = 0;
+    $fullPrice = $paidBook ? max(0, $chapterCount - $freeChapters) * $chapterPrice : 0;
     if ($user) {
         $ucode = intval($user['ucode']);
         $row = $dsql->one("select id from ay_member_stow where uid=$ucode and id=$id limit 1", 1);
         $shelved = (bool) $row;
-        $row = $dsql->one("select idx from ay_member_buy where uid=$ucode and id=$id and xid=0 limit 1", 1);
-        $boughtFull = (bool) $row;
-        $row = $dsql->one("select count(*) as c from ay_member_buy where uid=$ucode and id=$id", 1);
-        $boughtCount = $row ? intval($row['c']) : 0;
+        if ($paidBook) {
+            $last = $dsql->one(sh_purchase_full_coverage_sql($ucode, $id), 1);
+            $hasFullPurchase = isset($last['max_xid']);
+            $covered = (int) ($last['max_xid'] ?? 0);
+            $quote = ($hasFullPurchase && !$covered) ? array('c' => 0)
+                : $dsql->one(sh_purchase_full_quote_sql($ucode, $id, max(0, $freeChapters), $covered), 1);
+            $remaining = (int) ($quote['c'] ?? 0);
+            $fullPrice = $remaining * $chapterPrice;
+            $boughtFull = $hasFullPurchase && !$remaining;
+        }
         require_once ROOT_PATH . '/include/reading-progress.fun.php';
         if (sh_reading_progress_ready($dsql)) {
             $position = sh_reading_progress_get($dsql, $ucode, $id);
@@ -353,15 +360,11 @@ function app_api_book()
         }
     }
 
-    $fullPrice = ($paidBook && !$boughtFull)
-        ? max(0, $chapterCount - $freeChapters - $boughtCount) * $chapterPrice
-        : 0;
-
     $card['chapter_count'] = $chapterCount;
-    $card['first_chapter'] = $first ? array('chapter_id' => intval($first['xid']), 'title' => app_api_text($first['xtitle'])) : null;
+    $card['first_chapter'] = $first ? array('chapter_id' => intval($first['xid']), 'title' => app_api_book_metadata_text($first['xtitle'])) : null;
     $card['latest_chapter'] = $latest ? array(
         'chapter_id' => intval($latest['xid']),
-        'title' => app_api_text($latest['xtitle']),
+        'title' => app_api_book_metadata_text($latest['xtitle']),
         'update_time' => $book['update_time']
     ) : null;
     $card['paid_book'] = $paidBook;
@@ -376,8 +379,7 @@ function app_api_book()
     $card['support'] = sh_score_ticket_book_support($dsql, $id);
 
     $ownerId = intval($book['uid'] ?? 0);
-    $owner = $ownerId ? $dsql->one("select sign from ay_member where ucode=$ownerId limit 1", 1) : null;
-    $card['signed'] = $owner && intval($owner['sign'] ?? 0) === 3;
+    $card['signed'] = $ownerId && sh_book_contract_is_signed($dsql, $id);
     require_once ROOT_PATH . '/wap/include/book-detail.fun.php';
     $detail = sh_wap_book_detail_data($id, $ownerId, $card['author']);
     $card['characters'] = $detail['characters'];
@@ -385,7 +387,20 @@ function app_api_book()
     $card['author_bio'] = $detail['author_bio'];
     $card['author_book_count'] = $detail['author_count'];
     $card['author_books'] = app_api_book_cards($detail['author_books'], $categories);
-    $card['editor_name'] = $detail['editor']['name'] ?? '';
+    // 公开目录优先。App 按配置回退到作品绑定的后台姓名，但不读取登录名。
+    // WAP 保持只使用公开目录；后台姓名不代表该责编已在公开目录启用展示。
+    $editorName = trim((string) ($detail['editor']['name'] ?? ''));
+    if ($editorName === '') {
+        $editorCode = intval($book['ucode'] ?? 0);
+        if ($editorCode > 0) {
+            $editorRow = $dsql->one(
+                "select realname from ay_user where ucode=$editorCode limit 1",
+                1
+            );
+            $editorName = app_api_text($editorRow['realname'] ?? '');
+        }
+    }
+    $card['editor_name'] = $editorName;
     $card['team_name'] = $detail['team']['name'] ?? '';
 
     app_api_ok($card);
@@ -422,13 +437,16 @@ function app_api_catalog()
     $freeChapters = intval($free_chapter);
     $boughtXids = array();
     $boughtAll = false;
+    $boughtThrough = 0;
     $user = app_api_current_user(false);
     if ($user) {
         $ucode = intval($user['ucode']);
-        foreach ((array) $dsql->all("select xid from ay_member_buy where uid=$ucode and id=$id", 1) as $buy) {
+        foreach ((array) $dsql->all("select xid,max_xid from ay_member_buy where uid=$ucode and id=$id", 1) as $buy) {
             $xid = intval($buy['xid']);
             if ($xid === 0) {
-                $boughtAll = true;
+                $maxXid = (int) $buy['max_xid'];
+                $boughtAll = $boughtAll || $maxXid === 0;
+                $boughtThrough = max($boughtThrough, $maxXid);
             } else {
                 $boughtXids[$xid] = true;
             }
@@ -442,17 +460,17 @@ function app_api_catalog()
         $xid = intval($row['xid']);
         $chapters[] = array(
             'id' => $xid,
-            'title' => app_api_text($row['xtitle']),
+            'title' => app_api_book_metadata_text($row['xtitle']),
             'index' => $index,
             'is_free' => !$paidBook || $index <= $freeChapters,
-            'bought' => $boughtAll || isset($boughtXids[$xid]),
+            'bought' => $boughtAll || $xid <= $boughtThrough || isset($boughtXids[$xid]),
             'update_time' => $book['update_time']
         );
     }
 
     app_api_ok(array(
         'book_id' => $id,
-        'title' => app_api_text($book['title']),
+        'title' => app_api_book_metadata_text($book['title']),
         'list' => $chapters,
         'total' => $total,
         'page' => $page,
@@ -502,7 +520,7 @@ function app_api_chapter_payload($xid, $includeNavigation = true)
     $bought = false;
     if ($user) {
         $ucode = intval($user['ucode']);
-        $row = $dsql->one("select idx from ay_member_buy where uid=$ucode and id=$bookId and (xid=$xid or xid=0) limit 1", 1);
+        $row = $dsql->one('select idx from ay_member_buy where '.sh_purchase_chapter_where($ucode, $bookId, $xid).' limit 1', 1);
         $bought = (bool) $row;
     }
 
@@ -560,9 +578,9 @@ function app_api_chapter_payload($xid, $includeNavigation = true)
 
     return array(
         'book_id' => $bookId,
-        'book_title' => app_api_text($book['title']),
+        'book_title' => app_api_book_metadata_text($book['title']),
         'chapter_id' => $xid,
-        'chapter_title' => app_api_text($article['xtitle']),
+        'chapter_title' => app_api_book_metadata_text($article['xtitle']),
         'content' => $final,
         'locked' => $locked,
         'reason' => $reason,

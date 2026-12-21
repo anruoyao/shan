@@ -120,6 +120,20 @@ function app_api_text($value, $limit = 0)
     return $value;
 }
 
+// These HTML5 entities stay escaped through legacy decode_string(), because
+// some web templates still print that function's result directly into HTML.
+const APP_API_LITERAL_METADATA_ENTITIES = array(
+    '&' => '&AMP;', '<' => '&LT;', '>' => '&GT;', '"' => '&QUOT;', "'" => '&apos;', '\\' => '&bsol;'
+);
+
+function app_api_book_metadata_text($value, $limit = 0)
+{
+    // Decode one legacy storage layer and return plain text to JSON clients.
+    // Do not reverse-escape here: `&amp;` may itself be literal user prose.
+    $value = app_api_text(html_entity_decode((string) $value, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    return $limit > 0 ? mb_substr($value, 0, $limit, 'UTF-8') : $value;
+}
+
 function app_api_cover($value)
 {
     return ico((string) $value, 1);
@@ -300,6 +314,12 @@ function app_api_user_payload($user)
 
 function app_api_dispatch()
 {
+    $route = app_api_route();
+    if (strpos($route, 'author/') === 0 || $route === 'author') {
+        // Includes unauthenticated, method-error and preflight responses.
+        header('Cache-Control: private, no-store');
+        header('Vary: Authorization, X-Token', false);
+    }
     app_api_cors();
     $routes = array(
         'ping' => 'app_api_ping',
@@ -317,6 +337,13 @@ function app_api_dispatch()
         'catalog' => 'app_api_catalog',
         'chapter' => 'app_api_chapter',
         'chapter/paragraph-comments' => 'app_api_paragraph_comments',
+        'club/feed' => 'app_api_club_feed',
+        'club/topic' => 'app_api_club_topic',
+        'author/overview' => 'app_api_author_overview',
+        'author/books' => 'app_api_author_overview',
+        'author/book' => 'app_api_author_book',
+        'author/chapter' => 'app_api_author_chapter',
+        'author/chapter/delete' => 'app_api_author_chapter_delete',
         'shelf/list' => 'app_api_shelf_list',
         'shelf/toggle' => 'app_api_shelf_toggle',
         'shelf/sync' => 'app_api_shelf_sync',
@@ -336,7 +363,6 @@ function app_api_dispatch()
         'pay/return' => 'app_api_pay_return',
         'app/version' => 'app_api_app_version'
     );
-    $route = app_api_route();
     if ($route === '') {
         $route = 'ping';
     }

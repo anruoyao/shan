@@ -130,7 +130,13 @@ class Mysqli implements Builder
                     }
                     $this->slave = $this->conn($cfg);
                 }
-                $result = $this->slave->query($sql) or $this->error($sql, 'slave');
+                $result = $this->slave->query($sql);
+                if ($result === false) {
+                    // Read-side callers that need fail-closed handling can opt
+                    // into an exception instead of the legacy exit() path.
+                    if ($throwOnWriteError) throw new \RuntimeException('Database read failed.');
+                    $this->error($sql, 'slave');
+                }
                 break;
         }
         return $result;
@@ -280,4 +286,3 @@ class Mysqli implements Builder
         error('执行SQL发生错误！' . $err);
     }
 }
-

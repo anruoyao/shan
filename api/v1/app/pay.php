@@ -93,106 +93,57 @@ function app_api_pay_status()
 
 function app_api_pay_subscribe()
 {
-    global $dsql, $chapter_jb, $free_chapter, $vip_all;
-
     $user = app_api_current_user(true);
     app_api_require_post();
 
-    $bookId = app_api_int('book_id');
-    if (!$bookId) {
-        $bookId = app_api_int('bookId');
-    }
-    $xid = app_api_int('chapter_id');
-    if (!$xid) {
-        $xid = app_api_int('chapterId');
-    }
-    if ($bookId <= 0) {
+    $book = app_api_input('book_id', app_api_input('bookId'));
+    $bookId = (is_int($book) || is_string($book)) ? filter_var($book, FILTER_VALIDATE_INT) : false;
+    if (!$bookId || $bookId < 0) {
         app_api_fail(400, '缺少作品ID');
     }
+    // Only an omitted or explicit zero chapter ID requests a full-book purchase.
+    $chapter = app_api_input('chapter_id', app_api_input('chapterId', 0));
+    $xid = (is_int($chapter) || is_string($chapter)) ? filter_var($chapter, FILTER_VALIDATE_INT) : false;
+    if ($xid === false || $xid < 0) {
+        app_api_fail(400, '章节ID无效');
+    }
 
-    $book = $dsql->one("select id,title,gid from ay_content where status=1 and id=$bookId limit 1", 1);
-    if (!$book) {
+    $result = sh_purchase_content((int) $user['ucode'], 'jb', $bookId, $xid, true);
+    $status = $result['status'];
+    if ($status === 'missing_book') {
         app_api_fail(404, '作品不存在');
     }
-    $ucode = intval($user['ucode']);
-    $balance = intval($user['jinbi']);
-
-    if (!$xid) {
-        $xid = 0;
-    } else {
-        $chapter = $dsql->one("select xid from ay_article where xid=$xid and id=$bookId and status=1 limit 1", 1);
-        if (!$chapter) {
-            app_api_fail(404, '章节不存在');
-        }
+    if ($status === 'missing_chapter') {
+        app_api_fail(404, '章节不存在');
     }
-
-    $paidBook = intval($book['gid']) > 0 || $vip_all !== '';
-    if (!$paidBook) {
-        app_api_ok(array('already' => true, 'free' => true, 'balance' => $balance), '本书免费阅读');
+    if ($status === 'retry') {
+        app_api_fail(503, '暂时无法订阅，请稍后重试');
     }
-
-    $count = $dsql->one("select count(*) as c from ay_article where status=1 and id=$bookId", 1);
-    $chapterCount = $count ? intval($count['c']) : 0;
-    $needChapters = 0;
-
-    if ($xid) {
-        $own = $dsql->one("select idx from ay_member_buy where uid=$ucode and id=$bookId and (xid=$xid or xid=0) limit 1", 1);
-        if ($own) {
-            app_api_ok(array('already' => true, 'balance' => $balance), '本章已订阅');
-        }
-        // 免费章节直接返回，避免误扣金币
-        $position = $dsql->one("select count(*) as c from ay_article where status=1 and id=$bookId and xid<=$xid", 1);
-        if ($position && intval($position['c']) <= intval($free_chapter)) {
-            app_api_ok(array('already' => true, 'free' => true, 'balance' => $balance), '免费章节无需订阅');
-        }
-        $needChapters = 1;
-    } else {
-        $last = $dsql->one("select idx,max_xid from ay_member_buy where id=$bookId and xid=0 and uid=$ucode order by idx desc limit 1", 1);
-        if ($last) {
-            $maxXid = intval($last['max_xid']);
-            if (!$maxXid) {
-                app_api_ok(array('already' => true, 'balance' => $balance), '当前内容已经订阅过啦');
-            }
-            $newCount = $dsql->one("select count(*) as c from ay_article where status=1 and id=$bookId and xid>$maxXid", 1);
-            if (!$newCount || intval($newCount['c']) <= 0) {
-                app_api_ok(array('already' => true, 'balance' => $balance), '当前内容已经订阅过啦');
-            }
-            $extra = $dsql->one("select count(*) as c from ay_member_buy where id=$bookId and uid=$ucode and idx>" . intval($last['idx']), 1);
-            $needChapters = intval($newCount['c']) - ($extra ? intval($extra['c']) : 0);
-            if ($needChapters <= 0) {
-                app_api_ok(array('already' => true, 'balance' => $balance), '当前内容已经订阅过啦');
-            }
-        } else {
-            $bought = $dsql->one("select count(*) as c from ay_member_buy where id=$bookId and uid=$ucode", 1);
-            $needChapters = max(0, $chapterCount - intval($free_chapter) - ($bought ? intval($bought['c']) : 0));
-            if ($needChapters <= 0) {
-                app_api_ok(array('already' => true, 'balance' => $balance), '当前内容已经订阅过啦');
-            }
-        }
+    if ($status === 'free_book' || $status === 'free_chapter') {
+        app_api_ok(array('already' => true, 'free' => true, 'balance' => $result['balance']),
+            $status === 'free_book' ? '本书免费阅读' : '免费章节无需订阅');
     }
-
-    $needJinbi = $needChapters * intval($chapter_jb);
-    $result = dycontent('jb', $bookId, $xid);
-    if ($result === false) {
+    if ($status === 'already') {
+        app_api_ok(array('already' => true, 'balance' => $result['balance']), $xid ? '本章已订阅' : '当前内容已经订阅过啦');
+    }
+    if ($status !== 'purchased') {
         app_api_fail(402, '金币不足或本书暂不可订阅', array(
-            'balance' => $balance,
-            'need_jinbi' => $needJinbi,
+            'balance' => $result['balance'] ?? (int) $user['jinbi'],
+            'need_jinbi' => $result['jinbi_cost'] ?? 0,
             'message' => '请先充值金币后再订阅'
         ));
     }
 
-    $parts = explode('{697}', (string) $result);
-    $fresh = $dsql->one("select jinbi,score from ay_member where ucode=$ucode limit 1", 1);
     app_api_ok(array(
         'already' => false,
         'book_id' => $bookId,
         'chapter_id' => $xid,
-        'title' => isset($parts[1]) ? app_api_text($parts[1]) : app_api_text($book['title']),
-        'jinbi_cost' => isset($parts[3]) ? intval($parts[3]) : $needJinbi,
-        'score_cost' => isset($parts[2]) ? intval($parts[2]) : 0,
-        'balance' => $fresh ? intval($fresh['jinbi']) : 0,
-        'score_balance' => $fresh ? intval($fresh['score']) : 0,
-        'time' => isset($parts[4]) ? $parts[4] : ''
+        'title' => app_api_text($result['title']),
+        'jinbi_cost' => $result['jinbi_cost'],
+        'score_cost' => $result['score_cost'],
+        'balance' => $result['balance'],
+        'score_balance' => $result['score_balance'],
+        'time' => $result['time']
     ), '订阅成功');
 }
 
