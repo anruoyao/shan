@@ -34,6 +34,7 @@ assert_author_api(app_api_author_legacy_draft_key(123, 456, 7) === md5('legacy-a
 expect_author_error(400, function () { app_api_author_draft_create_key('draft-title-as-id'); });
 assert_author_api(app_api_author_draft_revision(0) === 0, 'Draft revision zero');
 assert_author_api(app_api_author_draft_revision(null, true) === null, 'Optional draft revision');
+assert_author_api(app_api_author_draft_version(array(), array('revision' => 3)) === 3, 'Legacy promotion uses the current Web revision');
 expect_author_error(400, function () { app_api_author_draft_revision('1 or 1=1'); });
 $draftRow = app_api_author_draft_row(array(
     'id' => 4294967296, 'uid' => 123, 'book_id' => 456,

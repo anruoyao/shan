@@ -139,6 +139,13 @@ function app_api_author_draft_matches_revision($uid, $bookId, string $key, int $
     return $expectedRevision === 0;
 }
 
+function app_api_author_draft_version(array $current, array $legacy): int
+{
+    if ($current) return (int) ($current['revision'] ?? 0);
+    if ($legacy) return (int) ($legacy['revision'] ?? 0);
+    return 0;
+}
+
 function app_api_author_drafts_mutate($uid, $user): array
 {
     global $dsql;
@@ -204,7 +211,7 @@ function app_api_author_drafts_mutate($uid, $user): array
     }
     $expectedRevision = app_api_author_draft_revision($body['expected_revision']);
     $legacy = $current ? array() : app_api_author_legacy_draft_find($uid, $bookId, $key, true);
-    $actualRevision = $current ? (int) ($current['revision'] ?? 0) : ($legacy ? 1 : 0);
+    $actualRevision = app_api_author_draft_version($current, $legacy);
     $title = app_api_author_string($body['title'] ?? null, '章节标题', 255);
     $content = app_api_author_string($body['content'] ?? null, '章节正文', 50000, true, true);
     $say = app_api_author_string($body['author_say'] ?? '', '作者的话', 500, false, true);
