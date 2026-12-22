@@ -99,8 +99,35 @@ function author_require_chapter($uid,$bookId,$xid,$forUpdate=false){
 function author_draft_picker_ready(){
     global $dsql;
     static $ready;
-    if($ready===null){
+    if($ready!==true){
         $ready=PHP_INT_SIZE>=8 && (bool)$dsql->query("select 1 from information_schema.COLUMNS where TABLE_SCHEMA=DATABASE() and TABLE_NAME='ay_author_draft' and COLUMN_NAME='picker_muted' and exists (select 1 from information_schema.TABLES where TABLE_SCHEMA=DATABASE() and TABLE_NAME='ay_author_chapter_draft')")->fetch_assoc();
+    }
+    return $ready;
+}
+
+function author_draft_revision_ready(){
+    global $dsql;
+    static $ready;
+    if($ready!==true){
+        $ready=(bool)$dsql->query("select 1 from information_schema.COLUMNS where TABLE_SCHEMA=DATABASE() and TABLE_NAME='ay_author_chapter_draft' and COLUMN_NAME='revision'")->fetch_assoc();
+    }
+    return $ready;
+}
+
+function author_draft_legacy_revision_ready(){
+    global $dsql;
+    static $ready;
+    if($ready!==true){
+        $ready=(bool)$dsql->query("select 1 from information_schema.COLUMNS where TABLE_SCHEMA=DATABASE() and TABLE_NAME='ay_author_draft' and COLUMN_NAME='revision'")->fetch_assoc();
+    }
+    return $ready;
+}
+
+function author_draft_body_format_ready(){
+    global $dsql;
+    static $ready;
+    if($ready!==true){
+        $ready=(bool)$dsql->query("select 1 from information_schema.COLUMNS where TABLE_SCHEMA=DATABASE() and TABLE_NAME='ay_author_chapter_draft' and COLUMN_NAME='body_format'")->fetch_assoc();
     }
     return $ready;
 }
@@ -114,7 +141,7 @@ function author_draft_create_key_valid($key){
     return is_string($key) && preg_match('/\A[0-9a-f]{32}\z/D',$key);
 }
 
-function author_draft_save($uid,$bookId,$xid,$title,$content,$authorSay='',$draftId=0,$createKey=''){
+function author_draft_save($uid,$bookId,$xid,$title,$content,$authorSay='',$draftId=0,$createKey='',$expectedRevision=null){
     global $dsql;
     $uid=author_object_id($uid);
     $bookId=author_object_id($bookId);
@@ -122,22 +149,54 @@ function author_draft_save($uid,$bookId,$xid,$title,$content,$authorSay='',$draf
     if(($draftId && !author_object_id($draftId)) || !$uid || !$bookId || trim($title)==='' || trim($content)==='') return false;
     $draftId=author_object_id($draftId);
     $now=get_datetime();
-    $sqlTitle=author_sql_text(mb_substr(trim(strip_tags($title)),0,255,'UTF-8'));
+    $cleanTitle=mb_substr(trim(strip_tags($title)),0,255,'UTF-8');
+    $cleanSay=mb_substr(trim(strip_tags($authorSay)),0,500,'UTF-8');
+    $sqlTitle=author_sql_text($cleanTitle);
     $sqlContent=author_sql_text($content);
-    $sqlSay=author_sql_text(mb_substr(trim(strip_tags($authorSay)),0,500,'UTF-8'));
+    $sqlSay=author_sql_text($cleanSay);
     if($draftId){
         $table=author_draft_table($draftId);
         if(!$table || ($table==='ay_author_chapter_draft' && $xid)) return false;
         $scope="id=$draftId and uid=$uid and book_id=$bookId";
         if($table==='ay_author_draft') $scope.=" and xid=$xid";
-        $changed=$dsql->amd("update $table set title=$sqlTitle,content=$sqlContent,author_say=$sqlSay,updated_at='$now' where $scope");
+        $revisionReady=$table==='ay_author_chapter_draft'?author_draft_revision_ready():author_draft_legacy_revision_ready();
+        $bodyFormatReady=$table==='ay_author_chapter_draft' && author_draft_body_format_ready();
+        if($revisionReady && $expectedRevision===null) return false;
+        $optimistic=$revisionReady && $expectedRevision!==null;
+        if($optimistic) $scope.=' and revision='.(int)$expectedRevision;
+        $revisionSet=$revisionReady?',revision=revision+1':'';
+        $bodyFormatSet=$bodyFormatReady?',body_format=0':'';
+        $changed=$dsql->amd("update $table set title=$sqlTitle,content=$sqlContent,author_say=$sqlSay,updated_at='$now'$revisionSet$bodyFormatSet where $scope");
+        if($optimistic && !$changed) return false;
         // 同一秒内重复保存相同内容时，受影响行数也可能为零。
         return $changed || $dsql->query("select id from $table where $scope")->fetch_assoc() ? $draftId : false;
     }
     if($createKey!==''){
         if($xid || !author_draft_create_key_valid($createKey) || !author_draft_picker_ready()) return false;
+        $revisionReady=author_draft_revision_ready();
+        if($revisionReady && $expectedRevision===null) return false;
         $sqlKey=author_sql_text($createKey);
-        $dsql->amd("insert into ay_author_chapter_draft (uid,book_id,create_key,title,content,author_say,updated_at,created_at) values ($uid,$bookId,$sqlKey,$sqlTitle,$sqlContent,$sqlSay,'$now','$now') on duplicate key update id=LAST_INSERT_ID(id),title=values(title),content=values(content),author_say=values(author_say),updated_at=values(updated_at)");
+        $bodyFormatReady=author_draft_body_format_ready();
+        $row=$dsql->one("select id,title,content,author_say,picker_muted,revision,body_format from ay_author_chapter_draft where uid=$uid and book_id=$bookId and create_key=$sqlKey limit 1");
+        if($row){
+            $actualRevision=(int)($row['revision'] ?? 0);
+            if($expectedRevision===0 && $actualRevision===1 && (int)($row['body_format'] ?? 0)===0
+                && (string)$row['title']===$cleanTitle && (string)$row['content']===$content
+                && (string)$row['author_say']===$cleanSay && (int)$row['picker_muted']===0){
+                return (int)$row['id'];
+            }
+            if(!$revisionReady || $expectedRevision!==$actualRevision) return false;
+            $bodyFormatSet=$bodyFormatReady?',body_format=0':'';
+            $changed=$dsql->amd("update ay_author_chapter_draft set title=$sqlTitle,content=$sqlContent,author_say=$sqlSay,
+                updated_at='$now',revision=revision+1$bodyFormatSet where uid=$uid and book_id=$bookId and create_key=$sqlKey and revision=$actualRevision limit 1");
+            return $changed?(int)$row['id']:false;
+        }
+        if($revisionReady && $expectedRevision!==0) return false;
+        $bodyFormatColumn=$bodyFormatReady?',body_format':'';
+        $bodyFormatValue=$bodyFormatReady?',0':'';
+        $dsql->amd("insert into ay_author_chapter_draft (uid,book_id,create_key,title,content,author_say,updated_at,created_at$bodyFormatColumn)
+            values ($uid,$bookId,$sqlKey,$sqlTitle,$sqlContent,$sqlSay,'$now','$now'$bodyFormatValue)");
+        return (int)$dsql->insertId();
     }else{
         $dsql->amd("insert into ay_author_draft (uid,book_id,xid,title,content,author_say,updated_at,created_at) values ($uid,$bookId,$xid,$sqlTitle,$sqlContent,$sqlSay,'$now','$now') on duplicate key update id=LAST_INSERT_ID(id),title=values(title),content=values(content),author_say=values(author_say),updated_at=values(updated_at)");
     }
@@ -151,9 +210,11 @@ function author_draft_rows($uid){
     $fields='d.id,d.book_id,d.title,d.content,d.updated_at,c.title as book_title';
     $ready=author_draft_picker_ready();
     $muted=$ready?'d.picker_muted':'0 as picker_muted';
-    $sql="select $fields,$muted,d.xid from ay_author_draft d left join ay_content c on c.id=d.book_id and c.uid=d.uid where d.uid=$uid";
+    $legacyRevision=author_draft_legacy_revision_ready()?'d.revision':'1 as revision';
+    $sql="select $fields,$muted,d.xid,$legacyRevision,0 as body_format from ay_author_draft d left join ay_content c on c.id=d.book_id and c.uid=d.uid where d.uid=$uid";
     if($ready){
-        $sql.=" union all select $fields,d.picker_muted,0 as xid from ay_author_chapter_draft d left join ay_content c on c.id=d.book_id and c.uid=d.uid where d.uid=$uid";
+        $bodyFormat=author_draft_body_format_ready()?'d.body_format':'0 as body_format';
+        $sql.=" union all select $fields,d.picker_muted,0 as xid,d.revision,$bodyFormat from ay_author_chapter_draft d left join ay_content c on c.id=d.book_id and c.uid=d.uid where d.uid=$uid";
     }
     return $dsql->all($sql.' order by updated_at desc,id desc',1);
 }
@@ -164,12 +225,29 @@ function author_draft_picker_rows($uid,$bookId){
     $bookId=author_object_id($bookId);
     if(!$uid || !$bookId || !author_draft_picker_ready()) return array();
     $fields='id,title,left(content,4096) as content,updated_at';
+    $bodyFormat=author_draft_body_format_ready()?'d.body_format':'0 as body_format';
     $scope="uid=$uid and book_id=$bookId and picker_muted=0";
-    return $dsql->all("select $fields from ay_author_draft where $scope and xid=0 union all select $fields from ay_author_chapter_draft where $scope order by updated_at desc,id desc",1);
+    return $dsql->all("select $fields,0 as body_format from ay_author_draft where $scope and xid=0 union all select $fields,$bodyFormat from ay_author_chapter_draft d where $scope order by updated_at desc,id desc",1);
 }
 
-function author_draft_preview($content){
-    $text=trim(preg_replace('/\s+/u',' ',author_chapter_editor_text(author_chapter_editor_html($content))));
+function author_draft_plain_text($content,$bodyFormat=0){
+    return (int)$bodyFormat===1?(string)$content:author_chapter_editor_text(author_chapter_editor_html($content));
+}
+
+function author_draft_editor_content($content,$bodyFormat=0){
+    if((int)$bodyFormat!==1) return (string)$content;
+    $text=str_replace(array("\r\n","\r"),"\n",(string)$content);
+    return nl2br(htmlspecialchars($text,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'),false);
+}
+
+function author_draft_words($content,$bodyFormat=0){
+    $text=author_draft_plain_text($content,$bodyFormat);
+    $text=preg_replace('/[\\s\\x{00a0}　]+/u','',$text);
+    return mb_strlen($text,'UTF-8');
+}
+
+function author_draft_preview($content,$bodyFormat=0){
+    $text=trim(preg_replace('/\s+/u',' ',author_draft_plain_text($content,$bodyFormat)));
     return mb_substr($text,0,150,'UTF-8').(mb_strlen($text,'UTF-8')>150?'…':'');
 }
 
@@ -190,7 +268,9 @@ function author_draft_set_muted($uid,$bookId,$draftId,$muted){
     $scope="id=$draftId and uid=$uid and book_id=$bookId";
     if($table==='ay_author_draft') $scope.=' and xid=0';
     $muted=$muted?1:0;
-    $changed=$dsql->amd("update $table set picker_muted=$muted where $scope");
+    $revisionReady=$table==='ay_author_chapter_draft'?author_draft_revision_ready():author_draft_legacy_revision_ready();
+    $revisionSet=$revisionReady?',revision=revision+1':'';
+    $changed=$dsql->amd("update $table set picker_muted=$muted$revisionSet where $scope");
     return $changed || $dsql->query("select id from $table where $scope")->fetch_assoc();
 }
 
@@ -208,13 +288,20 @@ function author_draft_delete_for_chapter($uid,$bookId,$xid){
     return $dsql->amd("delete from ay_author_draft where uid=$uid and book_id=$bookId and xid=".($xid?$xid:0));
 }
 
-function author_draft_delete_submitted($uid,$bookId,$draftId,$createKey=''){
+function author_draft_delete_submitted($uid,$bookId,$draftId,$createKey='',$expectedRevision=null){
     global $dsql;
     $uid=author_object_id($uid); $bookId=author_object_id($bookId); $draftId=author_object_id($draftId);
     if(!$uid || !$bookId) return false;
     if(!$draftId){
         if(!author_draft_create_key_valid($createKey) || !author_draft_picker_ready()) return false;
         $sqlKey=author_sql_text($createKey);
+        if($expectedRevision!==null){
+            if((int)$expectedRevision===0) return true;
+            $deleted=$dsql->amd("delete from ay_author_chapter_draft where uid=$uid and book_id=$bookId and create_key=$sqlKey and revision=".(int)$expectedRevision." limit 1");
+            if($deleted) return true;
+            $legacyKey="md5(concat('legacy-author-draft:',$uid,':',book_id,':',id))";
+            return $dsql->amd("delete from ay_author_draft where uid=$uid and book_id=$bookId and xid=0 and revision=".(int)$expectedRevision." and $legacyKey=$sqlKey limit 1");
+        }
         return $dsql->amd("delete from ay_author_chapter_draft where uid=$uid and book_id=$bookId and create_key=$sqlKey limit 1");
     }
     $table=author_draft_table($draftId);

@@ -28,7 +28,7 @@ $draftStateText=$draftSavedAt?'已保存 '.substr($draftSavedAt,11,5):'填写标
         <article class="aw-draft-row">
             <div class="aw-draft-row__main">
                 <div class="aw-draft-row__heading"><h3><?php echo htmlspecialchars($draft['title'],ENT_QUOTES,'UTF-8');?></h3></div>
-                <p class="aw-draft-row__preview"><?php echo htmlspecialchars(author_draft_preview($draft['content']),ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');?></p>
+                <p class="aw-draft-row__preview"><?php echo htmlspecialchars(author_draft_preview($draft['content'],(int)($draft['body_format'] ?? 0)),ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');?></p>
                 <div class="aw-draft-row__meta"><time><?php echo htmlspecialchars($draft['updated_at'],ENT_QUOTES,'UTF-8');?> 保存</time></div>
             </div>
             <div class="aw-draft-row__actions">
@@ -53,6 +53,7 @@ $draftStateText=$draftSavedAt?'已保存 '.substr($draftSavedAt,11,5):'填写标
     <input type="hidden" name="ycadd" value="ycadd" />
     <?php if($article):?>
     <input type="hidden" name="draft_id" id="authorDraftId" value="<?php echo (int)$draftId;?>">
+    <input type="hidden" name="draft_revision" id="authorDraftRevision" value="<?php echo (int)$draftRevision;?>">
     <input type="hidden" name="draft_create_key" id="authorDraftCreateKey" value="<?php echo htmlspecialchars($draftCreateKey ?? '',ENT_QUOTES,'UTF-8');?>">
     <?php endif;?>
     <div class="aw-form-grid">
@@ -234,10 +235,10 @@ $draftStateText=$draftSavedAt?'已保存 '.substr($draftSavedAt,11,5):'填写标
     </div>
 </form>
 
-<script type="text/javascript" src="include/member/js/author-drafts.js?v=20261218-notice"></script>
+<script type="text/javascript" src="include/member/js/author-drafts.js?v=20261222-cloud-revision"></script>
 <script type="text/javascript" src="include/ckeditor/ckeditor.js"></script>
 <script type="text/javascript">
-var authorDraftConfig = <?php echo json_encode(array('enabled'=>(bool)$article,'bookId'=>(int)$id,'xid'=>0,'draftId'=>(int)($draftId ?? 0),'token'=>author_csrf_token(),'url'=>pbcode('member','draft_save')),JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);?>;
+var authorDraftConfig = <?php echo json_encode(array('enabled'=>(bool)$article,'bookId'=>(int)$id,'xid'=>0,'draftId'=>(int)($draftId ?? 0),'draftRevision'=>(int)($draftRevision ?? 0),'token'=>author_csrf_token(),'url'=>pbcode('member','draft_save')),JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);?>;
 CKEDITOR.replace('yccontent', {
     "toolbar": [
         ["Maximize"],

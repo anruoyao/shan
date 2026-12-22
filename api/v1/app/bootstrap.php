@@ -346,6 +346,7 @@ function app_api_dispatch()
         'author/book/delete' => 'app_api_author_book_delete',
         'author/chapter' => 'app_api_author_chapter',
         'author/chapter/delete' => 'app_api_author_chapter_delete',
+        'author/drafts' => 'app_api_author_drafts',
         'author/calendar' => 'app_api_author_calendar',
         'author/metrics' => 'app_api_author_metrics',
         'author/earnings' => 'app_api_author_earnings',

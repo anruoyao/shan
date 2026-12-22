@@ -630,8 +630,21 @@ function app_api_author_save_chapter($uid)
     $body = app_api_body();
     $id = app_api_author_id($body['book_id'] ?? null, '作品ID');
     $xid = app_api_author_id(array_key_exists('chapter_id', $body) ? $body['chapter_id'] : 0, '章节ID', true);
+    $draftCreateKey = $body['draft_create_key'] ?? '';
+    if ($draftCreateKey !== '' && (!is_string($draftCreateKey) || !preg_match('/\A[a-f0-9]{32}\z/D', $draftCreateKey))) {
+        app_api_author_error(400, '草稿标识格式有误');
+    }
+    $isNewChapter = $xid === 0;
+    $draftRevision = null;
+    if ($draftCreateKey !== '') {
+        if (!array_key_exists('draft_revision', $body)) app_api_author_error(400, '缺少草稿版本号');
+        $draftRevision = app_api_author_draft_revision($body['draft_revision']);
+    }
         $member = app_api_author_can_write($uid);
         $book = app_api_author_owned_book($uid, $id, true);
+    if ($draftCreateKey !== '' && !app_api_author_draft_matches_revision($uid, $id, $draftCreateKey, $draftRevision)) {
+        app_api_author_error(409, '草稿已在其他设备更新，请同步后再提交');
+    }
     $chapter = $xid ? app_api_author_owned_chapter($uid, $id, $xid, true) : array();
     $title = app_api_author_string($body['title'] ?? null, '章节标题', 100);
     $content = app_api_author_string($body['content'] ?? null, '章节正文', 50000, true, true);
@@ -709,6 +722,11 @@ function app_api_author_save_chapter($uid)
     $bookWords = app_api_author_book_words($uid, $id, $fallback);
     $dsql->amd("update ay_content set subscode=$bookWords,update_time='$now' where id=$id and uid=$uid limit 1", null, true);
     $dsql->amd("update ay_member set sign=1 where ucode=$uid and sign=0 limit 1", null, true);
+    if ($isNewChapter && $draftCreateKey !== '') {
+        if (!author_draft_delete_submitted($uid, $id, 0, $draftCreateKey, $draftRevision)) {
+            app_api_author_error(409, '草稿已在其他设备更新，请同步后再提交');
+        }
+    }
     return app_api_author_chapter_detail($saved);
 }
 function app_api_author_chapter_delete()

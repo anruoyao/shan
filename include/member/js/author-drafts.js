@@ -39,7 +39,8 @@
         body.set('book_id', config.bookId);
         body.set('draft_xid', config.xid || '');
         body.set('draft_id', config.draftId || '');
-        if (!config.draftId) body.set('draft_create_key', fieldValue('draft_create_key'));
+        if (config.draftId) body.set('draft_revision', config.draftRevision || 0);
+        else body.set('draft_create_key', fieldValue('draft_create_key'));
         body.set('title', title);
         body.set('content', content);
         body.set('author_say', fieldValue('author_say'));
@@ -58,8 +59,11 @@
                 }
                 saving = false;
                 config.draftId = result.data.id;
+                config.draftRevision = parseInt(result.data.revision, 10) || 0;
                 var draftIdField = document.getElementById('authorDraftId');
                 if (draftIdField) draftIdField.value = config.draftId;
+                var revisionField = document.getElementById('authorDraftRevision');
+                if (revisionField) revisionField.value = config.draftRevision;
                 if (submitted) return;
                 if (revision === savedRevision) {
                     dirty = false;

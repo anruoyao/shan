@@ -10,6 +10,7 @@ require ROOT_PATH . '/include/member/include/member.fun.php';
 require ROOT_PATH . '/wap/include/reader-ui.fun.php';
 require ROOT_PATH . '/api/v1/app/bootstrap.php';
 require ROOT_PATH . '/api/v1/app/author.php';
+require ROOT_PATH . '/api/v1/app/author_drafts.php';
 require ROOT_PATH . '/api/v1/app/content.php';
 function assert_author_api($condition, $message)
 {
@@ -28,6 +29,30 @@ foreach (array(-1, '9 or 1=1', '9223372036854775808', 1.2, true, array(1), null)
 }
 assert_author_api(app_api_author_id('15', '作品ID') === 15, 'Valid ID');
 assert_author_api(app_api_author_id(0, '作品ID', true) === 0, 'Create sentinel');
+assert_author_api(app_api_author_draft_create_key(str_repeat('a', 32)) === str_repeat('a', 32), 'Valid draft create key');
+assert_author_api(app_api_author_legacy_draft_key(123, 456, 7) === md5('legacy-author-draft:123:456:7'), 'Legacy draft key is stable and scoped');
+expect_author_error(400, function () { app_api_author_draft_create_key('draft-title-as-id'); });
+assert_author_api(app_api_author_draft_revision(0) === 0, 'Draft revision zero');
+assert_author_api(app_api_author_draft_revision(null, true) === null, 'Optional draft revision');
+expect_author_error(400, function () { app_api_author_draft_revision('1 or 1=1'); });
+$draftRow = app_api_author_draft_row(array(
+    'id' => 4294967296, 'uid' => 123, 'book_id' => 456,
+    'create_key' => str_repeat('b', 32), 'title' => '章节草稿', 'content' => '<p>正文<br>第二段</p>',
+    'author_say' => '作者的话', 'picker_muted' => 1, 'revision' => 4,
+    'updated_at' => '2026-12-22 10:00:00',
+));
+assert_author_api($draftRow['account_id'] === 123 && $draftRow['book_id'] === 456, 'Draft owner scope returned');
+assert_author_api($draftRow['revision'] === 4 && $draftRow['picker_muted'] === true, 'Draft sync metadata returned');
+assert_author_api($draftRow['content'] === "正文\n第二段\n", 'Browser HTML draft normalizes for native editor');
+$appDraftRow = app_api_author_draft_row(array(
+    'id' => 4294967297, 'uid' => 123, 'book_id' => 456,
+    'create_key' => str_repeat('d', 32), 'title' => '字面文本', 'content' => '<p>作者输入的字面正文</p>',
+    'author_say' => '', 'picker_muted' => 0, 'revision' => 1, 'body_format' => 1,
+    'updated_at' => '2026-12-22 10:00:00',
+));
+assert_author_api($appDraftRow['content'] === '<p>作者输入的字面正文</p>', 'App plaintext draft preserves tag-shaped literal prose');
+assert_author_api(author_draft_plain_text('<p>作者输入的字面正文</p>', 1) === '<p>作者输入的字面正文</p>', 'Web preview preserves App tag-shaped plain text');
+assert_author_api(author_draft_editor_content('<p>作者输入的字面正文</p>', 1) === '&lt;p&gt;作者输入的字面正文&lt;/p&gt;', 'Web editor safely restores App literal text');
 expect_author_error(400, function () { app_api_author_string(array('abc'), '标题', 100); });
 expect_author_error(400, function () { app_api_author_string(str_repeat('甲', 101), '标题', 100); });
 expect_author_error(400, function () { app_api_author_string("a\x00b", '正文', 100); });
@@ -124,4 +149,53 @@ $dsql->responses[] = array(array('content' => '甲'), array('content' => '{697}1
 assert_author_api(app_api_author_book_words(123, 456, 777) === 777, 'Use the known delta fallback for books with external text');
 $dsql->responses[] = array(array('content' => '甲'), array('content' => '<p>乙丙</p>'));
 assert_author_api(app_api_author_book_words(123, 456, 777) === 3, 'Recount a fully inline book');
+
+$_GET['book_id'] = '456';
+$_GET['include_muted'] = '1';
+$_GET['after_id'] = '4294967295';
+$dsql->responses[] = array(array('TABLE_NAME' => 'ay_author_chapter_draft'));
+$dsql->responses[] = array(array('COLUMN_NAME' => 'create_key'));
+$dsql->responses[] = array(array('COLUMN_NAME' => 'revision'));
+$dsql->responses[] = array(array('COLUMN_NAME' => 'body_format'));
+$dsql->responses[] = array(array('COLUMN_NAME' => 'revision'));
+$dsql->responses[] = array(array('id' => 456, 'uid' => 123, 'mcode' => 18));
+$dsql->responses[] = array(array(
+    'id' => 4294967296, 'uid' => 123, 'book_id' => 456,
+    'create_key' => str_repeat('c', 32), 'title' => '分页草稿', 'content' => '分页正文',
+    'author_say' => '', 'picker_muted' => 0, 'revision' => 1, 'body_format' => 1,
+    'updated_at' => '2026-12-22 10:00:00',
+));
+$draftPage = app_api_author_drafts_list(123, array());
+assert_author_api(count($draftPage['drafts']) === 1 && !$draftPage['has_more'], 'Draft list page is bounded');
+$query = end($dsql->queries);
+assert_author_api(strpos($query, 'id>4294967295') !== false && strpos($query, 'limit 51') !== false, 'Draft list uses bounded cursor pagination');
+$_GET['after_id'] = '0';
+$dsql->responses[] = array(array('id' => 456, 'uid' => 123, 'mcode' => 18));
+$dsql->responses[] = array(
+    array(
+        'id' => 7, 'uid' => 123, 'book_id' => 456,
+        'create_key' => md5('legacy-author-draft:123:456:7'), 'title' => '旧网页草稿',
+        'content' => '<p>旧版网页正文</p>', 'author_say' => '', 'picker_muted' => 0,
+        'revision' => 3, 'body_format' => 0, 'updated_at' => '2026-12-22 10:00:00',
+    ),
+    array(
+        'id' => 4294967296, 'uid' => 123, 'book_id' => 456,
+        'create_key' => str_repeat('c', 32), 'title' => '云端草稿', 'content' => '云端正文',
+        'author_say' => '', 'picker_muted' => 0, 'revision' => 1, 'body_format' => 1,
+        'updated_at' => '2026-12-22 10:00:01',
+    ),
+);
+$draftsIncludingLegacy = app_api_author_drafts_list(123, array());
+assert_author_api(count($draftsIncludingLegacy['drafts']) === 2, 'Draft list includes legacy Web drafts');
+assert_author_api($draftsIncludingLegacy['drafts'][0]['create_key'] === md5('legacy-author-draft:123:456:7')
+    && $draftsIncludingLegacy['drafts'][0]['content'] === "旧版网页正文\n", 'Legacy draft is normalized and keeps its stable key');
+assert_author_api(strpos(end($dsql->queries), 'from ay_author_draft where uid=123 and book_id=456 and xid=0') !== false,
+    'Draft list reads un-migrated Web drafts');
+$dsql->responses[] = array(array('id' => 4294967296, 'revision' => 4));
+assert_author_api(app_api_author_draft_matches_revision(123, 456, str_repeat('c', 32), 4), 'Submission accepts the unchanged cloud revision');
+$dsql->responses[] = array();
+$dsql->responses[] = array(array('id' => 7, 'revision' => 3));
+assert_author_api(app_api_author_draft_matches_revision(123, 456, md5('legacy-author-draft:123:456:7'), 3), 'Submission accepts the unchanged legacy Web revision');
+$dsql->responses[] = array(array('id' => 4294967296, 'revision' => 5));
+assert_author_api(!app_api_author_draft_matches_revision(123, 456, str_repeat('c', 32), 4), 'Submission rejects a stale cloud revision');
 echo "PASS: App author master auth, ownership, categories, literal prose and public metadata\n";

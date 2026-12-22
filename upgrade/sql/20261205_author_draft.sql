@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS ay_author_draft (
     title VARCHAR(255) NOT NULL DEFAULT '',
     content LONGTEXT NOT NULL,
     author_say VARCHAR(500) NOT NULL DEFAULT '',
+    revision BIGINT UNSIGNED NOT NULL DEFAULT 1,
     updated_at DATETIME NOT NULL,
     created_at DATETIME NOT NULL,
     PRIMARY KEY (id),

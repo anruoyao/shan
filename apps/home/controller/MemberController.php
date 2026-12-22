@@ -799,6 +799,7 @@ class MemberController extends Controller
         $routeSegment=$GLOBALS['QUERY_STRING_ARR'][2] ?? '';
         $routeDraft=author_object_id($routeSegment);
         $draftId=0;
+        $draftRevision=0;
         $draftSavedAt='';
         $draftPickerRows=array();
         $draftCreateKey='';
@@ -812,8 +813,9 @@ class MemberController extends Controller
                 error('草稿不存在或无权访问！',pbcode('member','drafts'),3);
             }
             $draftId=(int)$draft['id'];
+            $draftRevision=(int)($draft['revision'] ?? 0);
             $chapterDraftTitle=$draft['title'];
-            $content=$draft['content'];
+            $content=author_draft_editor_content($draft['content'],(int)($draft['body_format'] ?? 0));
             $author_say=$draft['author_say'];
             $draftSavedAt=$draft['updated_at'];
         }elseif($article && ($_SERVER['REQUEST_METHOD'] ?? 'GET')==='GET' && author_draft_picker_ready()){
@@ -840,12 +842,25 @@ class MemberController extends Controller
         if(!in_array($rawId,array('',0,'0'),true) && !$draftId){ http_response_code(400); json(0,'草稿编号无效'); }
         $createKey=$_POST['draft_create_key'] ?? '';
         if($createKey!=='' && !author_draft_create_key_valid($createKey)){ http_response_code(400); json(0,'草稿创建标识无效'); }
-        $saved=author_draft_save($uid,$bookId,$draftXid,author_post_text('title'),author_post_text('content'),author_post_text('author_say'),$draftId,$createKey);
-        if(!$saved){
-            http_response_code(400);
-            json(0,$draftId?'草稿保存失败，请确认草稿仍存在并检查标题和正文':'草稿保存失败，请检查标题和正文');
+        $expectedRevision=null;
+        $rawRevision=$_POST['draft_revision'] ?? null;
+        if($rawRevision!==null && $rawRevision!==''){
+            if((!is_string($rawRevision) && !is_int($rawRevision)) || !preg_match('/\A(?:0|[1-9][0-9]*)\z/D',(string)$rawRevision) || strlen((string)$rawRevision)>18){
+                http_response_code(400); json(0,'草稿版本号无效');
+            }
+            $expectedRevision=(int)$rawRevision;
         }
-        json(1,array('message'=>'草稿已保存','saved_at'=>get_datetime(),'id'=>$saved));
+        if(($draftId || $createKey!=='') && $expectedRevision===null){
+            http_response_code(409);
+            json(0,'草稿页面版本已过期，请刷新后继续写作');
+        }
+        $saved=author_draft_save($uid,$bookId,$draftXid,author_post_text('title'),author_post_text('content'),author_post_text('author_say'),$draftId,$createKey,$expectedRevision);
+        if(!$saved){
+            http_response_code($expectedRevision!==null && ($draftId || $createKey!=='')?409:400);
+            json(0,$expectedRevision!==null && ($draftId || $createKey!=='')?'草稿已在其他设备更新，请重新打开后继续写作':($draftId?'草稿保存失败，请确认草稿仍存在并检查标题和正文':'草稿保存失败，请检查标题和正文'));
+        }
+        $savedDraft=author_draft_find($uid,$saved);
+        json(1,array('message'=>'草稿已保存','saved_at'=>get_datetime(),'id'=>$saved,'revision'=>(int)($savedDraft['revision'] ?? 0)));
     }
 
     public function drafts()
