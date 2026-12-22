@@ -1129,10 +1129,16 @@ final class ClubController
                     throw new ClubException('本次图片总大小不能超过 30MB。', 422);
                 }
                 $image = @getimagesize($tmp);
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                $mime = $finfo === false ? false : finfo_file($finfo, $tmp);
-                if ($finfo !== false) {
-                    finfo_close($finfo);
+                $mime = is_array($image) ? (string) ($image['mime'] ?? '') : '';
+                if (function_exists('finfo_open')) {
+                    $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+                    if ($finfo !== false) {
+                        $detectedMime = @finfo_file($finfo, $tmp);
+                        finfo_close($finfo);
+                        if (is_string($detectedMime) && $detectedMime !== '') {
+                            $mime = $detectedMime;
+                        }
+                    }
                 }
                 if (!is_array($image) || !isset($types[$mime]) || ($image['mime'] ?? null) !== $mime
                     || (int) ($image[0] ?? 0) < 1 || (int) ($image[1] ?? 0) < 1
