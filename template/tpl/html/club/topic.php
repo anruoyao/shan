@@ -27,9 +27,21 @@ $affectedReply = $draft['replyEdit'] ?? (($draft['reportType'] ?? '') === 'reply
         </div>
         <div class="club-feed-context">
             <span class="club-tag<?= $content['type'] === 'recommendation' ? ' club-tag--rec' : '' ?>"><?= sh_club_e(self::TYPES[$content['type']] ?? '讨论') ?></span>
+            <?php if ((int) ($content['is_pinned'] ?? 0) === 1): ?><span class="club-pinned-label">置顶</span><?php endif; ?>
+            <?php if ((int) ($content['is_featured'] ?? 0) === 1): ?><span class="club-featured-label">精华</span><?php endif; ?>
             <h1><?= sh_club_e($content['title']) ?></h1>
         </div>
         <div class="club-prose club-topic-body"><?= sh_club_e($content['body']) ?></div>
+        <?php if (!empty($content['images'])): ?>
+            <div class="club-topic-images" aria-label="帖子图片">
+                <?php foreach ($content['images'] as $image):
+                    $imageUrl = sh_club_image_url((string) ($image['path'] ?? ''));
+                    if ($imageUrl === '') continue;
+                ?>
+                    <a href="<?= sh_club_e($imageUrl) ?>" target="_blank" rel="noopener noreferrer"><img src="<?= sh_club_e($imageUrl) ?>" alt="帖子图片 <?= sh_club_e($image['position'] ?? '') ?>" loading="lazy" decoding="async"></a>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
         <?php if ($books !== []): ?>
             <div class="club-thread-books club-feed-books">
                 <?php require __DIR__ . '/books.php'; ?>

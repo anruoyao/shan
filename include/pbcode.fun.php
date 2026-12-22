@@ -2427,11 +2427,13 @@ function SbYoU_neT_comments($id=null,$page=null,$num=null,$showOwnUnpublished=fa
 		$create_time=$xx['create_time'];
 		$uid=$xx['uid'];
 		$nickname='';
+		$profileUrl='';
 		if($uid){
-			$x=$dsql->one("select headpic,nickname,username from ay_member where id=$uid limit 1",1);
+			$x=$dsql->one("select headpic,nickname,username,ucode from ay_member where id=$uid limit 1",1);
 			$headpic=$x['headpic'];
 			$nickname=$x['nickname'];
 			$headpic=ico($headpic,1);
+			if ((int) ($x['ucode'] ?? 0) > 0) $profileUrl = rtrim(wapbase('all'), '/') . '/?pbcode/profile/user/' . (int) $x['ucode'] . '/';
 			if(!$nickname){
 				$nickname=$x['username'];
 			}
@@ -2456,36 +2458,34 @@ function SbYoU_neT_comments($id=null,$page=null,$num=null,$showOwnUnpublished=fa
 			$x=$dsql->one("select * from ay_member_comment_re where status=1 and id=$id_ and re_id=0 order by $rei_d desc limit 1",1);
 			$comment_=$x['comment'];
 			$uid_=$x['uid'];
+			$replyNickname='游客';
 			if($uid_){
 				$x=$dsql->one("select username,nickname from ay_member where id=$uid_ limit 1",1);
-				$nickname_=$x['nickname'];
-				if($nickname_){
-					$nickname_=$x['username'];
-				}
-			}else{
-				$nickname_='游客';
+				$replyNickname = trim((string) ($x['nickname'] ?? '')) ?: trim((string) ($x['username'] ?? '')) ?: '书友';
 			}
 			if($count>1){
-				$ck='<font class="f2" onclick="hf('.$id_.')">查看全部'.$count.'条回复</font>';
+				$ck='<font class="f2" onclick="hf('.(int) $id_.')">查看全部'.(int) $count.'条回复</font>';
 			}else{
 				$ck='';
 			}
-			$recom_='<span><font>'.$nickname_.'</font>：'.$comment_.$ck.'</span>';
+			$replyText = htmlspecialchars(html_entity_decode((string) $comment_, ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_QUOTES, 'UTF-8');
+			$recom_='<span><font>'.htmlspecialchars($replyNickname, ENT_QUOTES, 'UTF-8').'</font>：'.$replyText.$ck.'</span>';
 		}
 		$del = $uidc && $uidc == $uid ? '<div class="redel" id="redel'.$id_.'" onclick="hf('.$id_.','.$id_.',\'del\')">x</div>' : '';
 		$reply = $unpublished ? '' : '<div class="hf" onclick="hf('.$id_.')">'.$count.'回复 &gt;</div>';
 		$visibilityLabel = $unpublished ? '<span class="sh-review-unpublished">未公开 · 仅自己可见</span>' : '';
+		$replyPreview = $unpublished || $recom_ === '' ? '' : '<div class="words words2"><p>'.$recom_.'</p></div>';
+		$avatarHtml = '<div class="pic"><img src="'.htmlspecialchars($headpic, ENT_QUOTES, 'UTF-8').'" alt="" /></div>';
+		if ($profileUrl !== '') $avatarHtml = '<a class="pic sh-review-profile-avatar" href="'.htmlspecialchars($profileUrl, ENT_QUOTES, 'UTF-8').'" aria-label="查看'.htmlspecialchars($nickname, ENT_QUOTES, 'UTF-8').'的主页"><img src="'.htmlspecialchars($headpic, ENT_QUOTES, 'UTF-8').'" alt="" /></a>';
 		$xx_list.='
 		<li>
-		  <div class="pic"><img src="'.htmlspecialchars($headpic, ENT_QUOTES, 'UTF-8').'" alt="" /></div>
-		  <div class="info">'.htmlspecialchars($nickname, ENT_QUOTES, 'UTF-8').'&nbsp;'.$create_time.$visibilityLabel.'</div>
+		  '.$avatarHtml.'
+		  <div class="info">'.htmlspecialchars($nickname, ENT_QUOTES, 'UTF-8').'&nbsp;'.htmlspecialchars($create_time, ENT_QUOTES, 'UTF-8').$visibilityLabel.'</div>
 		  <div class="words">
 			<p>'.htmlspecialchars(html_entity_decode($comment, ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_QUOTES, 'UTF-8').'</p>
 		  </div>
 		  <div class="cbtn">'.$reply.$del.'</div>
-		  <div class="words words2">
-			<p>'.($unpublished ? '' : $recom_).'</p>
-		  </div>
+		  '.$replyPreview.'
 		</li>';
 	}
 	if($ii<$num){

@@ -19,7 +19,7 @@ $stale = $data['stale'];
             <p>下方是未保存的草稿。请先复制要保留的文字，再<a href="<?= sh_club_e($data['action']) ?>">重新加载编辑页</a>。</p>
             <div class="club-form">
         <?php else: ?>
-            <form action="<?= sh_club_e($data['action']) ?>" method="post" class="club-form">
+            <form action="<?= sh_club_e($data['action']) ?>" method="post" enctype="multipart/form-data" class="club-form">
             <input type="hidden" name="csrf" value="<?= sh_club_e($data['csrf']) ?>">
             <?php if ($data['editing']): ?>
                 <input type="hidden" name="version" value="<?= sh_club_e($data['version']) ?>">
@@ -41,6 +41,23 @@ $stale = $data['stale'];
                 <textarea name="body" rows="9" <?= $stale ? 'readonly' : 'required' ?>>
 <?= sh_club_e($data['body']) ?></textarea>
             </label>
+
+            <fieldset class="club-fieldset club-image-field"<?= $stale ? ' disabled' : '' ?>>
+                <legend>帖子图片</legend>
+                <p class="club-muted">可选 JPG、PNG、WebP 或 GIF，单张不超过 5MB；每条帖子最多 9 张。</p>
+                <?php if (!empty($data['images'])): ?>
+                    <div class="club-image-grid" aria-label="已发布图片">
+                        <?php foreach ($data['images'] as $image):
+                            $imageUrl = sh_club_image_url((string) ($image['path'] ?? ''));
+                            if ($imageUrl === '') continue;
+                        ?>
+                            <img src="<?= sh_club_e($imageUrl) ?>" alt="帖子图片 <?= sh_club_e($image['position'] ?? '') ?>" loading="lazy" decoding="async">
+                        <?php endforeach; ?>
+                    </div>
+                    <p class="club-muted">保存正文时会保留这些图片；新选图片会追加到帖子。</p>
+                <?php endif; ?>
+                <?php if (!$stale): ?><label class="club-image-picker">选择图片<input name="images[]" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label><?php endif; ?>
+            </fieldset>
 
             <fieldset class="club-fieldset club-picker" data-club-picker<?= $stale ? ' disabled' : '' ?>>
                 <legend>关联作品</legend>

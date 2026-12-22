@@ -16,7 +16,10 @@ final class ClubModerationController extends Controller
     private const array REPORT_STATUSES = ['open' => '待处理', 'resolved' => '已处理', 'dismissed' => '已驳回', 'all' => '全部'];
     private const array CONTENT_STATUSES = ['all' => '全部', 'visible' => '可见', 'hidden' => '已隐藏', 'deleted' => '作者已删除'];
     private const array TARGETS = ['topic' => '主题', 'reply' => '回复'];
-    private const array ACTIONS = ['resolve' => '标记已处理', 'dismiss' => '驳回举报', 'hide' => '隐藏内容', 'restore' => '恢复内容'];
+    private const array ACTIONS = [
+        'resolve' => '标记已处理', 'dismiss' => '驳回举报', 'hide' => '隐藏内容', 'restore' => '恢复内容',
+        'pin' => '置顶帖子', 'unpin' => '取消置顶', 'feature' => '加精帖子', 'unfeature' => '取消精华',
+    ];
 
     public function index(): void
     {
@@ -182,7 +185,7 @@ final class ClubModerationController extends Controller
         if ($action === 'restore' && $reportId !== null) {
             throw new ClubException('请从内容管理恢复内容。', 422);
         }
-        $version = in_array($action, ['hide', 'restore'], true)
+        $version = in_array($action, ['hide', 'restore', 'pin', 'unpin', 'feature', 'unfeature'], true)
             ? $this->requiredId($_POST['version'] ?? null, '内容版本')
             : null;
         $reason = $_POST['reason'] ?? null;
@@ -257,6 +260,10 @@ final class ClubModerationController extends Controller
             }
         } elseif ($status === 'visible') {
             $actions[] = 'hide';
+            if ($type === 'topic') {
+                $actions[] = (int) ($target['is_pinned'] ?? 0) === 1 ? 'unpin' : 'pin';
+                $actions[] = (int) ($target['is_featured'] ?? 0) === 1 ? 'unfeature' : 'feature';
+            }
         } elseif ($status === 'hidden' && ($type === 'topic' || ($target['topic_status'] ?? null) === 'visible')) {
             $actions[] = 'restore';
         }

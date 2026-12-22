@@ -544,3 +544,41 @@ a.club-book-card:hover { background: #f3f3f5; }
 @media (prefers-reduced-motion: reduce) {
     .club-notification-tab { transition: none; }
 }
+
+/* Moderator-curated community posts and reader-uploaded images. */
+.club-pinned-list { overflow: hidden; margin: 0 0 18px; background: #fff; border: 1px solid var(--club-line); border-radius: 12px; }
+.club-pinned-row { min-height: 58px; display: flex; align-items: center; gap: 12px; padding: 10px 15px; }
+.club-pinned-row + .club-pinned-row { border-top: 1px solid #f0f0f2; }
+.club-body a.club-pinned-row:hover { background: #fffafa; }
+.club-pinned-label { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; min-width: 58px; min-height: 32px; padding: 0 10px; color: #fff; background: #e95f58; border-radius: 9px; font: 700 14px/1 var(--club-sans); }
+.club-pinned-title { min-width: 0; overflow: hidden; color: #2d2e32; font-size: 15px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.club-pinned-row > svg { flex: 0 0 auto; width: 18px; height: 18px; margin-left: auto; fill: none; stroke: #35363a; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.club-featured-label { flex: 0 0 auto; display: inline-flex; align-items: center; min-height: 21px; padding: 0 7px; color: #9a5a11; background: #fff2d6; border: 1px solid #f1dcae; border-radius: 4px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.club-feed-context .club-featured-label { margin-left: 1px; }
+.club-avatar-link { transition: transform .16s ease, box-shadow .16s ease; }
+.club-body a.club-avatar-link:hover { color: var(--club-red); box-shadow: 0 0 0 3px #fce5e7; transform: scale(1.04); }
+.club-feed-images { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin-top: 13px; }
+.club-feed-images > a { position: relative; min-width: 0; overflow: hidden; aspect-ratio: 1.18; background: #f0eff0; border-radius: 8px; }
+.club-feed-images img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .22s ease; }
+.club-feed-images > a:hover img { transform: scale(1.035); }
+.club-feed-images > .club-feed-image-more { display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, #232329, #64636a); font-size: 20px; font-weight: 700; }
+.club-topic-images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 15px; }
+.club-topic-images > a { display: block; overflow: hidden; background: #f0eff0; border-radius: 10px; }
+.club-topic-images img { display: block; width: 100%; max-height: 520px; aspect-ratio: 1.25; object-fit: cover; }
+.club-topic-images > a:only-child img { aspect-ratio: auto; max-height: 680px; object-fit: contain; background: #fafafa; }
+
+@media (max-width: 620px) {
+    .club-pinned-list { margin: 0 0 8px; border: 0; border-bottom: 1px solid var(--club-line); border-radius: 0; }
+    .club-pinned-row { min-height: 56px; gap: 10px; padding: 9px 13px; }
+    .club-pinned-label { min-width: 56px; min-height: 31px; }
+    .club-pinned-title { font-size: 14px; }
+    .club-pinned-row > svg { width: 17px; height: 17px; }
+    .club-feed-images { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 11px; }
+    .club-feed-images > a { aspect-ratio: 1; border-radius: 5px; }
+    .club-topic-images { gap: 6px; margin-top: 12px; }
+    .club-topic-images img { max-height: 420px; aspect-ratio: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .club-avatar-link, .club-feed-images img { transition: none; }
+}

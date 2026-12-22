@@ -94,10 +94,13 @@ $clubNotificationEmpty = match ($clubNotificationTab) {
                 $clubNotificationBadge = trim((string) ($clubNotification['badge'] ?? (!empty($clubNotification['is_author']) ? '作者' : '')));
             ?>
                 <li class="club-notification-item" data-club-notification-item data-notification-id="<?= $clubNotificationId ?>" data-notification-read="<?= $clubNotificationRead ? 'true' : 'false' ?>">
-                    <span class="club-avatar" aria-hidden="true">
+                    <?php if ($clubNotificationProfile !== ''): ?><a class="club-avatar club-avatar-link" href="<?= sh_club_e($clubNotificationProfile) ?>" aria-label="查看<?= sh_club_e($clubNotificationName) ?>的主页">
                         <?php if ($clubNotificationAvatar !== ''): ?><img src="<?= sh_club_e($clubNotificationAvatar) ?>" alt="" loading="lazy" decoding="async">
                         <?php else: ?>书<?php endif; ?>
-                    </span>
+                    </a><?php else: ?><span class="club-avatar" aria-hidden="true">
+                        <?php if ($clubNotificationAvatar !== ''): ?><img src="<?= sh_club_e($clubNotificationAvatar) ?>" alt="" loading="lazy" decoding="async">
+                        <?php else: ?>书<?php endif; ?>
+                    </span><?php endif; ?>
                     <div class="club-notification-copy">
                         <p class="club-notification-message">
                             <?php if ($clubNotificationProfile !== ''): ?><a href="<?= sh_club_e($clubNotificationProfile) ?>" class="club-notification-name"><?= sh_club_e($clubNotificationName) ?></a>

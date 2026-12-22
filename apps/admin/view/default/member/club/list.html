@@ -79,6 +79,9 @@
                                 <td data-label="内容">
                                     <?php if ($tab === 'topics'): ?>
                                         <strong><?= sh_club_e($clubRow['title']) ?></strong><small><?= $clubRow['type'] === 'recommendation' ? '推书帖' : '讨论帖' ?></small>
+                                        <?php if ((int) ($clubRow['is_pinned'] ?? 0) === 1 || (int) ($clubRow['is_featured'] ?? 0) === 1): ?>
+                                            <small class="club-admin-flags"><?php if ((int) ($clubRow['is_pinned'] ?? 0) === 1): ?><b>置顶</b><?php endif; ?><?php if ((int) ($clubRow['is_featured'] ?? 0) === 1): ?><b>精华</b><?php endif; ?></small>
+                                        <?php endif; ?>
                                     <?php else: ?>
                                         <strong>主题 #<?= sh_club_e($clubRow['topic_id']) ?> · <?= sh_club_e($clubRow['topic_title'] ?? '主题暂不可查看') ?></strong>
                                         <small>所属主题：<?= sh_club_e($clubLabel($club['contentStatuses'], $clubRow['topic_status'] ?? null)) ?></small>
@@ -98,7 +101,13 @@
                                 <td data-label="操作人" class="club-num">后台 #<?= sh_club_e($clubRow['admin_id']) ?></td>
                                 <td data-label="对象"><a class="club-link" href="<?= sh_club_e($clubRow['detail_url']) ?>"><?= sh_club_e($clubLabel($club['targets'], $clubRow['target_type'])) ?> #<?= sh_club_e($clubRow['target_id']) ?></a><small>关联举报：<?= sh_club_e($clubRow['report_id'] ?? '—') ?></small></td>
                                 <td data-label="动作与理由"><strong><?= sh_club_e($clubLabel($club['actions'], $clubRow['action'])) ?></strong><div class="club-text club-list-note"><?= sh_club_e($clubRow['reason']) ?></div></td>
-                                <td data-label="状态变更"><div>内容：<?= sh_club_e($clubLabel($club['contentStatuses'], $clubRow['content_status_before'])) ?> → <?= sh_club_e($clubLabel($club['contentStatuses'], $clubRow['content_status_after'])) ?></div><div>举报：<?= sh_club_e($clubLabel($club['reportStatuses'], $clubRow['report_status_before'])) ?> → <?= sh_club_e($clubLabel($club['reportStatuses'], $clubRow['report_status_after'])) ?></div></td>
+                                <td data-label="状态变更">
+                                    <div>内容：<?= sh_club_e($clubLabel($club['contentStatuses'], $clubRow['content_status_before'])) ?> → <?= sh_club_e($clubLabel($club['contentStatuses'], $clubRow['content_status_after'])) ?></div>
+                                    <div>举报：<?= sh_club_e($clubLabel($club['reportStatuses'], $clubRow['report_status_before'])) ?> → <?= sh_club_e($clubLabel($club['reportStatuses'], $clubRow['report_status_after'])) ?></div>
+                                    <?php if ($clubRow['flag_before'] !== null || $clubRow['flag_after'] !== null): ?>
+                                        <div>标记：<?= (int) $clubRow['flag_before'] === 1 ? '是' : '否' ?> → <?= (int) $clubRow['flag_after'] === 1 ? '是' : '否' ?></div>
+                                    <?php endif; ?>
+                                </td>
                                 <td data-label="操作时间" class="club-num"><?= sh_club_e($clubRow['created_at']) ?></td>
                             </tr>
                         <?php endif; ?>

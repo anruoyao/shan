@@ -233,6 +233,24 @@
 .page-book-detail .book-character:active { background: #ececef; }
 
 .page-book-detail .book-people { margin-top: 8px; }
+.page-book-detail .book-community { margin-top: 8px; padding: 0 0 10px; background: #fff; color: #313237; }
+.page-book-detail .book-community-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 54px; padding: 0 14px; }
+.page-book-detail .book-community-heading h2 { margin: 0; font-size: 17px; font-weight: 650; }
+.page-book-detail .book-community-heading > span { display: flex; align-items: center; color: #a0a1a6; font-size: 12px; white-space: nowrap; }
+.page-book-detail .book-community-heading > span b { margin: 0 5px; color: #e35b56; font-size: 12px; }
+.page-book-detail .book-community-rail { display: flex; gap: 10px; margin: 0; padding: 2px 14px 8px; overflow-x: auto; overscroll-behavior-x: contain; list-style: none; scroll-padding-inline: 14px; scroll-snap-type: x proximity; }
+.page-book-detail .book-community-rail > li { display: flex; flex: 0 0 min(78vw, 330px); min-width: 0; scroll-snap-align: start; }
+.page-book-detail .book-community-card { display: flex; width: 100%; min-height: 166px; flex-direction: column; padding: 13px; border-radius: 11px; background: #f3f3f4; }
+.page-book-detail .book-community-card__topic { display: block; min-width: 0; flex: 1; color: #34353a; }
+.page-book-detail .book-community-card__topic > strong { display: -webkit-box; overflow: hidden; margin: 0; font-size: 15px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.page-book-detail .book-community-card__topic > span { display: -webkit-box; overflow: hidden; margin-top: 5px; color: #77787e; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.page-book-detail .book-community-pin { display: inline-flex; margin: 0 6px 4px 0; padding: 2px 6px; border-radius: 4px; color: #fff; background: #e6655e; font-size: 10px; font-weight: 600; vertical-align: 1px; }
+.page-book-detail .book-community-author { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin-top: 10px; color: #a0a1a6; font-size: 11px; }
+.page-book-detail .book-community-author > img { width: 25px; height: 25px; border-radius: 50%; object-fit: cover; background: #e4e4e7; }
+.page-book-detail .book-community-author > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-book-detail .book-community-empty { margin: 0; padding: 9px 14px 17px; color: #a1a2a8; font-size: 13px; }
+.page-book-detail .book-community-more { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 42px; margin: 2px 14px 0; border-top: 1px solid #f0f0f1; color: #8c8d93; font-size: 12px; }
+.page-book-detail .book-community-more > .ru-icon { width: 13px; height: 13px; }
 .page-book-detail .book-author-row { display: flex; align-items: center; gap: 12px; padding: 13px 12px; border-bottom: 7px solid #f6f7f9; }
 .page-book-detail .book-author-profile { flex: 1; min-width: 0; }
 .page-book-detail .book-author-name { display: flex; align-items: center; gap: 5px; overflow: hidden; font-size: 17px; white-space: nowrap; text-overflow: ellipsis; }

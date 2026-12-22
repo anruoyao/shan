@@ -13,7 +13,7 @@ function sh_wap_book_detail_text($value)
 
 function sh_wap_book_detail_defaults()
 {
-    return array('chapters' => 0, 'author_count' => 0, 'author_books' => array(), 'author_bio' => '', 'author_title' => '', 'editor' => null, 'team' => null, 'characters' => array());
+    return array('chapters' => 0, 'author_count' => 0, 'author_books' => array(), 'author_bio' => '', 'author_title' => '', 'editor' => null, 'team' => null, 'characters' => array(), 'discussions' => array(), 'discussion_count' => 0, 'discussion_url' => '');
 }
 
 function sh_wap_book_detail_data($book_id, $owner_id, $author)
@@ -28,6 +28,7 @@ function sh_wap_book_detail_data($book_id, $owner_id, $author)
     require_once __DIR__ . '/reader-ui.fun.php';
     $directory = sh_reader_directory();
     $row = $dsql->one("select ucode from ay_content where status=1 and id=$book_id limit 1", 1);
+    if (!$row) return $data;
     $editor_id = max(0, intval($row['ucode'] ?? 0));
     $editor = $directory['editors'][$editor_id] ?? array();
     $public_name = sh_reader_text($editor['name'] ?? '');
@@ -58,6 +59,20 @@ function sh_wap_book_detail_data($book_id, $owner_id, $author)
             $data['author_bio'] = sh_wap_book_detail_text($row['author_bio'] ?? '');
             $data['author_title'] = sh_wap_book_detail_text($row['author_title'] ?? '');
         }
+    }
+    require_once dirname(__DIR__, 2) . '/include/club.fun.php';
+    try {
+        if (sh_club_mode() === 'public') {
+            $club = sh_club_model();
+            if ($club->ready()) {
+                $discussion_page = $club->topics('discussion', null, $book_id);
+                $data['discussions'] = array_slice($discussion_page['items'], 0, 5);
+                $data['discussion_count'] = $club->publicBookTopicCount($book_id, 'discussion');
+                $data['discussion_url'] = '/club/book/' . $book_id . '/?type=discussion';
+            }
+        }
+    } catch (Throwable $error) {
+        error_log('book detail community discussions unavailable (' . get_class($error) . ')');
     }
     return $data;
 }

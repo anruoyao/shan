@@ -250,6 +250,9 @@ function sh_club_image_url(string $raw): string
     if ($value === '' || strlen($value) > 2048 || preg_match('~[\x00-\x20\x7f\\\\]~', $value)) {
         return '';
     }
+    if (preg_match('~\A/?uploads/club/([0-9]{6}/[a-f0-9]{32}\.(?:jpg|png|webp|gif))\z~D', $value, $match)) {
+        return pcbase() . 'club/media/' . $match[1];
+    }
     if (preg_match('~\A/?(?:uploads/|static/upload/)[a-zA-Z0-9_./-]+\z~D', $value)
         && !preg_match('~//|(?:^|/)\.{1,2}(?:/|$)~', $value)
         && preg_match('~\.(?:gif|jpe?g|png|webp|avif)\z~iD', $value)) {

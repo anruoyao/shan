@@ -9,6 +9,11 @@
 
 ## 2026-12-20 书友圈
 
+### 帖子图片、置顶与精华（2026-12-22）
+
+- 在已成功执行 `20261220_club.sql` 的同一数据库上执行 `upgrade/sql/20261222_club_media_flags.sql`。脚本可重复执行，新增帖子置顶/精华字段、图片关联表和审核日志标记前后值；不会删除或改写既有帖子及回复。先备份数据库并核对 `ay_club_topic`、`ay_club_moderation_log` 的定义，再验证新增列、索引及 `ay_club_topic_image`。
+- 回滚前先停用写入并备份；`upgrade/sql/20261222_club_media_flags_rollback.sql` 会删除已上传图片的数据库关联、置顶/精华状态及对应审计字段。若需要保留图片或治理记录，先归档；此回滚不删除 `uploads/club/` 下的图片文件。
+
 ### 发布前：先迁移，入口和写入保持关闭
 
 1. 核对目标部署提交、PHP 8.3/FPM、MySQL 8.4 及 `mbstring`、`pdo_mysql`（书友圈原生预处理）、`mysqli`（现网站依赖），确认站点连接使用 `utf8mb4`、表前缀是 `ay_`，记录备份及恢复点。先在同基线的独立脱敏库演练，不在生产发测试帖、不使用生产会员或授予未经确认的任何角色。迁移账号需能读取表结构和菜单/权限信息、创建永久表及临时表并写入新增菜单；回滚账号还需能删除菜单和权限。维护窗口内暂停后台菜单与角色修改：旧权限表可能不是 InnoDB，不能依赖事务回滚。
@@ -58,7 +63,7 @@
     点赞写入使用 `setLike()` 或 `toggleLike()` 的 32 位小写十六进制 `requestKey`。`ay_club_like_request` 永久保留 `(member_id,request_key)` 的目标和期望状态；旧请求重试返回当前状态，不会因后续取消/重赞而再次翻转。`setLike()` 适合客户端明确传递目标状态，`toggleLike()` 也具备同一请求键的强幂等保护。当前状态保存在 `ay_club_like.status`（`active`/`removed`），计数只统计 `active`，对象或任一可见父级隐藏/删除时模型返回 404，不泄漏点赞记录。
     主题回复、转发和转发回复会在各自内容事务内写入消息事件；点赞仅在从未点赞切换为 `active` 时写入。`ay_club_notification` 以 `(actor_id,recipient_id,type,target_type,target_id,reference_type,reference_id)` 唯一去重，取消点赞不删除历史通知，取消后再点赞返回同一事件 ID，不重复通知。`type` 为 `like`、`reply`、`repost`、`repost_reply`；消息中心分类 `likes` 映射 `like`，`comments` 映射 `reply`/`repost`/`repost_reply`（转发事件在现有评论页合并展示），`follows` 当前固定空（尚无关注数据源）。只有收件人可标记已读；查询先按对象及所有父级可见性过滤，再分页。
 4. 核对目标 Web 已包含 [`sh_member_auth_login_url()`](../include/member/include/auth-dialog.fun.php#L59-L81)。该登录回跳助手由 `9a78532` 引入；历史切换记录中的 `93b9d36` 不含此助手，补丁能应用不代表可直接启用。社区只使用现有账号密码、验证码和状态校验；严格 `/club/` 回跳不执行旧 WAP 身份桥，普通登录回跳仍保持原行为。缺助手时保持社区关闭，先确认目标应用版本，不在社区另造登录。
-5. 更新应用后清理 `runtime/complile` 模板编译缓存。如果 Nginx 需要显式映射，按 `deploy/nginx-club.conf` 核对现有 HTTPS 站点，变更只涉及 `/club` 和 `/club/…`，通过 `nginx -t` 才重载，不改旧站 URL、FastCGI 分流或 Cookie 范围。实际部署值仅填入可选的 `config/club.php`，不提交私有配置或白名单：`club_mode` 默认为 `off`，`club_write_enabled` 默认为 `false`，`club_pilot_member_ids` 使用已启用会员的 `ay_member.id`。
+5. 更新应用后清理 `runtime/complile` 模板编译缓存。如果 Nginx 需要显式映射，按 `deploy/nginx-club.conf` 核对现有 HTTPS 站点，变更只涉及 `/club` 和 `/club/…`，通过 `nginx -t` 才重载，不改旧站 URL、FastCGI 分流或 Cookie 范围。Nginx 还须加载其中禁止直取 `/uploads/club/` 的规则；图片通过 `/club/media/…` 按帖子可见状态读取。Apache 部署需启用仓库根 `.htaccess` 的重写规则来阻止直取。实际部署值仅填入可选的 `config/club.php`，不提交私有配置或白名单：`club_mode` 默认为 `off`，`club_write_enabled` 默认为 `false`，`club_pilot_member_ids` 使用已启用会员的 `ay_member.id`。
 
 ### 运营授权与试运行
 

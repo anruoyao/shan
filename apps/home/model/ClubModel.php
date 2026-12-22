@@ -46,7 +46,7 @@ final class ClubModel
     private const int MODERATION_PAGE_SIZE = 20;
     private const string MODERATION_LEVEL = '/admin/ClubModeration/index';
 
-    private const string TOPIC_FIELDS = 't.id,t.author_id,t.type,t.title,t.body,t.status,t.version,'
+    private const string TOPIC_FIELDS = 't.id,t.author_id,t.type,t.title,t.body,t.status,t.is_pinned,t.is_featured,t.version,'
         . 't.request_key,t.created_at,t.updated_at';
     private const string REPLY_FIELDS = 'r.id,r.topic_id,r.author_id,r.body,r.status,r.version,'
         . 'r.request_key,r.created_at,r.updated_at';
@@ -77,7 +77,7 @@ final class ClubModel
     public function ready(): bool
     {
         try {
-            $this->run('SELECT 1 FROM ay_club_topic,ay_club_reply,ay_club_topic_book,ay_club_report,'
+            $this->run('SELECT 1 FROM ay_club_topic,ay_club_reply,ay_club_topic_book,ay_club_topic_image,ay_club_report,'
                 . 'ay_club_moderation_log,ay_club_rate_limit,ay_club_repost,ay_club_repost_reply,'
                 . 'ay_club_like,ay_club_like_request,ay_club_notification LIMIT 0');
             return true;
@@ -129,7 +129,7 @@ final class ClubModel
         ) !== null;
     }
 
-    public function topics(?string $type, ?array $cursor): array
+    public function topics(?string $type, ?array $cursor, ?int $bookId = null): array
     {
         $sql = 'SELECT ' . self::TOPIC_FIELDS . ',' . self::AUTHOR_FIELDS . ' FROM ay_club_topic t'
             . " LEFT JOIN ay_member m ON m.id=t.author_id AND m.status=1 WHERE t.status='visible'";
@@ -139,27 +139,42 @@ final class ClubModel
             $sql .= ' AND t.type=?';
             $params[] = $type;
         }
+        if ($bookId !== null) {
+            self::assertPositive($bookId, '作品编号');
+            $sql .= ' AND EXISTS (SELECT 1 FROM ay_club_topic_book bt WHERE bt.topic_id=t.id AND bt.book_id=?)';
+            $params[] = $bookId;
+        }
         if ($cursor !== null) {
             $date = $cursor['created_at'] ?? null;
             $id = $cursor['id'] ?? null;
             if (!is_int($id) || $id < 1 || !is_string($date) || !self::validCursorDate($date)) {
                 throw new ClubException('翻页参数无效。', 422);
             }
-            $sql .= ' AND (t.created_at<? OR (t.created_at=? AND t.id<?))';
-            array_push($params, $date, $date, $id);
+            $pinned = $cursor['is_pinned'] ?? 0;
+            if (!is_int($pinned) || !in_array($pinned, [0, 1], true)) {
+                throw new ClubException('翻页参数无效。', 422);
+            }
+            $sql .= ' AND (t.is_pinned<? OR (t.is_pinned=? AND (t.created_at<? OR (t.created_at=? AND t.id<?))))';
+            array_push($params, $pinned, $pinned, $date, $date, $id);
         }
         $params[] = self::TOPIC_PAGE_SIZE + 1;
-        $items = $this->all($sql . ' ORDER BY t.created_at DESC,t.id DESC LIMIT ?', $params);
+        $items = $this->all($sql . ' ORDER BY t.is_pinned DESC,t.created_at DESC,t.id DESC LIMIT ?', $params);
         $next = null;
         if (count($items) > self::TOPIC_PAGE_SIZE) {
             array_pop($items);
             $last = $items[array_key_last($items)];
-            $next = ['created_at' => (string) $last['created_at'], 'id' => (int) $last['id']];
+            $next = [
+                'is_pinned' => (int) $last['is_pinned'],
+                'created_at' => (string) $last['created_at'],
+                'id' => (int) $last['id'],
+            ];
         }
         $books = $this->topicBooks(array_map('intval', array_column($items, 'id')));
+        $images = $this->topicImages(array_map('intval', array_column($items, 'id')));
         foreach ($items as &$item) {
             $item = self::publicAuthor($item);
             $item['books'] = $books[$item['id']] ?? [];
+            $item['images'] = $images[$item['id']] ?? [];
         }
         unset($item);
         return ['items' => $items, 'next' => $next];
@@ -180,7 +195,70 @@ final class ClubModel
         }
         $topic = self::publicAuthor($row);
         $topic['books'] = $this->topicBooks([$id])[$id] ?? [];
+        $topic['images'] = $this->topicImages([$id])[$id] ?? [];
         return $topic;
+    }
+
+    /** Return persisted image paths even when moderation has hidden the topic. */
+    public function storedTopicImagePaths(int $topicId): array
+    {
+        self::assertPositive($topicId, '主题编号');
+        return array_map(
+            static fn (array $row): string => (string) $row['image_path'],
+            $this->all('SELECT image_path FROM ay_club_topic_image WHERE topic_id=? ORDER BY position', [$topicId]),
+        );
+    }
+
+    public function visibleTopicImagePath(string $imagePath): ?string
+    {
+        if (preg_match('~\Auploads/club/[0-9]{6}/[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z~D', $imagePath) !== 1) {
+            return null;
+        }
+        $row = $this->one("SELECT i.image_path FROM ay_club_topic_image i JOIN ay_club_topic t ON t.id=i.topic_id"
+            . " WHERE i.image_path=? AND t.status='visible' LIMIT 1", [$imagePath]);
+        return $row === null ? null : (string) $row['image_path'];
+    }
+
+    /** @return array{items: array, total: int, page: int} */
+    public function memberTopics(int $memberId, int $page = 1): array
+    {
+        self::assertPositive($memberId, '会员编号');
+        $total = (int) ($this->one("SELECT COUNT(*) AS total FROM ay_club_topic WHERE author_id=? AND status='visible'", [$memberId])['total'] ?? 0);
+        $page = min(max(1, $page), max(1, (int) ceil($total / 10)));
+        $offset = ($page - 1) * 10;
+        $items = $this->all('SELECT ' . self::TOPIC_FIELDS . ',' . self::AUTHOR_FIELDS . ' FROM ay_club_topic t'
+            . " LEFT JOIN ay_member m ON m.id=t.author_id AND m.status=1 WHERE t.author_id=? AND t.status='visible'"
+            . ' ORDER BY t.created_at DESC,t.id DESC LIMIT ? OFFSET ?', [$memberId, 10, $offset]);
+        $images = $this->topicImages(array_map('intval', array_column($items, 'id')));
+        foreach ($items as &$item) {
+            $item = self::publicAuthor($item);
+            $item['images'] = $images[$item['id']] ?? [];
+        }
+        unset($item);
+        return ['items' => $items, 'total' => $total, 'page' => $page];
+    }
+
+    public function publicBookTitle(int $bookId): ?string
+    {
+        self::assertPositive($bookId, '作品编号');
+        $row = $this->one('SELECT title FROM ay_content WHERE id=? AND status=1 LIMIT 1', [$bookId]);
+        return $row === null ? null : trim((string) $row['title']);
+    }
+
+    public function publicBookTopicCount(int $bookId, ?string $type = 'discussion'): int
+    {
+        self::assertPositive($bookId, '作品编号');
+        if ($type !== null) {
+            self::assertTopicType($type);
+        }
+        $sql = "SELECT COUNT(*) AS total FROM ay_club_topic t WHERE t.status='visible'"
+            . ' AND EXISTS (SELECT 1 FROM ay_club_topic_book bt WHERE bt.topic_id=t.id AND bt.book_id=?)';
+        $params = [$bookId];
+        if ($type !== null) {
+            $sql .= ' AND t.type=?';
+            $params[] = $type;
+        }
+        return (int) ($this->one($sql, $params)['total'] ?? 0);
     }
 
     public function publicReply(int $id): ?array
@@ -359,10 +437,12 @@ final class ClubModel
         string $body,
         array $bookIds,
         string $requestKey,
+        array $imagePaths = [],
     ): int {
         [$title, $body, $bookIds] = self::topicInput($type, $title, $body, $bookIds);
+        $imagePaths = self::normalizeTopicImagePaths($imagePaths);
         self::assertRequestKey($requestKey);
-        return $this->transaction(function () use ($memberId, $type, $title, $body, $bookIds, $requestKey): int {
+        return $this->transaction(function () use ($memberId, $type, $title, $body, $bookIds, $requestKey, $imagePaths): int {
             $this->lockRate($memberId, 'topic');
             $this->requireActive($memberId);
             // 同一会员和动作由限频行串行化；不对不存在的去重键加间隙锁。
@@ -380,6 +460,7 @@ final class ClubModel
                 [$memberId, $type, $title, $body, $requestKey]);
             $id = $this->insertedId();
             $this->replaceBooks($id, $bookIds, false);
+            $this->appendTopicImages($id, $imagePaths);
             $this->advanceRate($memberId, 'topic');
             return $id;
         });
@@ -393,11 +474,13 @@ final class ClubModel
         string $title,
         string $body,
         array $bookIds,
+        array $imagePaths = [],
     ): void {
         self::assertPositive($topicId, '主题编号');
         self::assertPositive($version, '内容版本');
         [$title, $body, $bookIds] = self::topicInput($type, $title, $body, $bookIds);
-        $this->transaction(function () use ($memberId, $topicId, $version, $type, $title, $body, $bookIds): void {
+        $imagePaths = self::normalizeTopicImagePaths($imagePaths);
+        $this->transaction(function () use ($memberId, $topicId, $version, $type, $title, $body, $bookIds, $imagePaths): void {
             $this->requireActive($memberId);
             $topic = $this->lockTopic($topicId);
             self::requireVisible($topic, $topic);
@@ -406,6 +489,7 @@ final class ClubModel
             $this->run('UPDATE ay_club_topic SET type=?,title=?,body=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=?',
                 [$type, $title, $body, $topicId]);
             $this->replaceBooks($topicId, $bookIds, true);
+            $this->appendTopicImages($topicId, $imagePaths);
         });
     }
 
@@ -975,7 +1059,7 @@ final class ClubModel
             'topics' => ['SELECT ' . self::TOPIC_FIELDS . ' FROM ay_club_topic t', 't', self::CONTENT_STATUSES],
             'replies' => [self::REPLY_MODERATION_ROWS, 'r', self::CONTENT_STATUSES],
             'logs' => ['SELECT l.id,l.admin_id,l.target_type,l.target_id,l.report_id,l.action,l.content_status_before,'
-                . 'l.content_status_after,l.report_status_before,l.report_status_after,l.reason,l.created_at'
+                . 'l.content_status_after,l.report_status_before,l.report_status_after,l.flag_before,l.flag_after,l.reason,l.created_at'
                 . ' FROM ay_club_moderation_log l', 'l', []],
             default => throw new ClubException('管理列表无效。', 422),
         };
@@ -1052,18 +1136,19 @@ final class ClubModel
         self::assertPositive($targetId, '内容编号');
         $reason = self::text($reason, 200, '处理理由', multiline: true);
         $changesContent = in_array($action, ['hide', 'restore'], true);
-        if (!$changesContent && !in_array($action, ['resolve', 'dismiss'], true)) {
+        $changesFlag = in_array($action, ['pin', 'unpin', 'feature', 'unfeature'], true);
+        if (!$changesContent && !$changesFlag && !in_array($action, ['resolve', 'dismiss'], true)) {
             throw new ClubException('处理动作无效。', 422);
         }
-        if ($changesContent && ($version === null || $version < 1)) {
+        if (($changesContent || $changesFlag) && ($version === null || $version < 1)) {
             throw new ClubException('请提供有效的内容版本。', 422);
         }
-        if ((!$changesContent && $reportId === null) || ($reportId !== null && $reportId < 1)
-            || ($action === 'restore' && $reportId !== null)) {
+        if ((!$changesContent && !$changesFlag && $reportId === null) || ($reportId !== null && $reportId < 1)
+            || ($action === 'restore' && $reportId !== null) || ($changesFlag && ($targetType !== 'topic' || $reportId !== null))) {
             throw new ClubException('该操作的举报编号无效。', 422);
         }
 
-        $this->transaction(function () use ($adminId, $action, $targetType, $targetId, $version, $reportId, $reason, $table, $changesContent): void {
+        $this->transaction(function () use ($adminId, $action, $targetType, $targetId, $version, $reportId, $reason, $table, $changesContent, $changesFlag): void {
             $this->requireActive($adminId, admin: true);
             [$topic, $target] = $this->lockTarget($targetType, $targetId);
             if ($target === null) {
@@ -1083,6 +1168,7 @@ final class ClubModel
             }
 
             $contentBefore = $contentAfter = $target['status'];
+            $flagBefore = $flagAfter = null;
             if ($changesContent) {
                 self::requireVersion($target, $version);
                 $expected = $action === 'hide' ? 'visible' : 'hidden';
@@ -1094,14 +1180,26 @@ final class ClubModel
                 }
                 $contentAfter = $action === 'hide' ? 'hidden' : 'visible';
                 $this->setContentStatus($table, $targetId, $contentAfter);
+            } elseif ($changesFlag) {
+                self::requireVersion($target, $version);
+                if ($target['status'] !== 'visible') {
+                    throw new ClubException('只有可见帖子可以设置置顶或精华。', 409);
+                }
+                $field = in_array($action, ['pin', 'unpin'], true) ? 'is_pinned' : 'is_featured';
+                $flagBefore = (int) ($target[$field] ?? 0);
+                $flagAfter = in_array($action, ['pin', 'feature'], true) ? 1 : 0;
+                if ($flagBefore === $flagAfter) {
+                    throw new ClubException('帖子标记已更新，请刷新后查看。', 409);
+                }
+                $this->run("UPDATE ay_club_topic SET $field=?,version=version+1 WHERE id=?", [$flagAfter, $targetId]);
             }
             if ($reportId !== null) {
                 $this->run('UPDATE ay_club_report SET status=?,resolved_at=CURRENT_TIMESTAMP(6) WHERE id=?', [$reportAfter, $reportId]);
             }
             $this->run('INSERT INTO ay_club_moderation_log (admin_id,target_type,target_id,report_id,action,'
-                . 'content_status_before,content_status_after,report_status_before,report_status_after,reason,created_at)'
-                . ' VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP(6))',
-                [$adminId, $targetType, $targetId, $reportId, $action, $contentBefore, $contentAfter, $reportBefore, $reportAfter, $reason]);
+                . 'content_status_before,content_status_after,report_status_before,report_status_after,flag_before,flag_after,reason,created_at)'
+                . ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP(6))',
+                [$adminId, $targetType, $targetId, $reportId, $action, $contentBefore, $contentAfter, $reportBefore, $reportAfter, $flagBefore, $flagAfter, $reason]);
         });
     }
 
@@ -1229,6 +1327,11 @@ final class ClubModel
         $row['nickname'] = $nickname === '' ? '书友' : $nickname;
         $row['headpic'] = (string) $row['headpic'];
         $row['ucode'] = $row['ucode'] > 0 ? $row['ucode'] : null;
+        foreach (['is_pinned', 'is_featured'] as $field) {
+            if (array_key_exists($field, $row)) {
+                $row[$field] = (int) $row[$field];
+            }
+        }
         return $row;
     }
 
@@ -1245,6 +1348,53 @@ final class ClubModel
             $grouped[(int) $row['topic_id']][] = self::book((int) $row['id'], $row['public_id'] === null ? null : $row);
         }
         return $grouped;
+    }
+
+    private function topicImages(array $topicIds): array
+    {
+        if ($topicIds === []) {
+            return [];
+        }
+        $rows = $this->all('SELECT topic_id,position,image_path FROM ay_club_topic_image'
+            . ' WHERE topic_id IN (' . self::placeholders($topicIds) . ') ORDER BY topic_id,position', $topicIds);
+        $grouped = [];
+        foreach ($rows as $row) {
+            $grouped[(int) $row['topic_id']][] = [
+                'position' => (int) $row['position'],
+                'path' => (string) $row['image_path'],
+            ];
+        }
+        return $grouped;
+    }
+
+    private function appendTopicImages(int $topicId, array $imagePaths): void
+    {
+        if ($imagePaths === []) {
+            return;
+        }
+        $current = (int) ($this->one('SELECT COUNT(*) AS total FROM ay_club_topic_image WHERE topic_id=?', [$topicId])['total'] ?? 0);
+        if ($current + count($imagePaths) > 9) {
+            throw new ClubException('每条帖子最多上传 9 张图片。', 422);
+        }
+        foreach ($imagePaths as $index => $path) {
+            $this->run('INSERT INTO ay_club_topic_image (topic_id,position,image_path) VALUES (?,?,?)',
+                [$topicId, $current + $index + 1, $path]);
+        }
+    }
+
+    private static function normalizeTopicImagePaths(array $paths): array
+    {
+        if (!array_is_list($paths) || count($paths) > 9) {
+            throw new ClubException('每条帖子最多上传 9 张图片。', 422);
+        }
+        $clean = [];
+        foreach ($paths as $path) {
+            if (!is_string($path) || preg_match('~\Auploads/club/[0-9]{6}/[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z~D', $path) !== 1) {
+                throw new ClubException('图片地址无效，请重新上传。', 422);
+            }
+            $clean[] = $path;
+        }
+        return array_values(array_unique($clean));
     }
 
     private function selectedBooks(array $ids, bool $lock): array
@@ -1334,7 +1484,7 @@ final class ClubModel
 
     private function lockTopic(int $id): ?array
     {
-        return $this->one('SELECT id,author_id,status,version FROM ay_club_topic WHERE id=? FOR UPDATE', [$id]);
+        return $this->one('SELECT id,author_id,status,is_pinned,is_featured,version FROM ay_club_topic WHERE id=? FOR UPDATE', [$id]);
     }
 
     private function lockReply(int $id, int $topicId): ?array
@@ -1546,7 +1696,7 @@ final class ClubModel
     private static function moderationIntegers(array $row): array
     {
         return self::integers($row, ['id', 'admin_id', 'author_id', 'reporter_id', 'target_id', 'topic_id', 'report_id',
-            'version', 'target_version', 'current_version']);
+            'version', 'target_version', 'current_version', 'is_pinned', 'is_featured', 'flag_before', 'flag_after']);
     }
 
     private static function placeholders(array $values): string

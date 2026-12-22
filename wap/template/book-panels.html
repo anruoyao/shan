@@ -80,6 +80,40 @@
     </a>
 </section>
 
+<?php if (!empty($sh_wap_book_detail['discussion_url'])) { ?>
+<section class="book-community" aria-labelledby="book-community-title">
+    <a class="book-community-heading" href="<?php echo sh_club_e($sh_wap_book_detail['discussion_url']);?>">
+        <h2 id="book-community-title">书友圈</h2>
+        <span>讨论帖（<?php echo intval($sh_wap_book_detail['discussion_count']);?>）<b aria-hidden="true">🔥</b><i class="book-detail-chevron" aria-hidden="true"></i></span>
+    </a>
+    <?php if (!empty($sh_wap_book_detail['discussions'])) { ?>
+    <ul class="book-community-rail">
+        <?php foreach ($sh_wap_book_detail['discussions'] as $sh_club_topic) {
+            $sh_club_excerpt = sh_wap_book_detail_text($sh_club_topic['body'] ?? '');
+            $sh_club_profile = sh_club_profile_url(intval($sh_club_topic['ucode'] ?? 0));
+            if (mb_strlen($sh_club_excerpt, 'UTF-8') > 150) $sh_club_excerpt = mb_substr($sh_club_excerpt, 0, 150, 'UTF-8') . '…';
+        ?>
+        <li><article class="book-community-card">
+            <a class="book-community-card__topic" href="<?php echo sh_club_e('/club/t/' . intval($sh_club_topic['id']) . '/');?>">
+                <?php if ((int) ($sh_club_topic['is_pinned'] ?? 0) === 1) { ?><b class="book-community-pin">置顶</b><?php } ?>
+                <strong><?php echo sh_club_e(sh_wap_book_detail_text($sh_club_topic['title']));?></strong>
+                <?php if ($sh_club_excerpt !== '') { ?><span><?php echo sh_club_e($sh_club_excerpt);?></span><?php } ?>
+            </a>
+            <?php if ($sh_club_profile !== '') { ?><a class="book-community-author" href="<?php echo sh_club_e($sh_club_profile);?>">
+                <img src="<?php echo sh_club_e(ico((string) ($sh_club_topic['headpic'] ?? ''), 1));?>" alt="" loading="lazy" onerror="this.hidden=true">
+                <span><?php echo sh_club_e($sh_club_topic['nickname'] ?? '书友');?></span>
+            </a><?php } else { ?><span class="book-community-author">
+                <img src="<?php echo sh_club_e(ico((string) ($sh_club_topic['headpic'] ?? ''), 1));?>" alt="" loading="lazy" onerror="this.hidden=true">
+                <span><?php echo sh_club_e($sh_club_topic['nickname'] ?? '书友');?></span>
+            </span><?php } ?>
+        </article></li>
+        <?php } ?>
+    </ul>
+    <?php } else { ?><p class="book-community-empty">还没有关于这本书的讨论，欢迎来聊聊。</p><?php } ?>
+    <a class="book-community-more" href="<?php echo sh_club_e($sh_wap_book_detail['discussion_url']);?>">更多讨论<?php echo sh_reader_icon('arrow');?></a>
+</section>
+<?php } ?>
+
 <section class="book-fans" data-reward-widget data-book-id="<?php echo intval($id);?>" data-owner="<?php echo intval(session('pboot_ucode'));?>" aria-labelledby="book-fans-title">
     <div class="book-fans-heading"><h2 id="book-fans-title">粉丝贡献榜</h2><span>按累计打赏金币排序</span></div>
     <ol data-reward-fans aria-label="粉丝贡献榜"><li>正在加载</li></ol>

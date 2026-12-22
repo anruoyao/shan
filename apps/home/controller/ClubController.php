@@ -123,6 +123,8 @@ final class ClubController
             match ($action) {
                 'home-redirect' => $this->redirect($this->listUrl(...$this->listQuery()), 308),
                 'list' => $this->showList(),
+                'book-list' => $this->showList($id),
+                'media' => $this->serveTopicImage($path),
                 'topic' => $this->showTopicFromQuery($id),
                 'new' => $this->showEditor(null),
                 'repost-editor' => $this->showRepostEditor($id),
@@ -168,6 +170,13 @@ final class ClubController
         if (isset(self::ROUTES[$path])) {
             return [...self::ROUTES[$path], null];
         }
+        if (preg_match('~\A/club/media/[0-9]{6}/[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z~D', $path)) {
+            return ['media', 'GET', null];
+        }
+        if (preg_match('~\A/club/book/([1-9][0-9]{0,18})/\z~', $path, $parts)) {
+            $id = $this->positiveId($parts[1]);
+            return $id === null ? null : ['book-list', 'GET', $id];
+        }
         if (preg_match('~\A/club/t/([1-9][0-9]{0,18})/(?:(edit|delete|replies|repost|reposts)/)?\z~', $path, $parts)) {
             $id = $this->positiveId($parts[1]);
             return $id === null ? null : match ($parts[2] ?? '') {
@@ -212,37 +221,96 @@ final class ClubController
         $raw = $_GET['cursor'] ?? null;
         $cursor = null;
         if ($raw !== null) {
-            if (!is_string($raw) || !preg_match(
-                '/\A(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{6})?)~([1-9][0-9]{0,18})\z/',
-                $raw,
-                $parts
-            ) || ($id = $this->positiveId($parts[2])) === null) {
+            if (!is_string($raw)) {
                 throw new ClubException('翻页位置无效，请从列表重新浏览。', 422);
             }
-            $cursor = ['created_at' => $parts[1], 'id' => $id];
+            if (preg_match(
+                '/\A([01])~(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{6})?)~([1-9][0-9]{0,18})\z/',
+                $raw,
+                $parts,
+            )) {
+                $id = $this->positiveId($parts[3]);
+                $pinned = (int) $parts[1];
+                $date = $parts[2];
+            } elseif (preg_match(
+                '/\A(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{6})?)~([1-9][0-9]{0,18})\z/',
+                $raw,
+                $parts,
+            )) {
+                $id = $this->positiveId($parts[2]);
+                $pinned = 0;
+                $date = $parts[1];
+            } else {
+                throw new ClubException('翻页位置无效，请从列表重新浏览。', 422);
+            }
+            if ($id === null) {
+                throw new ClubException('翻页位置无效，请从列表重新浏览。', 422);
+            }
+            $cursor = ['is_pinned' => $pinned, 'created_at' => $date, 'id' => $id];
         }
         return [$type, $cursor];
     }
 
-    private function showList(): void
+    private function showList(?int $bookId = null): void
     {
         [$type, $cursor] = $this->listQuery();
-        $page = $this->model->topics($type, $cursor);
+        $bookTitle = null;
+        if ($bookId !== null) {
+            $bookTitle = $this->model->publicBookTitle($bookId);
+            if ($bookTitle === null) {
+                throw new ClubException('没有找到这本作品。', 404);
+            }
+        }
+        $page = $this->model->topics($type, $cursor, $bookId);
         $topics = array_map(function (array $topic): array {
             $topicId = (int) $topic['id'];
             $topic['repostUrl'] = $this->repostEditorUrl($topicId);
             $topic['replyUrl'] = $this->topicUrl($topicId) . '#replies';
             return $this->decorateLike($topic, 'topic', $this->topicUrl($topicId));
         }, $page['items']);
+        $pinnedTopics = array_values(array_filter($topics, static fn (array $topic): bool => (int) ($topic['is_pinned'] ?? 0) === 1));
+        $topics = array_values(array_filter($topics, static fn (array $topic): bool => (int) ($topic['is_pinned'] ?? 0) !== 1));
         $canWrite = $this->viewer !== null && $this->writeEnabled;
         $this->render('list', '书友圈', [
             'topics' => $topics,
+            'pinnedTopics' => $pinnedTopics,
             'type' => $type,
-            'startUrl' => $cursor === null ? '' : $this->listUrl($type),
-            'nextUrl' => $page['next'] === null ? '' : $this->listUrl($type, $page['next']),
+            'startUrl' => $cursor === null ? '' : $this->listUrl($type, null, $bookId),
+            'nextUrl' => $page['next'] === null ? '' : $this->listUrl($type, $page['next'], $bookId),
+            'bookId' => $bookId,
+            'bookTitle' => $bookTitle,
             'newUrl' => !$this->writeEnabled ? '' : ($this->viewer === null ? sh_club_login_url('/club/new/') : '/club/new/'),
             'csrf' => $canWrite ? sh_club_csrf((int) $this->viewer['id']) : '',
         ]);
+    }
+
+    private function serveTopicImage(string $requestPath): never
+    {
+        if (preg_match('~\A/club/media/([0-9]{6}/[a-f0-9]{32}\.(?:jpg|png|webp|gif))\z~D', $requestPath, $parts) !== 1) {
+            throw new ClubException('没有找到这个页面。', 404);
+        }
+        $relative = 'uploads/club/' . $parts[1];
+        $stored = $this->model->visibleTopicImagePath($relative);
+        if ($stored === null) {
+            throw new ClubException('没有找到这张图片。', 404);
+        }
+        $absolute = rtrim(ROOT_PATH, '/') . '/' . $stored;
+        if (!is_file($absolute) || !is_readable($absolute)) {
+            throw new ClubException('没有找到这张图片。', 404);
+        }
+        $mime = match (strtolower(pathinfo($absolute, PATHINFO_EXTENSION))) {
+            'jpg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+            default => throw new ClubException('没有找到这张图片。', 404),
+        };
+        header('Content-Type: ' . $mime);
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, no-store');
+        header('Content-Length: ' . (string) filesize($absolute));
+        readfile($absolute);
+        exit;
     }
 
     private function showTopicFromQuery(int $id): void
@@ -480,6 +548,7 @@ final class ClubController
             'type' => $draft['type'] ?? $topic['type'] ?? 'discussion',
             'title' => $draft['title'] ?? $topic['title'] ?? '',
             'body' => $draft['body'] ?? $topic['body'] ?? '',
+            'images' => $topic['images'] ?? [],
             'books' => $draft['books'] ?? $topic['books'] ?? [],
             'shelfBooks' => $this->model->shelfBooks((int) ($this->viewer['ucode'] ?? 0)),
             'version' => $draft['version'] ?? $topic['version'] ?? null,
@@ -494,6 +563,7 @@ final class ClubController
     private function saveTopic(int $memberId, ?int $id): void
     {
         $editing = $id !== null;
+        $imagePaths = [];
         try {
             $type = $this->postText('type', '帖子类型');
             if (!isset(self::TYPES[$type])) {
@@ -502,12 +572,21 @@ final class ClubController
             $title = $this->postText('title', '标题');
             $body = $this->postText('body', '正文');
             $bookIds = $this->postedBooks();
+            $imagePaths = $this->storeTopicImages($_FILES['images'] ?? null);
             if ($editing) {
-                $this->model->editTopic($memberId, $id, $this->postedVersion(), $type, $title, $body, $bookIds);
+                $this->model->editTopic($memberId, $id, $this->postedVersion(), $type, $title, $body, $bookIds, $imagePaths);
             } else {
-                $id = $this->model->createTopic($memberId, $type, $title, $body, $bookIds, $this->postedRequestKey());
+                $id = $this->model->createTopic($memberId, $type, $title, $body, $bookIds, $this->postedRequestKey(), $imagePaths);
+            }
+            try {
+                $savedImages = $this->model->storedTopicImagePaths((int) $id);
+                $this->removeTopicImages(array_values(array_diff($imagePaths, $savedImages)));
+            } catch (\Throwable $error) {
+                // The write already committed; keep uploaded files if cleanup state is uncertain.
+                error_log('[club] uploaded image cleanup deferred: ' . $error::class);
             }
         } catch (ClubException $error) {
+            $this->removeTopicImages($imagePaths);
             if (!$this->recoverable($error)) {
                 throw $error;
             }
@@ -521,6 +600,9 @@ final class ClubController
                 'requestKey' => $this->requestKey($_POST['request_key'] ?? null),
             ], $error);
             return;
+        } catch (\Throwable $error) {
+            $this->removeTopicImages($imagePaths);
+            throw $error;
         }
         $this->redirect($this->topicUrl($id));
     }
@@ -1007,6 +1089,90 @@ final class ClubController
         return array_map(fn (mixed $id): int => $this->requireId($id, '关联作品'), $ids);
     }
 
+    private function storeTopicImages(mixed $files): array
+    {
+        if ($files === null) {
+            return [];
+        }
+        if (!is_array($files)) {
+            throw new ClubException('图片上传数据无效，请重新选择。', 422);
+        }
+        $names = $files['name'] ?? null;
+        $temps = $files['tmp_name'] ?? null;
+        $errors = $files['error'] ?? null;
+        $sizes = $files['size'] ?? null;
+        if (!is_array($names) || !is_array($temps) || !is_array($errors) || !is_array($sizes)
+            || array_keys($names) !== array_keys($temps) || array_keys($names) !== array_keys($errors)
+            || array_keys($names) !== array_keys($sizes) || count($names) > 9) {
+            throw new ClubException('每条帖子最多上传 9 张图片，请重新选择。', 422);
+        }
+
+        $stored = [];
+        $totalBytes = 0;
+        $types = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
+        try {
+            foreach ($names as $index => $_name) {
+                $error = $errors[$index] ?? UPLOAD_ERR_NO_FILE;
+                if ($error === UPLOAD_ERR_NO_FILE) {
+                    continue;
+                }
+                if ($error !== UPLOAD_ERR_OK) {
+                    throw new ClubException('图片上传失败，请检查单张 5MB 的大小限制后重试。', 422);
+                }
+                $tmp = $temps[$index] ?? null;
+                $size = $sizes[$index] ?? null;
+                if (!is_string($tmp) || !is_uploaded_file($tmp) || !is_int($size) || $size < 1 || $size > 5 * 1024 * 1024) {
+                    throw new ClubException('图片无效或超过单张 5MB 限制。', 422);
+                }
+                $totalBytes += $size;
+                if ($totalBytes > 30 * 1024 * 1024) {
+                    throw new ClubException('本次图片总大小不能超过 30MB。', 422);
+                }
+                $image = @getimagesize($tmp);
+                $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                $mime = $finfo === false ? false : finfo_file($finfo, $tmp);
+                if ($finfo !== false) {
+                    finfo_close($finfo);
+                }
+                if (!is_array($image) || !isset($types[$mime]) || ($image['mime'] ?? null) !== $mime
+                    || (int) ($image[0] ?? 0) < 1 || (int) ($image[1] ?? 0) < 1
+                    || (int) $image[0] > 12000 || (int) $image[1] > 12000
+                    || (int) $image[0] * (int) $image[1] > 60000000) {
+                    throw new ClubException('仅支持有效的 JPG、PNG、WebP 或 GIF 图片。', 422);
+                }
+
+                $month = date('Ym');
+                $directory = rtrim(ROOT_PATH, '/') . '/uploads/club/' . $month;
+                if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
+                    throw new ClubException('图片存储暂不可用，请稍后重试。', 503);
+                }
+                $relative = 'uploads/club/' . $month . '/' . bin2hex(random_bytes(16)) . '.' . $types[$mime];
+                if (!@move_uploaded_file($tmp, rtrim(ROOT_PATH, '/') . '/' . $relative)) {
+                    throw new ClubException('图片保存失败，请稍后重试。', 503);
+                }
+                @chmod(rtrim(ROOT_PATH, '/') . '/' . $relative, 0644);
+                $stored[] = $relative;
+            }
+            return $stored;
+        } catch (\Throwable $error) {
+            $this->removeTopicImages($stored);
+            throw $error;
+        }
+    }
+
+    private function removeTopicImages(array $paths): void
+    {
+        foreach ($paths as $path) {
+            if (!is_string($path) || preg_match('~\Auploads/club/[0-9]{6}/[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z~D', $path) !== 1) {
+                continue;
+            }
+            $absolute = rtrim(ROOT_PATH, '/') . '/' . $path;
+            if (is_file($absolute)) {
+                @unlink($absolute);
+            }
+        }
+    }
+
     private function draftBookIds(): array
     {
         $raw = $_POST['book_ids'] ?? [];
@@ -1041,16 +1207,17 @@ final class ClubController
         return html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
     }
 
-    private function listUrl(?string $type = null, ?array $cursor = null): string
+    private function listUrl(?string $type = null, ?array $cursor = null, ?int $bookId = null): string
     {
         $query = [];
         if ($type !== null) {
             $query['type'] = $type;
         }
         if ($cursor !== null) {
-            $query['cursor'] = $cursor['created_at'] . '~' . (int) $cursor['id'];
+            $query['cursor'] = (int) ($cursor['is_pinned'] ?? 0) . '~' . $cursor['created_at'] . '~' . (int) $cursor['id'];
         }
-        return '/club/' . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
+        $path = $bookId === null ? '/club/' : '/club/book/' . $bookId . '/';
+        return $path . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
     }
 
     private function topicUrl(int $id): string

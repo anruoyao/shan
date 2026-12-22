@@ -17,21 +17,37 @@ defined('ROOT_PATH') || exit;
     </div>
 
     <nav class="club-category-bar" aria-label="书友圈分类">
-        <a class="club-category-pill<?= $data['type'] === null ? ' is-active' : '' ?>" href="<?= sh_club_e($this->listUrl()) ?>"<?= $data['type'] === null ? ' aria-current="page"' : '' ?>>推荐</a>
-        <a class="club-category-pill<?= $data['type'] === 'recommendation' ? ' is-active' : '' ?>" href="<?= sh_club_e($this->listUrl('recommendation')) ?>"<?= $data['type'] === 'recommendation' ? ' aria-current="page"' : '' ?>>荐书</a>
+        <a class="club-category-pill<?= $data['type'] === null ? ' is-active' : '' ?>" href="<?= sh_club_e($this->listUrl(null, null, $data['bookId'] ?? null)) ?>"<?= $data['type'] === null ? ' aria-current="page"' : '' ?>>推荐</a>
+        <a class="club-category-pill<?= $data['type'] === 'recommendation' ? ' is-active' : '' ?>" href="<?= sh_club_e($this->listUrl('recommendation', null, $data['bookId'] ?? null)) ?>"<?= $data['type'] === 'recommendation' ? ' aria-current="page"' : '' ?>>荐书</a>
         <span class="club-category-pill is-disabled" aria-disabled="true">专栏</span>
         <span class="club-category-pill is-disabled" aria-disabled="true">书单</span>
-        <span class="club-category-note">广场 · <?= count($data['topics']) ?> 条动态</span>
-        <a class="club-category-extra<?= $data['type'] === 'discussion' ? ' is-current' : '' ?>" href="<?= sh_club_e($this->listUrl('discussion')) ?>"<?= $data['type'] === 'discussion' ? ' aria-current="page"' : '' ?>>讨论</a>
+        <span class="club-category-note"><?= !empty($data['bookTitle']) ? '《' . sh_club_e($data['bookTitle']) . '》' : '广场' ?> · <?= count($data['topics']) + count($data['pinnedTopics'] ?? []) ?> 条动态</span>
+        <a class="club-category-extra<?= $data['type'] === 'discussion' ? ' is-current' : '' ?>" href="<?= sh_club_e($this->listUrl('discussion', null, $data['bookId'] ?? null)) ?>"<?= $data['type'] === 'discussion' ? ' aria-current="page"' : '' ?>>讨论</a>
     </nav>
+
+    <?php if (!empty($data['pinnedTopics'])): ?>
+        <section class="club-pinned-list" aria-label="置顶帖子">
+            <?php foreach ($data['pinnedTopics'] as $pinnedTopic):
+                $pinnedTitle = (string) ($pinnedTopic['title'] ?? '书友动态');
+                $pinnedHref = $this->topicUrl((int) $pinnedTopic['id']);
+            ?>
+                <a class="club-pinned-row" href="<?= sh_club_e($pinnedHref) ?>">
+                    <span class="club-pinned-label">置顶</span>
+                    <span class="club-pinned-title"><?= sh_club_e($pinnedTitle) ?></span>
+                    <?php if ((int) ($pinnedTopic['is_featured'] ?? 0) === 1): ?><span class="club-featured-label">精华</span><?php endif; ?>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+                </a>
+            <?php endforeach; ?>
+        </section>
+    <?php endif; ?>
 
     <div class="club-feed-layout">
         <section class="club-feed" aria-labelledby="club-feed-heading">
             <div class="club-feed-heading">
-                <h2 id="club-feed-heading">最新动态</h2>
-                <span>和书友一起聊书、荐书、找同好</span>
+                <h2 id="club-feed-heading"><?= !empty($data['bookTitle']) ? '《' . sh_club_e($data['bookTitle']) . '》讨论' : '最新动态' ?></h2>
+                <span><?= !empty($data['bookTitle']) ? '围绕这本书分享阅读感受' : '和书友一起聊书、荐书、找同好' ?></span>
             </div>
-            <?php if ($data['topics'] === []): ?>
+            <?php if ($data['topics'] === [] && empty($data['pinnedTopics'])): ?>
                 <div class="club-surface club-empty">
                     <h3><?= $data['startUrl'] !== '' ? '已到列表末尾' : '这里还没有帖子' ?></h3>
                     <p><?= $data['type'] === 'recommendation' ? '暂时没有更多推书帖，可以换个分类看看。' : '欢迎分享读过的好书，或从一个读书话题聊起。' ?></p>
@@ -45,6 +61,7 @@ defined('ROOT_PATH') || exit;
                     $topicType = (string) ($content['type'] ?? '');
                     $typeLabel = self::TYPES[$topicType] ?? '讨论';
                     $topicTitle = (string) ($content['title'] ?? '书友动态');
+                    $images = $content['images'] ?? [];
                 ?>
                     <article class="club-surface club-topic-card">
                         <div class="club-feed-head">
@@ -57,12 +74,24 @@ defined('ROOT_PATH') || exit;
                         </div>
                         <div class="club-feed-context">
                             <span class="club-tag<?= $topicType === 'recommendation' ? ' club-tag--rec' : '' ?>"><?= sh_club_e($typeLabel) ?></span>
+                            <?php if ((int) ($content['is_featured'] ?? 0) === 1): ?><span class="club-featured-label">精华</span><?php endif; ?>
                             <h3><a href="<?= sh_club_e($href) ?>"><?= sh_club_e($topicTitle) ?></a></h3>
                         </div>
                         <?php if ($excerpt !== '' && $href !== ''): ?>
                             <a class="club-feed-body" href="<?= sh_club_e($href) ?>"><?= sh_club_e($excerpt) ?></a>
                         <?php elseif ($excerpt !== ''): ?>
                             <p class="club-feed-body"><?= sh_club_e($excerpt) ?></p>
+                        <?php endif; ?>
+                        <?php if ($images !== [] && $href !== ''): ?>
+                            <div class="club-feed-images" aria-label="帖子图片">
+                                <?php foreach (array_slice($images, 0, 4) as $image):
+                                    $imageUrl = sh_club_image_url((string) ($image['path'] ?? ''));
+                                    if ($imageUrl === '') continue;
+                                ?>
+                                    <a href="<?= sh_club_e($href) ?>" aria-label="查看《<?= sh_club_e($topicTitle) ?>》中的图片"><img src="<?= sh_club_e($imageUrl) ?>" alt="帖子图片" loading="lazy" decoding="async"></a>
+                                <?php endforeach; ?>
+                                <?php if (count($images) > 4): ?><a class="club-feed-image-more" href="<?= sh_club_e($href) ?>">+<?= count($images) - 4 ?></a><?php endif; ?>
+                            </div>
                         <?php endif; ?>
                         <?php if ($books !== []): ?>
                             <div class="club-feed-books"><?php require __DIR__ . '/books.php'; ?></div>

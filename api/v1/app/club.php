@@ -69,25 +69,32 @@ function app_api_club_id($key, $required = true)
     return $id;
 }
 
-/** @return array{created_at:string,id:int}|null */
+/** @return array{is_pinned:int,created_at:string,id:int}|null */
 function app_api_club_cursor($key)
 {
     $raw = app_api_input($key);
     if ($raw === null || $raw === '') {
         return null;
     }
-    if (!is_string($raw) || !preg_match(
-        '/\A(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{6})?)~([1-9][0-9]{0,18})\z/D',
-        $raw,
-        $parts
-    )) {
+    if (!is_string($raw)) {
         app_api_fail(422, '翻页位置无效，请从列表重新浏览');
     }
-    $id = (int) $parts[2];
-    if ($id < 1 || (string) $id !== $parts[2]) {
+    if (preg_match('/\A([01])~(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{6})?)~([1-9][0-9]{0,18})\z/D', $raw, $parts)) {
+        $pinned = (int) $parts[1];
+        $date = $parts[2];
+        $rawId = $parts[3];
+    } elseif (preg_match('/\A(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{6})?)~([1-9][0-9]{0,18})\z/D', $raw, $parts)) {
+        $pinned = 0;
+        $date = $parts[1];
+        $rawId = $parts[2];
+    } else {
         app_api_fail(422, '翻页位置无效，请从列表重新浏览');
     }
-    return ['created_at' => $parts[1], 'id' => $id];
+    $id = (int) $rawId;
+    if ($id < 1 || (string) $id !== $rawId) {
+        app_api_fail(422, '翻页位置无效，请从列表重新浏览');
+    }
+    return ['is_pinned' => $pinned, 'created_at' => $date, 'id' => $id];
 }
 
 /** @return array{items:array,next:?array} */
@@ -108,7 +115,7 @@ function app_api_club_page($page)
 
 function app_api_club_next_cursor($cursor)
 {
-    return $cursor === null ? null : (string) $cursor['created_at'] . '~' . (int) $cursor['id'];
+    return $cursor === null ? null : (int) ($cursor['is_pinned'] ?? 0) . '~' . (string) $cursor['created_at'] . '~' . (int) $cursor['id'];
 }
 
 function app_api_club_avatar($raw)
@@ -159,6 +166,17 @@ function app_api_club_topic_payload($model, $topic, $viewerId)
             $books[] = app_api_club_book_payload($book);
         }
     }
+    $images = [];
+    foreach ((array) ($topic['images'] ?? []) as $image) {
+        if (!is_array($image)) {
+            continue;
+        }
+        $path = (string) ($image['path'] ?? '');
+        $imageUrl = app_api_club_avatar($path);
+        if ($imageUrl !== '') {
+            $images[] = ['position' => (int) ($image['position'] ?? 0), 'path' => $path, 'url' => $imageUrl];
+        }
+    }
     $payload = [
         'id' => $id,
         'topic_id' => $id,
@@ -168,11 +186,14 @@ function app_api_club_topic_payload($model, $topic, $viewerId)
         'headpic' => (string) ($topic['headpic'] ?? ''),
         'avatar' => app_api_club_avatar($topic['headpic'] ?? ''),
         'type' => (string) ($topic['type'] ?? 'discussion'),
+        'is_pinned' => (int) ($topic['is_pinned'] ?? 0),
+        'is_featured' => (int) ($topic['is_featured'] ?? 0),
         'title' => (string) ($topic['title'] ?? ''),
         'body' => (string) ($topic['body'] ?? ''),
         'created_at' => (string) ($topic['created_at'] ?? ''),
         'updated_at' => (string) ($topic['updated_at'] ?? ''),
         'books' => $books,
+        'images' => $images,
         'topic_url' => $url,
     ];
     return app_api_club_like_payload($model, $payload, 'topic', $viewerId, $url);

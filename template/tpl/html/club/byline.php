@@ -8,10 +8,13 @@ $clubProfile = (int) ($content['ucode'] ?? 0) > 0 ? sh_club_profile_url((int) $c
 $clubTime = (string) ($content['created_at'] ?? '');
 ?>
 <div class="club-byline">
-    <span class="club-avatar" aria-hidden="true">
+    <?php if ($clubProfile !== ''): ?><a class="club-avatar club-avatar-link" href="<?= sh_club_e($clubProfile) ?>" aria-label="查看<?= sh_club_e($clubName) ?>的主页">
         <?php if ($clubAvatar !== ''): ?><img src="<?= sh_club_e($clubAvatar) ?>" alt="" loading="lazy" decoding="async">
         <?php else: ?>书<?php endif; ?>
-    </span>
+    </a><?php else: ?><span class="club-avatar" aria-hidden="true">
+        <?php if ($clubAvatar !== ''): ?><img src="<?= sh_club_e($clubAvatar) ?>" alt="" loading="lazy" decoding="async">
+        <?php else: ?>书<?php endif; ?>
+    </span><?php endif; ?>
     <span class="club-byline-copy">
         <?php if ($clubProfile !== ''): ?><a class="club-byline-name" href="<?= sh_club_e($clubProfile) ?>"><?= sh_club_e($clubName) ?></a>
         <?php else: ?><span class="club-byline-name"><?= sh_club_e($clubName) ?></span><?php endif; ?>

@@ -63,7 +63,11 @@ $parentVisible = $targetType !== 'reply' || ($target['topic_status'] ?? null) ==
         <?php endif; ?>
         <dl class="club-meta">
             <div><dt>作者</dt><dd>会员 #<?= sh_club_e($target['author_id']) ?></dd></div>
-            <?php if ($targetType === 'topic'): ?><div><dt>类型</dt><dd><?= $target['type'] === 'recommendation' ? '推书帖' : '讨论帖' ?></dd></div><?php endif; ?>
+            <?php if ($targetType === 'topic'): ?>
+                <div><dt>类型</dt><dd><?= $target['type'] === 'recommendation' ? '推书帖' : '讨论帖' ?></dd></div>
+                <div><dt>置顶</dt><dd><?= (int) ($target['is_pinned'] ?? 0) === 1 ? '已置顶' : '未置顶' ?></dd></div>
+                <div><dt>精华</dt><dd><?= (int) ($target['is_featured'] ?? 0) === 1 ? '已加精' : '未加精' ?></dd></div>
+            <?php endif; ?>
             <div><dt>内容版本</dt><dd><?= sh_club_e($target['version']) ?></dd></div>
             <div><dt>发布时间</dt><dd><?= sh_club_e($target['created_at']) ?></dd></div>
             <div><dt>最后更新</dt><dd><?= sh_club_e($target['updated_at']) ?></dd></div>
@@ -93,6 +97,10 @@ $parentVisible = $targetType !== 'reply' || ($target['topic_status'] ?? null) ==
                             <?php elseif ($clubAction === 'dismiss'): ?>驳回本条举报，不改变内容状态。
                             <?php elseif ($clubAction === 'hide'): ?><?= $report !== null ? '隐藏内容并处理本条举报，其他举报仍保留待处理。' : '隐藏内容，不改动已有举报。' ?><?= $targetType === 'topic' ? ' 整帖及全部回复将对读者不可见。' : '' ?>
                             <?php elseif ($clubAction === 'restore'): ?>恢复内容可见状态，不重开已结案的举报。<?= $targetType === 'topic' ? ' 仅原本可见的回复会恢复展示。' : '' ?>
+                            <?php elseif ($clubAction === 'pin'): ?>在书友圈顶部显示该帖，并记录本次管理操作。
+                            <?php elseif ($clubAction === 'unpin'): ?>取消顶部展示，帖子恢复按发布时间排序。
+                            <?php elseif ($clubAction === 'feature'): ?>将该帖标记为精华，读者可在帖子卡片和详情页看到标识。
+                            <?php elseif ($clubAction === 'unfeature'): ?>移除精华标记，帖子内容和讨论不受影响。
                             <?php endif; ?>
                         </span>
                     </div>

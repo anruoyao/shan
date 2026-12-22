@@ -204,6 +204,32 @@ body.ru-page--profile { background: #f5f5f6; }
 .ru-comment footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 13px 0 0 44px; color: #a6a6ae; font-size: 10px; }
 .ru-comment footer button { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .ru-comment footer .ru-icon { width: 15px; height: 15px; }
+.ru-comment { padding: 16px 0 14px; }
+.ru-comment__who { gap: 8px; }
+.ru-comment__who strong { color: #3b3b3f; font-weight: 600; }
+.ru-comment > p { margin-top: 11px; margin-bottom: 11px; color: #39393d; font-size: 14px; line-height: 1.75; }
+.ru-comment__book { min-height: 42px; padding: 9px 11px; color: #777982 !important; background: #f5f5f6; }
+.ru-comment footer { margin-top: 10px; }
+.ru-profile-activity .ru-section-heading > span { color: #a4a5ac; }
+.ru-post-card, .ru-paragraph-card { padding: 15px 0; border-bottom: 1px solid #f0f0f2; }
+.ru-post-card:last-of-type, .ru-paragraph-card:last-of-type { border-bottom: 0; }
+.ru-post-card__meta { display: flex; align-items: center; gap: 6px; color: #a1a2a8; font-size: 10px; }
+.ru-post-card__meta > span { padding: 2px 6px; border-radius: 4px; color: #bd655d; background: #fff0ee; }
+.ru-post-card__meta b { padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+.ru-post-card__pin { color: #fff; background: #e9665e; }
+.ru-post-card__featured { color: #94621a; background: #fff2d6; }
+.ru-post-card__meta time { margin-left: auto; white-space: nowrap; }
+.ru-post-card__title { display: block; margin-top: 9px; color: #292a2e !important; font-size: 15px; font-weight: 650; line-height: 1.55; overflow-wrap: anywhere; }
+.ru-post-card__body { display: -webkit-box; overflow: hidden; margin-top: 6px; color: #66676d !important; font-size: 13px; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.ru-post-card__images { display: flex; gap: 6px; margin-top: 10px; }
+.ru-post-card__images img { width: calc((100% - 12px) / 3); height: 80px; border-radius: 6px; background: #f1f1f2; object-fit: cover; }
+.ru-paragraph-card__book { display: flex; align-items: baseline; gap: 7px; min-width: 0; color: #9b9ca3; font-size: 11px; }
+.ru-paragraph-card__book > a { overflow: hidden; color: #5d718c !important; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.ru-paragraph-card__book > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ru-paragraph-card__text { display: -webkit-box; overflow: hidden; margin-top: 8px; color: #393a3e !important; font-size: 14px; line-height: 1.75; white-space: pre-line; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 5; }
+.ru-paragraph-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; color: #a1a2a8; font-size: 10px; }
+.ru-paragraph-card footer a { display: inline-flex; align-items: center; gap: 2px; color: #75849a !important; white-space: nowrap; }
+.ru-paragraph-card footer .ru-icon { width: 12px; height: 12px; }
 @media (min-width: 600px) {
     .ru-center { padding-right: 18px; padding-left: 18px; }
     .ru-center-identity { min-height: 132px; }
@@ -226,6 +252,7 @@ body.ru-page--profile { background: #f5f5f6; }
     .ru-work > img { width: 92px; height: 124px; flex-basis: 92px; }
     .ru-work strong { font-size: 20px; }
     .ru-work small, .ru-work > span > span { font-size: 15px; }
+    .ru-post-card__images img { height: 115px; }
 }
 @media (max-width: 359px) {
     .ru-shelf-book { gap: 10px; padding-right: 12px; padding-left: 12px; }

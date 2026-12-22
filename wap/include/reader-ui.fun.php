@@ -204,7 +204,7 @@ function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
         $id = 0;
         $author_name = '';
     }
-    $data = array('type' => $type, 'id' => $id, 'found' => false, 'name' => array('user' => '用户主页', 'author' => '作者主页', 'editor' => '编辑主页', 'team' => '编辑组主页')[$type], 'avatar' => '', 'bio' => '', 'title' => '', 'honors' => array(), 'level' => null, 'group' => '', 'days' => 0, 'words' => 0, 'fans' => 0, 'books' => array(), 'book_count' => 0, 'authors' => array(), 'author_count' => 0, 'editors' => array(), 'team' => null, 'comments' => array(), 'comment_count' => 0, 'page' => 1, 'author_page' => 1, 'url' => sh_reader_url($type, $id));
+    $data = array('type' => $type, 'id' => $id, 'found' => false, 'name' => array('user' => '用户主页', 'author' => '作者主页', 'editor' => '编辑主页', 'team' => '编辑组主页')[$type], 'avatar' => '', 'bio' => '', 'title' => '', 'honors' => array(), 'level' => null, 'group' => '', 'days' => 0, 'words' => 0, 'fans' => 0, 'books' => array(), 'book_count' => 0, 'authors' => array(), 'author_count' => 0, 'editors' => array(), 'team' => null, 'comments' => array(), 'comment_count' => 0, 'page' => 1, 'author_page' => 1, 'topics' => array(), 'topic_count' => 0, 'posts_page' => 1, 'paragraphs' => array(), 'paragraph_count' => 0, 'paragraph_page' => 1, 'url' => sh_reader_url($type, $id));
     $data['teams'] = array();
     $data['works_page'] = 1;
     $where = '';
@@ -254,6 +254,31 @@ function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
                 $data['page'] = min(max(1, intval($_GET['page'] ?? 1)), max(1, intval(ceil($data['comment_count'] / 10))));
                 $offset = ($data['page'] - 1) * 10;
                 $data['comments'] = (array) $dsql->all("select a.comment,a.create_time,c.id as book_id,c.title from ay_member_comment a inner join ay_content c on a.contentid=c.id where $comment_where order by a.id desc limit $offset,10", 1);
+
+                // Public community topics use member.id; the profile route itself continues to use ucode.
+                require_once dirname(__DIR__, 2) . '/include/club.fun.php';
+                try {
+                    if (sh_club_mode() === 'public') {
+                        $club = sh_club_model();
+                        if ($club->ready()) {
+                            $feed = $club->memberTopics($member_id, max(1, intval($_GET['posts_page'] ?? 1)));
+                            $data['topics'] = $feed['items'];
+                            $data['topic_count'] = $feed['total'];
+                            $data['posts_page'] = $feed['page'];
+                        }
+                    }
+                } catch (Throwable $error) {
+                    error_log('reader profile community topics unavailable (' . get_class($error) . ')');
+                }
+
+                require_once dirname(__DIR__, 2) . '/include/paragraph-comment.fun.php';
+                $paragraph_visible = sh_paragraph_comment_visible_sql('p');
+                $paragraph_where = "p.uid=" . intval($member['ucode']) . " and p.idx>0 and $paragraph_visible and a.status=1 and b.status=1";
+                $row = $dsql->one("select count(*) as total from ay_member_xidcmt p join ay_article a on a.xid=p.xid join ay_content b on b.id=a.id where $paragraph_where", 1);
+                $data['paragraph_count'] = intval($row['total'] ?? 0);
+                $data['paragraph_page'] = min(max(1, intval($_GET['paragraph_page'] ?? 1)), max(1, intval(ceil($data['paragraph_count'] / 10))));
+                $paragraph_offset = ($data['paragraph_page'] - 1) * 10;
+                $data['paragraphs'] = (array) $dsql->all("select p.xid,p.idx,p.comment,p.update_time,a.xtitle,b.id as book_id,b.title from ay_member_xidcmt p join ay_article a on a.xid=p.xid join ay_content b on b.id=a.id where $paragraph_where order by p.id desc limit $paragraph_offset,10", 1);
             }
         }
     } else {

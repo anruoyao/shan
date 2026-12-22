@@ -15,7 +15,7 @@ $clubHeaderUnread = max(0, (int) ($data['notificationUnreadCount'] ?? 0));
     <title><?= sh_club_e($pageTitle) ?><?= $view !== 'list' && $clubVisible ? ' · 书友圈' : '' ?> · 山海书盟</title>
     <link rel="icon" href="/favicon.ico">
     <link rel="stylesheet" href="/wap/style/css/reader-nav.css?v=20261129c">
-    <link rel="stylesheet" href="/static/club.css?v=20261220-notifications">
+    <link rel="stylesheet" href="/static/club.css?v=20261222-media-flags">
     <script src="/static/club.js?v=20261220-notifications" defer></script>
 </head>
 <body class="club-body<?= $clubAtNotifications ? ' club-body--notifications' : '' ?>">
