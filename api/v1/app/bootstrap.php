@@ -336,7 +336,8 @@ function app_api_dispatch()
 {
     $route = app_api_route();
     if (strpos($route, 'author/') === 0 || $route === 'author' || strpos($route, 'messages/') === 0
-        || strpos($route, 'club/') === 0 || $route === 'book/reviews' || strpos($route, 'book/reviews/') === 0) {
+        || strpos($route, 'club/') === 0 || $route === 'user/profile'
+        || $route === 'book/reviews' || strpos($route, 'book/reviews/') === 0) {
         // Includes unauthenticated, method-error and preflight responses.
         header('Cache-Control: private, no-store');
         header('Vary: Authorization, X-Token', false);
@@ -368,6 +369,7 @@ function app_api_dispatch()
         'club/reply' => 'app_api_club_reply',
         'club/repost' => 'app_api_club_repost',
         'club/like' => 'app_api_club_like',
+        'user/profile' => 'app_api_member_profile',
         'user/public-profile' => 'sh_app_user_public_profile',
         'author/overview' => 'app_api_author_overview',
         'author/books' => 'app_api_author_overview',

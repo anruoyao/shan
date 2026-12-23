@@ -407,7 +407,10 @@ function ico($img=null,$all=null,$id=null){
 			$xxx=$xbase.'uploads/empty.jpg';
 		}
 	}else{
-		if(strstr($img,'//')){
+		if(preg_match('~\Auploads/media/avatars/[0-9]{4}/(?:0[1-9]|1[0-2])/[a-f0-9]{2}/[a-f0-9]{32}\.jpg\z~D',$img)===1){
+			// These avatars are served by this site, not the optional cover-image CDN.
+			$xxx=$xbase.$img;
+		}else if(strstr($img,'//')){
 			$xxx=$img;
 		}else{
 			if($USE_MINE || $CDN_IMG_URL){

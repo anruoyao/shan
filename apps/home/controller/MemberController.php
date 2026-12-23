@@ -14,6 +14,7 @@ use core\basic\Url;
 
 $x=ROOT_PATH.'/i'.'nc'.'l'.'ud'.'e/me'.'m'.'ber/inc'.'lude/m'.'e'.'mbe'.'r.f'.'u'.'n.php';
 require_once($x);
+require_once ROOT_PATH . '/include/member-profile.fun.php';
 require_once ROOT_PATH . '/include/member/include/book-contract.fun.php';
 require_once ROOT_PATH . '/include/member/include/auth-dialog.fun.php';
 require_once ROOT_PATH . '/include/club.fun.php';
@@ -446,131 +447,169 @@ class MemberController extends Controller
     public function umodify()
     {
         global $dsql;
-        $uid=session('pboot_ucode');
-        if (!$uid) {
+        $uid=(int)session('pboot_ucode');
+        $memberId=(int)session('pboot_uid');
+        $primaryRow=static function (string $sql) use ($dsql): array {
+            $result=$dsql->query($sql,'master',null,true);
+            try {
+                $row=$result->fetch_assoc();
+                return is_array($row)?$row:array();
+            } finally {
+                $result->free();
+            }
+        };
+        if (!$uid || !$memberId) {
             $this->readerLoginRequired();
         }
-        // 执行资料修改
-        if ($_POST && session('pboot_uid')) {
-
-            $x=$dsql->one("select autologin from ay_member where ucode=$uid limit 1",1);
-            $autologin=$x['autologin'];
-            if($autologin){
-                $x='游客禁止修改！';
-                $url=pbcode('member','ucenter');
-                error($x,$url,3);
+        header('Cache-Control: private, no-store');
+        header('Vary: Cookie');
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+            if ((int)($_SERVER['CONTENT_LENGTH'] ?? 0)>5*1024*1024+65536) {
+                http_response_code(413);
+                sh_site_notice_error('头像不能超过 5 MiB，请缩小图片后重试。',-1,3,pbcode('member','umodify'));
+            }
+            author_require_csrf();
+            try {
+                $member=$primaryRow("select autologin from ay_member where id=$memberId and ucode=$uid limit 1");
+            } catch (\Throwable $exception) {
+                error_log('member security identity read failed: '.$exception->getMessage());
+                http_response_code(503);
+                sh_site_notice_error('账号资料暂时无法读取，请稍后再试。',-1,3,pbcode('member','umodify'));
+                return;
+            }
+            if (!is_array($member)) {
+                sh_site_notice_error('账号资料不存在，请重新登录。',pbcode('member','login'),3);
+            }
+            if (!empty($member['autologin'])) {
+                sh_site_notice_error('游客禁止修改！',pbcode('member','ucenter'),3);
             }
 
-            $nickname=trim(strip_tags(post('nickname')));
-            if(!$nickname){
-                sh_site_notice_alert_back('请输入公开展示的笔名！');
-            }
-            if(mb_strlen($nickname,'UTF-8')>25){
-                sh_site_notice_alert_back('笔名不能超过25个字符！');
-            }
-            if(preg_match('/^1[0-9]{10}$/',$nickname)){
-                sh_site_notice_alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
-            }
-            $useremail=post('useremail');
-            $usermobile=post('usermobile');
-            $password=post('password');
-            $rpassword=post('rpassword');
-            $headpic=isset($_FILES['headpic'])&&is_array($_FILES['headpic'])?$_FILES['headpic']:null;
-            if(sh_upload_image_info($headpic)===false){
-                sh_site_notice_alert_back('头像上传失败，请上传 JPG、PNG、GIF 或 WebP 图片后重试！');
-            }
-
-            if ($useremail) { // 邮箱校验
-                if (! preg_match('/^[\w]+@[\w\.]+\.[a-zA-Z]+$/', $useremail)) {
-                    sh_site_notice_alert_back('邮箱格式不正确，请输入正确的邮箱账号！');
+            $intent=isset($_POST['intent'])&&is_string($_POST['intent'])?$_POST['intent']:'';
+            if ($intent === 'profile') {
+                $nicknameInput=$_POST['nickname']??'';
+                if (!is_string($nicknameInput)) {
+                    http_response_code(422);
+                    sh_site_notice_error('公开昵称格式不正确，请刷新页面后重试。',-1,3,pbcode('member','umodify'));
                 }
-                if ($this->model->checkUsername("(useremail='$useremail' OR username='$useremail') AND id<>'" . session('pboot_uid') . "'")) {
-                    sh_site_notice_alert_back('您输入的邮箱已被注册！');
-                }
-            }
-
-            if ($usermobile) { // 手机检验
-                if (! preg_match('/^1[0-9]{10}$/', $usermobile)) {
-                    sh_site_notice_alert_back('手机格式不正确，请输入正确的手机号码！');
-                }
-                if ($this->model->checkUsername("(usermobile='$usermobile' OR username='$usermobile') AND id<>'" . session('pboot_uid') . "'")) {
-                    sh_site_notice_alert_back('您输入的手机号码已被注册！');
-                }
-            }
-
-            // 构建数据
-            $data=array(
-                'nickname' => $nickname,
-                'useremail' => $useremail,
-                'usermobile' => $usermobile
-            );
-
-            // 密码修改
-            if ($password) {
-                if ($password != $rpassword) {
-                    sh_site_notice_alert_back('确认密码不正确！');
-                } else {
-                    $data['password']=md5(md5($password));
-                }
-            }
-
-            // 读取字段
-            if (! ! $field=$this->model->getField()) {
-                foreach ($field as $value) {
-                    $field_data=post($value->name);
-                    if (is_array($field_data)) { // 如果是多选等情况时转换
-                        $field_data=implode(',', $field_data);
+                $nickname=trim($nicknameInput);
+                $nickname=$nickname===''?null:$nickname;
+                $avatar=null;
+                if (isset($_FILES) && array_key_exists('avatar',$_FILES)) {
+                    if (!is_array($_FILES['avatar'])) {
+                        http_response_code(422);
+                        sh_site_notice_error('头像上传格式不正确，请刷新页面后重试。',-1,3,pbcode('member','umodify'));
                     }
-                    $field_data=preg_replace_r('pboot:if', '', $field_data);
-                    if ($value->required && ! $field_data) {
-                        sh_site_notice_alert_back($value->description . '不能为空！');
-                    } else {
-                        $data[$value->name]=$field_data;
-                    }
+                    $avatar=$_FILES['avatar'];
                 }
+                try {
+                    sh_member_profile_update($memberId,$uid,$nickname,$avatar);
+                } catch (\ShMemberProfileException $exception) {
+                    $status=(int)$exception->getCode();
+                    if ($status>=400 && $status<600) {
+                        http_response_code($status);
+                    }
+                    sh_site_notice_error($exception->getMessage(),-1,3,pbcode('member','umodify'));
+                } catch (\Throwable $exception) {
+                    error_log('member profile web update failed: '.$exception->getMessage());
+                    http_response_code(503);
+                    sh_site_notice_error('个人资料暂时无法保存，请稍后再试。',-1,3,pbcode('member','umodify'));
+                }
+                sh_site_notice_success('公开资料已保存！',pbcode('member','umodify'),2);
             }
 
-            // 不允许修改的字段
-            unset($data['id']);
-            unset($data['ucode']);
-            unset($data['username']);
-            unset($data['status']);
-            unset($data['gid']);
-            unset($data['wxid']);
-            unset($data['qqid']);
-            unset($data['wbid']);
-            unset($data['score']);
-            unset($data['register_time']);
-            unset($data['login_count']);
-            unset($data['last_login_ip']);
-            unset($data['last_login_time']);
-            unset($data['jinbi']);
-            unset($data['validdate']);
+            if ($intent === 'security') {
+                $useremailInput=$_POST['useremail']??'';
+                $usermobileInput=$_POST['usermobile']??'';
+                $passwordInput=$_POST['password']??'';
+                $rpasswordInput=$_POST['rpassword']??'';
+                if (!is_string($useremailInput) || !is_string($usermobileInput)
+                    || !is_string($passwordInput) || !is_string($rpasswordInput)) {
+                    http_response_code(422);
+                    sh_site_notice_error('安全设置格式不正确，请刷新页面后重试。',-1,3,pbcode('member','umodify'));
+                }
+                $useremail=trim($useremailInput);
+                $usermobile=trim($usermobileInput);
+                $password=$passwordInput;
+                $rpassword=$rpasswordInput;
+                if ($useremail && (!preg_match('/^[\w]+@[\w\.]+\.[a-zA-Z]+$/',$useremail)
+                    || filter_var($useremail,FILTER_VALIDATE_EMAIL)===false)) {
+                    sh_site_notice_error('邮箱格式不正确，请输入正确的邮箱账号！',-1,3,pbcode('member','umodify'));
+                }
+                if ($usermobile && !preg_match('/^1[0-9]{10}$/',$usermobile)) {
+                    sh_site_notice_error('手机格式不正确，请输入正确的手机号码！',-1,3,pbcode('member','umodify'));
+                }
+                if ($useremail) {
+                    $sqlEmail=author_sql_text($useremail);
+                }
+                if ($usermobile) {
+                    $sqlMobile=author_sql_text($usermobile);
+                }
+                try {
+                    $emailDuplicate=$useremail
+                        ? $primaryRow("select id from ay_member where (useremail=$sqlEmail OR username=$sqlEmail) AND id<>$memberId limit 1")
+                        : array();
+                    $mobileDuplicate=$usermobile
+                        ? $primaryRow("select id from ay_member where (usermobile=$sqlMobile OR username=$sqlMobile) AND id<>$memberId limit 1")
+                        : array();
+                } catch (\Throwable $exception) {
+                    error_log('member security uniqueness read failed: '.$exception->getMessage());
+                    http_response_code(503);
+                    sh_site_notice_error('安全设置暂时无法保存，请稍后再试。',-1,3,pbcode('member','umodify'));
+                    return;
+                }
+                if ($emailDuplicate) {
+                    sh_site_notice_error('您输入的邮箱已被注册！',-1,3,pbcode('member','umodify'));
+                }
+                if ($mobileDuplicate) {
+                    sh_site_notice_error('您输入的手机号码已被注册！',-1,3,pbcode('member','umodify'));
+                }
+                if (($password!=='' || $rpassword!=='') && $password!==$rpassword) {
+                    sh_site_notice_error('确认密码不正确！',-1,3,pbcode('member','umodify'));
+                }
+                $set=array(
+                    'useremail='.author_sql_text($useremail),
+                    'usermobile='.author_sql_text($usermobile),
+                );
+                if ($password!=='') {
+                    $set[]='password='.author_sql_text(md5(md5($password)));
+                }
+                if (!$dsql->amd('update ay_member set '.implode(',',$set)." where id=$memberId and ucode=$uid limit 1")) {
+                    sh_site_notice_error('安全设置保存失败，请稍后再试。',-1,3,pbcode('member','umodify'));
+                }
+                sh_site_notice_success('安全设置已保存！',pbcode('member','umodify'),2);
+            }
 
-            // 执行修改
-            if(uf($headpic,'headpic',$uid)===false){
-                sh_site_notice_alert_back('头像上传失败，请检查图片和存储权限后重试！');
-            }
-            $this->model->modUser($data);
-            $sqlNickname=author_sql_text($nickname);
-            $dsql->amd("update ay_content set author=$sqlNickname where uid=$uid and gtype=4");
-            $x='修改成功！';
-            sh_site_notice_success($x,-1,3,pbcode('member','umodify'));
-        } else {
-            global $username,$nickname,$useremail,$headpic,$usermobile;
-            $x=$dsql->one("select * from ay_member where ucode=$uid limit 1",1);
-            $username=$x['username'];
-            $nickname=$x['nickname'];
-            $useremail=$x['useremail'];
-            $headpic=$x['headpic'];
-            $usermobile=$x['usermobile'];
-            if($headpic){
-                $headpic=ico($headpic);
-            }else{
-                $headpic=ico();
-            }
-            $this->tpl(__FUNCTION__);
+            sh_site_notice_error('提交类型无效，请刷新页面后重试。',-1,3,pbcode('member','umodify'));
         }
+
+        global $username,$nickname,$useremail,$headpic,$usermobile,$profileNicknameAvailable;
+        try {
+            $profile=sh_member_profile_get($memberId,$uid);
+        } catch (\ShMemberProfileException $exception) {
+            $status=(int)$exception->getCode();
+            if ($status>=400 && $status<600) {
+                http_response_code($status);
+            }
+            sh_site_notice_error($exception->getMessage(),pbcode('member','ucenter'),3);
+        }
+        try {
+            $x=$primaryRow("select username,useremail,usermobile from ay_member where id=$memberId and ucode=$uid limit 1");
+        } catch (\Throwable $exception) {
+            error_log('member security form read failed: '.$exception->getMessage());
+            http_response_code(503);
+            sh_site_notice_error('账号资料暂时无法读取，请稍后再试。',pbcode('member','ucenter'),3);
+            return;
+        }
+        if (!is_array($x)) {
+            sh_site_notice_error('账号资料不存在，请重新登录。',pbcode('member','login'),3);
+        }
+        $username=(string)$x['username'];
+        $useremail=(string)$x['useremail'];
+        $usermobile=(string)$x['usermobile'];
+        $nickname=(string)$profile['nickname'];
+        $profileNicknameAvailable=$nickname!=='';
+        $headpic=$profile['headpic']!==''?ico($profile['headpic']):ico();
+        $this->tpl(__FUNCTION__);
     }
 
     // 退出登录
@@ -1410,6 +1449,8 @@ class MemberController extends Controller
             $url=pbcode('member','login','','all');
             error($x,$url,3);
         }
+        header('Cache-Control: private, no-store');
+        header('Vary: Cookie');
 
         if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST' && session('pboot_uid')) {
             author_require_csrf();
@@ -1428,31 +1469,21 @@ class MemberController extends Controller
             $yh_ming=post('yh_ming');
             $yh_hang=post('yh_hang');
             $wximg=isset($_FILES['wximg'])&&is_array($_FILES['wximg'])?$_FILES['wximg']:null;
-            $headpic=isset($_FILES['headpic'])?$_FILES['headpic']:null;
             $qq=post('qq');
-            $nickname=post('nickname');
             $author_bio=post('author_bio');
             $idcard=post('idcard');
 
             $wximgRemove=($_POST['wximg_remove'] ?? '')==='1';
-            if(sh_upload_image_info($wximg)===false || sh_upload_image_info($headpic)===false){
+            if(sh_upload_image_info($wximg)===false){
                 sh_site_notice_alert_back('图片上传失败，请上传 JPG、PNG、GIF 或 WebP 图片后重试！');
             }
 
-            $nickname=trim(strip_tags($nickname));
             $author_bio=trim(strip_tags($author_bio));
             $idcard=trim(strip_tags($idcard));
-            $nickname=str_replace(array("'",'"'),'',$nickname);
             $author_bio=str_replace(array("'",'"'),'',$author_bio);
             $idcard=str_replace(array("'",'"'),'',$idcard);
-            if(!$nickname){
-                sh_site_notice_alert_back('请输入笔名！');
-            }
             if(!$email || mb_strlen($email,'UTF-8')>100 || !preg_match('/^[A-Z0-9.!#$%&*+\/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+$/i',$email) || filter_var($email,FILTER_VALIDATE_EMAIL)===false){
                 sh_site_notice_alert_back('请输入有效的电子邮箱！');
-            }
-            if(preg_match('/^1[0-9]{10}$/',$nickname)){
-                sh_site_notice_alert_back('笔名不能使用手机号码，请填写公开展示的笔名！');
             }
             if($idcard && !preg_match('/(^\d{15}$)|(^\d{17}[\dXx]$)/',$idcard)){
                 sh_site_notice_alert_back('身份证号格式不正确！');
@@ -1477,13 +1508,9 @@ class MemberController extends Controller
                 if (! preg_match('/^1[0-9]{10}$/', $usermobile)) {
                     sh_site_notice_alert_back('手机格式不正确，请输入正确的手机号码！');
                 }
-                // if ($this->model->checkUsername("(usermobile='$usermobile' OR username='$usermobile') AND id<>'" . session('pboot_uid') . "'")) {
-                //     alert_back('您输入的手机号码已被注册！');
-                // }
             }
 
             $data=array(
-                'nickname' => $nickname,
                 'author_bio' => $author_bio,
                 'idcard' => $idcard,
                 'xingming' => $xingming,
@@ -1498,9 +1525,6 @@ class MemberController extends Controller
             if($wximgResult===false){
                 sh_site_notice_alert_back('收款码上传失败，请检查图片和存储权限后重试！');
             }
-            if(uf($headpic,'headpic',$uid)===false){
-                sh_site_notice_alert_back('头像上传失败，请检查图片和存储权限后重试！');
-            }
             $sql='';
             foreach($data as $k => $v){
                 $sql.="$k='$v',";
@@ -1508,17 +1532,13 @@ class MemberController extends Controller
             $sql=trim($sql,',');
             $sqlEmail=author_sql_text($email);
             $dsql->amd("update ay_member set $sql,email=$sqlEmail where ucode=$uid limit 1");
-            $sqlNickname=author_sql_text($nickname);
-            $dsql->amd("update ay_content set author=$sqlNickname where uid=$uid");
             $x='修改成功！';
             sh_site_notice_success($x,-1,3,pbcode('member','info'));
         } else {
-            global $xingming,$email,$usermobile,$yh_ka,$yh_ming,$yh_hang,$wximg,$qq,$nickname,$author_bio,$idcard,$headpic;
+            global $xingming,$email,$usermobile,$yh_ka,$yh_ming,$yh_hang,$wximg,$qq,$author_bio,$idcard;
             $x=$dsql->one("select * from ay_member where ucode=$uid limit 1",1);
-            $nickname=$x['nickname'];
             $author_bio=$x['author_bio'];
             $idcard=$x['idcard'];
-            $headpic=$x['headpic'];
             $xingming=$x['xingming'];
             $email=$x['email'];
             $usermobile=$x['usermobile'];
@@ -1530,7 +1550,6 @@ class MemberController extends Controller
             if($wximg){
                 $wximg=ico($wximg);
             }
-            $headpic=ico($headpic);
             $this->tpl(__FUNCTION__);
         }
     }

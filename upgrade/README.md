@@ -1,5 +1,16 @@
 # 数据库升级
 
+## 2026-12-23 公开昵称和头像（网页 / App）
+
+1. 先备份数据库及 `uploads/`，在隔离库执行 `upgrade/sql/20261223_member_profile.sql`。迁移只新增独立 InnoDB 表 `ay_member_profile_rate` 保存跨网页/App 共用的修改冷却时间，不修改或回填 `ay_member`、`ay_content`，可重复执行；MySQL 5.5 和 8.4 均已验证。已有头像不会被删除。
+2. 部署共享服务 `include/member-profile.fun.php`、`include/member-profile-avatar.fun.php`、App API `api/v1/app/member_profile.php` 及其 bootstrap/index 路由、网页 `apps/home/controller/MemberController.php` 和 PC/WAP 模板、`include/pbcode.fun.php`。Web 表单分开公开资料和登录安全设置；公开表单有会话 CSRF，App 写入只接受请求头 Bearer/X-Token 并且无 Cookie 会话桥。用户名、邮箱、手机继续留在安全表单，不写入 App 公开主页。
+3. Nginx HTTPS 站点 server 内包含 `deploy/nginx-member-avatars.conf`，确保该精确 location 优先于通用静态图片和 CDN 回源规则。它只提供规范路径的最终 `.jpg`，限定 GET/HEAD、禁止目录浏览与符号链接，并拒绝 `.pending-*` 临时文件。头像生成位置为 `uploads/media/avatars/YYYY/MM/2位散列/32位随机名.jpg`；不要用 CDN 地址替换这个站点本地目录。确认 Web/PHP-FPM 用户可在 `uploads/media/avatars/` 下创建目录和文件，测试 HTTPS 头像 GET/HEAD 为 200、POST 和 `.pending-*` 为 405/404。
+4. 头像只接收 JPEG、PNG、WebP，每个文件最多 5 MiB，输入边长 64–8192 像素、最多 400 万像素，并按 PHP `memory_limit` 再做预解码预算检查；输出为去掉 EXIF/元数据的 384×384 JPEG。若 PHP worker 无法安全解码，服务会返回 422 要求换小图，不要为此提高 FPM 内存限制。公开昵称最多 25 个字符；现有生产字段为 utf8mb3，Emoji 等补充平面字符会明确拒绝，不可用会丢字符的静默截断。昵称和头像分别限频 10 秒、60 秒。
+5. App 使用 `GET|POST /api/v1/index.php?r=user/profile`，由当前账号的严格请求头令牌确定用户，不能传用户 ID。GET 返回 `{ucode,nickname,avatar}`；POST 为 multipart，至少传 `nickname` 或 `avatar` 之一。`CONTENT_LENGTH` 检查只作应用层防线，Nginx 和 PHP `post_max_size` 仍需限制请求总大小；本站其他书友圈上传需要允许 30 MiB 多文件表单，不能为此路由把整个 `/api/v1/index.php` 限制到 5 MiB。网页在会员中心「修改资料」编辑；作者资料页保留简介、实名及收款信息，公开昵称/头像只在独立资料页修改。
+6. 验收运行 `php tests/member-profile-storage.php <隔离MySQL socket>`（MySQL 5.5、8.4）、`php tests/app-member-profile.php <隔离MySQL socket>`、`php tests/member-profile-web.php`；再由隔离账号在 App 和 PC/WAP 分别修改昵称及头像，核对公开帖子、公开主页、作者署名只出现安全公开名，登录邮箱/手机不出现在公开 API/页面。不要在生产账号上做写入测试。
+
+回退代码时**保留** `ay_member_profile_rate` 和所有新头像；不需要删除既有数据。尤其必须保留 `include/pbcode.fun.php` 中本地 `uploads/media/avatars/` 绕过可选封面 CDN 的分支，以及 Nginx 头像 location，否则回退后的旧版 `ico()` 可能将仍在 `ay_member.headpic` 中引用的头像错误送往封面 CDN，或让头像路径落入通用静态规则。只在有经过核对的数据库与文件备份、且确认没有记录再引用这些路径后，才可另行设计清理；不可盲删文件或执行 DROP migration。
+
 ## 2026-12-23 原生 App 书友圈、公开主页与书评
 
 1. 先在隔离库验证备份和迁移。书友圈继续使用原有表，必须已有 [书友圈基础迁移](sql/20261220_club.sql) 及[图片、置顶和精华迁移](sql/20261222_club_media_flags.sql)。执行[书评迁移](sql/20261223_book_reviews.sql)：增加验证码挑战表 `ay_app_book_review_captcha` 和书评/回复查询索引，不替换 `ay_member_comment` 或 `ay_member_comment_re`，不改写已有评论。旧版 MyISAM 的索引变更可能锁表，安排维护窗口。PHP 8.3 需有 `mbstring`、`mysqli`、`pdo_mysql`；评论验证码启用时还需 GD 的 PNG 和 FreeType 支持。

@@ -1,12 +1,14 @@
 {include file=../../../include/member/wap/header.html}
 <?php
-$arr='username,nickname,headpic,useremail,usermobile';
-$arr=explode(',',$arr);
-foreach($arr as $v){
-    global $$v;
-}
+ global $username,$nickname,$useremail,$headpic,$usermobile,$profileNicknameAvailable;
+ $safeNickname=$profileNicknameAvailable ? htmlspecialchars((string)$nickname,ENT_QUOTES,'UTF-8') : '';
+ $safeHeadpic=htmlspecialchars((string)$headpic,ENT_QUOTES,'UTF-8');
+ $safeUsername=htmlspecialchars((string)$username,ENT_QUOTES,'UTF-8');
+ $safeEmail=htmlspecialchars((string)$useremail,ENT_QUOTES,'UTF-8');
+ $safeMobile=htmlspecialchars((string)$usermobile,ENT_QUOTES,'UTF-8');
+ $csrf=htmlspecialchars(author_csrf_token(),ENT_QUOTES,'UTF-8');
 ?>
-<dov class="main">
+<div class="main">
     <div class="center">
         <div class="bnav nfl">
             <a href="<?php echo pbcode('member','ucenter');?>">会员中心</a>
@@ -14,88 +16,106 @@ foreach($arr as $v){
             <a href="<?php echo pbcode('member','umodify');?>">修改资料</a>
         </div>
         <div class="mbox">
-            <form class="yccontent umo" method="post" action="{pboot:umodify}" enctype="multipart/form-data" onsubmit="return umo(this);" data-sh-notice-form>
-                <div class="box">
-                    <div class="t">账号：</div>
-                    <input type="text" disabled="disabled" autocomplete="off" value="<?php echo $username;?>">
-                </div>
+            <form class="yccontent umo" method="post" action="{pboot:umodify}" enctype="multipart/form-data" onsubmit="return profileSubmit(this);" data-sh-notice-form>
+                <input type="hidden" name="author_csrf_token" value="<?php echo $csrf;?>">
+                <input type="hidden" name="intent" value="profile">
                 <div class="box nic">
-                    <div class="t">昵称：</div>
-                    <input type="text" name="nickname" id="nickname" placeholder="请输入昵称" size="30" value="<?php echo $nickname;?>">
+                    <div class="t">公开昵称：</div>
+                    <input type="text" name="nickname" id="profileNickname" placeholder="留空表示不修改昵称" size="30" maxlength="25" value="<?php echo $safeNickname;?>" autocomplete="nickname">
+                    <?php if ($profileNicknameAvailable): ?>
+                    <p class="help">仅用于公开展示；登录账号、邮箱和手机号不会显示在这里。</p>
+                    <?php else: ?>
+                    <p class="help">当前昵称未安全地显示，请填写新的公开昵称；留空表示只更换头像。</p>
+                    <?php endif; ?>
                 </div>
                 <div class="box img">
                     <div class="t">头像：</div>
-                    <input type="text" id="ycico2" class="ycico2" value="<?php echo $headpic;?>" readonly="readonly">
                     <div id="filebox" class="filebox">
-                        <input type="file" name="headpic" id="ycico" class="ycico" onchange="ycimgx(this)">
+                        <input type="file" name="avatar" id="profileAvatar" class="ycico" accept="image/jpeg,image/png,image/webp" onchange="profileAvatarPreview(this)">
                     </div>
                     <div class="ycimgbox">
-                        <img id="ycimg" src="<?php echo $headpic.'?'.time();?>">
+                        <img id="profileAvatarPreview" src="<?php echo $safeHeadpic;?>" onerror="this.src='include/member/image/empty.jpg'" alt="公开头像预览">
                     </div>
                 </div>
-                <div class="box" style="display:none;">
-                    <div class="t">邮箱：</div>
-                    <input type="text" name="useremail" id="useremail" placeholder="请输入邮箱（用于找回密码）" value="<?php echo $useremail;?>">
+                <div class="box">
+                    <button type="submit" class="button">保存公开资料</button>
                 </div>
-                <div class="box" style="display:none;">
+            </form>
+
+            <form class="yccontent umo" method="post" action="{pboot:umodify}" onsubmit="return securitySubmit(this);" data-sh-notice-form>
+                <input type="hidden" name="author_csrf_token" value="<?php echo $csrf;?>">
+                <input type="hidden" name="intent" value="security">
+                <div class="box"><div class="t">安全设置</div><p class="help">以下信息只用于登录和找回账号，不会进入公开资料。</p></div>
+                <div class="box">
+                    <div class="t">账号：</div>
+                    <input type="text" disabled="disabled" autocomplete="username" value="<?php echo $safeUsername;?>">
+                </div>
+                <div class="box">
+                    <div class="t">邮箱：</div>
+                    <input type="email" name="useremail" id="useremail" placeholder="用于找回密码" value="<?php echo $safeEmail;?>" autocomplete="email">
+                </div>
+                <div class="box">
                     <div class="t">手机号码：</div>
-                    <input type="text" name="usermobile" id="usermobile" placeholder="请输入手机号码" value="<?php echo $usermobile;?>">
+                    <input type="tel" name="usermobile" id="usermobile" placeholder="用于账号验证" value="<?php echo $safeMobile;?>" autocomplete="tel">
                 </div>
                 <div class="box">
                     <div class="t">新密码：</div>
-                    <input type="text" name="password" id="password" placeholder="请输入新密码" autocomplete="off" value="">
+                    <input type="password" name="password" id="password" placeholder="不修改请留空" autocomplete="new-password" value="">
                 </div>
                 <div class="box">
                     <div class="t">重复密码：</div>
-                    <input type="text" name="rpassword" id="rpassword" placeholder="请重复输入新密码" autocomplete="off" value="">
+                    <input type="password" name="rpassword" id="rpassword" placeholder="请重复输入新密码" autocomplete="new-password" value="">
                 </div>
                 <div class="box">
-                    <button type="submit" class="button">提交</button>
+                    <button type="submit" class="button">保存安全设置</button>
                 </div>
             </form>
         </div>
     </div>
-</dov>
+</div>
 <script>
-function umo(obj) {
-    var nickname = $id('nickname').value;
-    var useremail = $id('useremail').value;
-    var usermobile = $id('usermobile').value;
-    var password = $id('password').value;
-    var rpassword = $id('rpassword').value;
-    nickname = trim(nickname);
-    useremail = trim(useremail);
-    usermobile = trim(usermobile);
-    password = trim(password);
-    rpassword = trim(rpassword);
-    if (!nickname) {
-        $id('nickname').focus();
-        memberNoticeError('请输入昵称！');
+function profileAvatarPreview(input) {
+    var file = input.files && input.files[0];
+    if (!file) {
+        return;
+    }
+    if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+        memberNoticeError('请上传 JPG、PNG 或 WebP 图片！');
+        input.value = '';
         return false;
     }
-    if (useremail) {
-        var x = cke(useremail);
-        if (!x) {
-            $id('useremail').focus();
-            memberNoticeError('请输入正确的邮箱！');
-            return false;
-        }
+    var reader = new FileReader();
+    reader.onload = function () {
+        $id('profileAvatarPreview').src = this.result;
+    };
+    reader.readAsDataURL(file);
+}
+function profileSubmit() {
+    return true;
+}
+function securitySubmit() {
+    var useremail = trim($id('useremail').value);
+    var usermobile = trim($id('usermobile').value);
+    var password = $id('password').value;
+    var rpassword = $id('rpassword').value;
+    if (useremail && !cke(useremail)) {
+        $id('useremail').focus();
+        memberNoticeError('请输入正确的邮箱！');
+        return false;
     }
-    if (usermobile) {
-        var x = ckp(usermobile);
-        if (!x) {
-            $id('usermobile').focus();
-            memberNoticeError('请输入正确的手机号码！');
-            return false;
-        }
+    if (usermobile && !ckp(usermobile)) {
+        $id('usermobile').focus();
+        memberNoticeError('请输入正确的手机号码！');
+        return false;
     }
     if (password || rpassword) {
-        if (password != rpassword) {
+        if (password !== rpassword) {
             $id('password').focus();
             memberNoticeError('两次密码输入不一致！');
             return false;
         }
     }
+    return true;
 }
 </script>
 {include file=../../../include/member/wap/footer.html}
