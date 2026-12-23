@@ -13,6 +13,7 @@
 | --- | --- |
 | `club/feed`, `club/topic` | GET；公开帖、图片、置顶/精华及分页；登录时包含点赞状态 |
 | `club/create` | POST multipart；`type,title,body,request_key`，可选 `images[]`、`book_ids[]` |
+| `club/delete` | POST JSON；主题作者可传正整数 `topic_id,version` 软删除主题；成功返回 `{topic_id,deleted:true}`；仅公开且写入开放时，主题作者获得 `can_delete=true` 和当前 `version`，其他查看者或停写时的 `version` 为 `null` |
 | `club/reply`, `club/repost` | POST JSON；`topic_id,body,request_key` |
 | `club/like` | POST JSON；`target_type,target_id,liked`，支持重试用的 `request_key` |
 | `user/public-profile` | GET；`ucode`，可分别传 `works_page,posts_page,reviews_page,paragraphs_page`。仅返回公开数据 |
@@ -21,6 +22,8 @@
 | `book/reviews/captcha` | POST JSON；`book_id` 或 `review_id`。仅在启用验证码时使用，返回 `id,image_png,expires_in,code_length`；提交书评/回复时传 `captcha_id,captcha_code` |
 
 所有新的写接口都使用请求头 App Token；不要把令牌写进 URL 或请求正文。书评读接口以 `captcha_required` 告知客户端是否需要验证码；提交返回 `code=460` 时更换图片并保留草稿。PHP 回归入口：[书友圈](../tests/club-app.php)、[公开主页](../tests/app-public-profile.php)、[App 书评](../tests/app-book-reviews.php)、[网页书评](../tests/book-review-web.php)、[会员中心删除](../tests/member-review-deletion.php)。数据库夹具仅在独立测试实例运行。
+
+如果前述迁移已上线，本次 App 删帖只需部署 `api/v1/app/club.php` 和 `api/v1/app/bootstrap.php`，无需执行额外 SQL。用隔离测试账号确认：非作者不能删帖；作者提交旧版本会收到 `409`，刷新后可用新版本删除；删除后原帖子、回复和关联图片不再公开。
 
 ## 2026-12-21 App 作品男频/女频分流
 

@@ -364,6 +364,7 @@ function app_api_dispatch()
         'club/feed' => 'app_api_club_feed',
         'club/topic' => 'app_api_club_topic',
         'club/create' => 'app_api_club_create',
+        'club/delete' => 'app_api_club_delete',
         'club/reply' => 'app_api_club_reply',
         'club/repost' => 'app_api_club_repost',
         'club/like' => 'app_api_club_like',

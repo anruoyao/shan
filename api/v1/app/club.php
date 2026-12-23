@@ -10,6 +10,7 @@ use app\home\model\ClubModel;
  * GET club/feed  : 主题列表，支持 type=discussion|recommendation 和 cursor。
  * GET club/topic : 主题详情，支持 after/reply/repost_after 分页参数。
  * POST club/create : multipart 发帖（images[]、book_ids[] 为可选数组）。
+ * POST club/delete : JSON 删除自己的主题（topic_id、version）。
  * POST club/reply、club/repost、club/like : JSON 互动。
  */
 defined('IS_INDEX') || exit('Forbidden');
@@ -172,6 +173,9 @@ function app_api_club_like_payload($model, $content, $targetType, $viewerId, $ur
 function app_api_club_topic_payload($model, $topic, $viewerId)
 {
     $id = (int) ($topic['id'] ?? 0);
+    $version = (int) ($topic['version'] ?? 0);
+    $canDelete = $viewerId > 0 && $viewerId === (int) ($topic['author_id'] ?? 0)
+        && $version > 0 && sh_club_write_enabled();
     $url = '/club/t/' . $id . '/';
     $books = [];
     foreach ((array) ($topic['books'] ?? []) as $book) {
@@ -194,6 +198,8 @@ function app_api_club_topic_payload($model, $topic, $viewerId)
         'id' => $id,
         'topic_id' => $id,
         'author_id' => (int) ($topic['author_id'] ?? 0),
+        'can_delete' => $canDelete,
+        'version' => $canDelete ? $version : null,
         'ucode' => isset($topic['ucode']) && $topic['ucode'] !== null ? (int) $topic['ucode'] : null,
         'nickname' => trim((string) ($topic['nickname'] ?? '')) ?: '书友',
         'headpic' => (string) ($topic['headpic'] ?? ''),
@@ -368,6 +374,35 @@ function app_api_club_json_body(): array
     return $body;
 }
 
+function app_api_club_delete_json_body(): array
+{
+    $raw = file_get_contents('php://input', false, null, 0, 8193);
+    if ($raw === false) {
+        app_api_fail(400, 'JSON 请求格式无效。');
+    }
+    if (strlen($raw) > 8192) {
+        app_api_fail(413, 'JSON 请求过大。');
+    }
+    try {
+        $body = json_decode($raw, false, 16, JSON_THROW_ON_ERROR);
+    } catch (JsonException $error) {
+        app_api_fail(400, 'JSON 请求格式无效。');
+    }
+    if (!$body instanceof stdClass) {
+        app_api_fail(400, '请提交有效的 JSON 对象。');
+    }
+    return get_object_vars($body);
+}
+
+function app_api_club_delete_id(array $body, string $key, string $label): int
+{
+    $value = $body[$key] ?? null;
+    if (!is_int($value) || $value < 1) {
+        app_api_fail(422, $label . '无效，请刷新后再试。');
+    }
+    return $value;
+}
+
 function app_api_club_write_text(array $body, string $key, string $label): string
 {
     $value = $body[$key] ?? null;
@@ -427,6 +462,20 @@ function app_api_club_create(): void
         app_api_fail(404, '这个帖子不存在或已不可见');
     }
     app_api_ok(['topic' => app_api_club_topic_payload($model, $topic, $memberId)]);
+}
+
+function app_api_club_delete(): void
+{
+    [$model, $memberId] = app_api_club_write_context('application/json');
+    $fields = app_api_club_delete_json_body();
+    $topicId = app_api_club_delete_id($fields, 'topic_id', '主题编号');
+    $version = app_api_club_delete_id($fields, 'version', '内容版本');
+    try {
+        $model->deleteContent($memberId, 'topic', $topicId, $version);
+    } catch (Throwable $error) {
+        app_api_club_write_error($error);
+    }
+    app_api_ok(['topic_id' => $topicId, 'deleted' => true]);
 }
 
 function app_api_club_reply(): void

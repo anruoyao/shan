@@ -113,13 +113,16 @@ function clubAppRegression(PDO $db, string $root, string $base): void
     };
     $author = $token(5021);
     $actor = $token(5022);
-    $call = static function (string $route, ?array $data = null, ?string $auth = null, int $code = 0, array $query = [], bool $xToken = false) use ($base): mixed {
+    $call = static function (string $route, array|string|null $data = null, ?string $auth = null, int $code = 0,
+        array $query = [], bool $xToken = false, ?string $method = null) use ($base): mixed {
         $headers = $auth === null ? [] : [($xToken ? 'X-Token: ' : 'Authorization: Bearer ') . $auth];
         if ($data !== null && $route !== 'club/create') {
             $headers[] = 'Content-Type: application/json; charset=UTF-8';
-            $data = json_encode($data, JSON_THROW_ON_ERROR);
+            if (is_array($data)) {
+                $data = json_encode($data, JSON_THROW_ON_ERROR);
+            }
         }
-        [$status, $received, $raw] = clubAppHttp($base . '/api/v1/index.php?' . http_build_query(['r' => $route] + $query), $data, $headers);
+        [$status, $received, $raw] = clubAppHttp($base . '/api/v1/index.php?' . http_build_query(['r' => $route] + $query), $data, $headers, $method);
         $result = json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
         if ($status !== 200 || ($result['code'] ?? null) !== $code || !str_contains(strtolower($received), 'cache-control: private, no-store')) {
             throw new RuntimeException($route . ' expected envelope ' . $code . ', got ' . ($result['code'] ?? 'invalid') . ': ' . ($result['msg'] ?? ''));
@@ -141,10 +144,12 @@ function clubAppRegression(PDO $db, string $root, string $base): void
     foreach (['off', 'pilot'] as $mode) {
         clubAppSettings($root, $mode);
         $call('club/create', $form, $author, 404);
+        $call('club/delete', ['topic_id' => 1, 'version' => 1], $author, 404);
         $call('club/feed', code: 404);
     }
     clubAppSettings($root, writeEnabled: false);
     $call('club/create', $form, $author, 503);
+    $call('club/delete', ['topic_id' => 1, 'version' => 1], $author, 503);
     $call('club/feed');
     clubAppSettings($root);
     checkInteraction(true, 'App is public-only; stop-write leaves reads available');
@@ -176,17 +181,29 @@ function clubAppRegression(PDO $db, string $root, string $base): void
     $stored = $files();
     $mediaPath = parse_url($topic['images'][0]['url'], PHP_URL_PATH);
     checkInteraction($topic['author_id'] === 5021 && $topic['body'] === $form['body'] && $topic['liked'] === false
+        && $topic['can_delete'] === true && $topic['version'] === 1
         && !isset($topic['request_key']) && array_column($topic['books'], 'id') === [910002, 910001]
         && array_column($topic['images'], 'position') === [1, 2] && count($stored) === 2
         && preg_match('~^/club/media/\d{6}/[a-f0-9]{32}\.png$~D', $mediaPath) === 1
         && clubAppHttp($base . $mediaPath)[2] === $png, 'multipart creates canonical topic, ordered books and readable validated attachments');
     $feed = array_column($call('club/feed')['items'], null, 'id');
+    $ownerFeed = array_column($call('club/feed', auth: $author)['items'], null, 'id');
+    $otherTopic = $call('club/topic', auth: $actor, query: ['topic_id' => $topicId])['topic'];
+    clubAppSettings($root, writeEnabled: false);
+    $readOnlyFeed = array_column($call('club/feed', auth: $author)['items'], null, 'id');
+    $readOnlyDetail = $call('club/topic', auth: $author, query: ['topic_id' => $topicId])['topic'];
+    clubAppSettings($root);
     checkInteraction($topic['nickname'] === '书友' && $topic['ucode'] === 99021
         && ($feed[$topicId]['nickname'] ?? null) === '书友'
+        && ($feed[$topicId]['can_delete'] ?? null) === false && ($feed[$topicId]['version'] ?? null) === null
+        && ($ownerFeed[$topicId]['can_delete'] ?? null) === true && ($ownerFeed[$topicId]['version'] ?? null) === 1
+        && ($readOnlyFeed[$topicId]['can_delete'] ?? null) === false && ($readOnlyFeed[$topicId]['version'] ?? null) === null
+        && $readOnlyDetail['can_delete'] === false && $readOnlyDetail['version'] === null
+        && $otherTopic['can_delete'] === false && $otherTopic['version'] === null
         && array_intersect(['username', 'useremail', 'usermobile'], array_keys($topic)) === [],
-        'publish and feed hide a login name copied into the public nickname');
+        'owner-only delete metadata also respects the site write gate and hides login names');
     checkInteraction($call('club/create', ['title' => '重试不改标题'] + $form, $author)['topic'] === $topic
-        && $files() === $stored && $call('club/topic', query: ['topic_id' => $topicId])['topic'] === $topic,
+        && $files() === $stored && $call('club/topic', auth: $author, query: ['topic_id' => $topicId])['topic'] === $topic,
         'replayed publish preserves original output and deletes only extra uploads');
     $call('club/create', ['request_key' => interactionKey()] + $form, $author, 429);
     checkInteraction($files() === $stored, 'rate-limited publish removes temporary files');
@@ -232,14 +249,51 @@ function clubAppRegression(PDO $db, string $root, string $base): void
         && array_column($inbox, 'actor_ucode') === [99022, 99022, 99022]
         && !str_contains(json_encode($inbox, JSON_THROW_ON_ERROR), 'lab_app_'), 'App inbox never returns viewer or actor login names');
 
+    $db->exec("DELETE FROM ay_club_rate_limit WHERE member_id=5022 AND action='topic'");
+    $deleteForm = array_replace($form, [
+        'title' => 'App 原生删除夹具', 'body' => '删除后帖子和附件均不可见', 'request_key' => interactionKey(),
+    ]);
+    $deleteTopic = $call('club/create', $deleteForm, $actor)['topic'];
+    $deleteFiles = $files();
+    $deleteMediaPath = parse_url($deleteTopic['images'][0]['url'], PHP_URL_PATH);
+    $delete = ['topic_id' => $deleteTopic['id'], 'version' => $deleteTopic['version']];
+    $call('club/delete', $delete, method: 'GET', code: 405);
+    $call('club/delete', $delete, code: 401);
+    $call('club/delete', $delete, code: 401, query: ['token' => $author]);
+    $call('club/delete', $delete + ['token' => $author], code: 401);
+    $call('club/delete', $delete, $token(5015), 401);
+    $call('club/delete', $delete, $token(5014), 403);
+    $call('club/delete', $delete, $author, 403);
+    $call('club/delete', ['topic_id' => $deleteTopic['id'], 'version' => 2], $actor, 409);
+    $call('club/delete', ['topic_id' => (string) $deleteTopic['id'], 'version' => 1], $actor, 422);
+    $call('club/delete', '{"topic_id":' . $deleteTopic['id'] . ',"version":1.0}', $actor, 422);
+    $call('club/delete', ['topic_id' => $deleteTopic['id']], $actor, 422);
+    $call('club/delete', '{}', $actor, 422, ['topic_id' => $deleteTopic['id'], 'version' => 1]);
+    $call('club/delete', '[', $actor, 400);
+    $call('club/delete', '[]', $actor, 400);
+    [$wrongTypeHttpStatus, $wrongTypeHeaders, $wrongTypeRaw] = clubAppHttp($base . '/api/v1/index.php?r=club/delete',
+        json_encode($delete, JSON_THROW_ON_ERROR), ['Authorization: Bearer ' . $actor, 'Content-Type: text/plain']);
+    $wrongTypeResponse = json_decode($wrongTypeRaw, true, flags: JSON_THROW_ON_ERROR);
+    checkInteraction($wrongTypeHttpStatus === 200 && $wrongTypeResponse['code'] === 415
+        && str_contains(strtolower($wrongTypeHeaders), 'cache-control: private, no-store'),
+        'delete requires JSON and rejects malformed, query-only, and non-object payloads');
+
+    checkInteraction($call('club/delete', $delete, $actor) === ['topic_id' => $deleteTopic['id'], 'deleted' => true]
+        && (int) $db->query('SELECT COUNT(*) FROM ay_club_topic WHERE id=' . (int) $deleteTopic['id'] . " AND status='deleted' AND version=2")->fetchColumn() === 1
+        && $call('club/topic', query: ['topic_id' => $deleteTopic['id']], code: 404) === null
+        && !isset(array_column($call('club/feed')['items'], null, 'id')[$deleteTopic['id']])
+        && clubAppHttp($base . $deleteMediaPath)[0] === 404 && $files() === $deleteFiles,
+        'owner delete persists a soft-delete/version bump and hides feed, detail, and media');
+    $call('club/delete', $delete, $actor, 404);
+
     $db->prepare("UPDATE ay_club_topic SET status='hidden' WHERE id=?")->execute([$topicId]);
     $call('club/create', $form, $author, 404);
     foreach ($responses as $type => $draft) {
         $call('club/' . $type, $draft, $actor, 404);
     }
     $call('club/like', $likeKeyed, $actor, 404);
-    checkInteraction(clubAppHttp($base . $mediaPath)[0] === 404 && $files() === $stored,
-        'moderation hides the file and rejects interaction replays without deleting committed media');
+    checkInteraction(clubAppHttp($base . $mediaPath)[0] === 404 && $files() === $deleteFiles,
+        'moderation still hides the original topic media and rejects interaction replays');
 }
 
 $db = interactionFixtureDb();
