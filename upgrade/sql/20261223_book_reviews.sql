@@ -16,6 +16,12 @@ CREATE TABLE IF NOT EXISTS ay_app_book_review_captcha (
 
 SET @sh_schema = DATABASE();
 
+-- MyISAM may revalidate stored DATETIMEs even for an index-only ALTER.
+-- Keep legacy zero dates intact; relax only these two checks on this connection.
+SET @sh_review_saved_sql_mode = @@SESSION.sql_mode;
+SET SESSION sql_mode = TRIM(BOTH ',' FROM REPLACE(REPLACE(
+    CONCAT(',', @sh_review_saved_sql_mode, ','), ',NO_ZERO_DATE,', ','), ',NO_ZERO_IN_DATE,', ','));
+
 SELECT COUNT(*) INTO @sh_exists FROM information_schema.STATISTICS
 WHERE TABLE_SCHEMA=@sh_schema AND TABLE_NAME='ay_member_comment' AND INDEX_NAME='idx_review_uid_created';
 SET @sh_sql=IF(@sh_exists=0,
@@ -39,3 +45,5 @@ SET @sh_sql=IF(@sh_exists=0,
 PREPARE sh_stmt FROM @sh_sql;
 EXECUTE sh_stmt;
 DEALLOCATE PREPARE sh_stmt;
+
+SET SESSION sql_mode = @sh_review_saved_sql_mode;

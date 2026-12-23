@@ -155,14 +155,32 @@ $db->query("create table ay_member_comment (id int unsigned primary key auto_inc
 $db->query("create table ay_member_comment_re (reid int unsigned primary key auto_increment, id int unsigned, re_id int default 0,
     comment varchar(1000), uid int unsigned, likes int default 0, oppose int default 0, status char(1), update_time datetime,
     index pid(id), index uid(uid)) engine=MyISAM default charset=utf8");
+$originalSqlMode = $db->query('select @@session.sql_mode')->fetch_row()[0];
+$db->query("set session sql_mode='STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'");
+$db->query("insert into ay_member_comment (id,contentid,comment,uid,status,create_time,update_time)
+    values (1,999,'历史书评',0,'1','2001-01-01','0000-00-00 00:00:00')");
+$db->query("insert into ay_member_comment_re (reid,id,comment,uid,status,update_time)
+    values (1,1,'历史回复',0,'1','2001-02-00 00:00:00')");
+$strictSqlMode = 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,NO_ENGINE_SUBSTITUTION';
+$db->query("set session sql_mode='$strictSqlMode'");
+$verifyLegacyDates = static function () use ($db, $strictSqlMode): void {
+    check_review($db->query('select @@session.sql_mode')->fetch_row()[0] === $strictSqlMode, '迁移后还原原有 SQL 模式');
+    check_review($db->query('select cast(update_time as char) from ay_member_comment where id=1')->fetch_row() === ['0000-00-00 00:00:00'], '保留旧书评零日期');
+    check_review($db->query('select cast(update_time as char) from ay_member_comment_re where reid=1')->fetch_row() === ['2001-02-00 00:00:00'], '保留旧回复的部分零日期');
+};
 $migration = '20261223_book_reviews.sql';
 apply_review_sql($db, $migration);
+$verifyLegacyDates();
 apply_review_sql($db, $migration);
+$verifyLegacyDates();
 check_review($db->query("show index from ay_member_comment_re where Key_name='idx_review_reply_visible'")->num_rows === 3, '回复索引应可重复部署');
 apply_review_sql($db, '20261223_book_reviews_rollback.sql');
+$verifyLegacyDates();
 check_review($db->query("show index from ay_member_comment where Key_name='idx_review_uid_created'")->num_rows === 0, '回滚只删除新增索引');
 check_review($db->query("show tables like 'ay_app_book_review_captcha'")->num_rows === 0, '回滚删除新增验证码表');
 apply_review_sql($db, $migration);
+$verifyLegacyDates();
+$db->query("set session sql_mode='" . $db->real_escape_string($originalSqlMode) . "'");
 
 $db->query("insert into ay_member_comment (id,contentid,name,comment,uid,status,create_time,update_user) values
     (61,72,'','网页既有书评',1,'1','2026-01-01',''),(62,72,'','他人未公开',2,'0','2026-01-01',''),
