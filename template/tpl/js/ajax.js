@@ -566,6 +566,16 @@ function axd_free(sta, id, xid) {
 }
 
 function hf(id, re, go) {
+    if (!$id('bodybox')) {
+        if (!window.ShBookReviewThread) {
+            pcReaderNotice('error', '请刷新页面后重试');
+            return false;
+        }
+        return window.ShBookReviewThread(id, re, go, pcReaderNotice, function () {
+            if (typeof openAuthModal === 'function') openAuthModal('login', undefined, '登录后即可回复。');
+            else window.location.href = '?member/login/';
+        });
+    }
     if (typeof(id) == 'undefined') {
         id = '';
     }

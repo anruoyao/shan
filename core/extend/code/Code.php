@@ -47,10 +47,10 @@ class Code
     // 生成随机码
     private function createCode()
     {
-        $this->charset = str_shuffle($this->charset);
+        $this->code = '';
         $_len = strlen($this->charset) - 1;
         for ($i = 0; $i < $this->codelen; $i ++) {
-            $this->code .= $this->charset[mt_rand(0, $_len)];
+            $this->code .= $this->charset[random_int(0, $_len)];
         }
     }
 
@@ -68,7 +68,9 @@ class Code
         $_x = ($this->width - 10) / $this->codelen;
         for ($i = 0; $i < $this->codelen; $i ++) {
             $this->fontcolor = imagecolorallocate($this->img, mt_rand(0, 100), mt_rand(0, 100), mt_rand(0, 100));
-            imagettftext($this->img, $this->fontsize, mt_rand(- 20, 20), $_x * $i + $_x / 3, $this->height / 1.4, $this->fontcolor, $this->font, $this->code[$i]);
+            if (imagettftext($this->img, $this->fontsize, mt_rand(-20, 20), (int) ($_x * $i + $_x / 3), (int) ($this->height / 1.4), $this->fontcolor, $this->font, $this->code[$i]) === false) {
+                throw new \RuntimeException('Captcha font rendering failed');
+            }
         }
     }
 
@@ -85,23 +87,37 @@ class Code
         }
     }
 
-    // 输出
-    private function outPut()
-    {
-        header('Content-type:image/png');
-        imagepng($this->img);
-        imagedestroy($this->img);
-    }
-
     // 对外生成
     public function doimg()
     {
         @ob_clean(); // 清理图片输出前内容，避免生成错误！
-        $this->createBg();
-        $this->createCode();
-        $this->createLine();
-        $this->createFont();
-        $this->outPut();
+        header('Content-type:image/png');
+        echo $this->renderPng();
+    }
+
+    /** Render the same site captcha for clients using a non-session transport. */
+    public function renderPng(): string
+    {
+        if (!function_exists('imagettftext') || !function_exists('imagepng') || !is_readable($this->font)) {
+            throw new \RuntimeException('Captcha rendering is unavailable');
+        }
+        ob_start();
+        try {
+            $this->createBg();
+            $this->createCode();
+            $this->createLine();
+            $this->createFont();
+            if (!imagepng($this->img) || !($png = ob_get_contents())) {
+                throw new \RuntimeException('Captcha PNG generation failed');
+            }
+            return $png;
+        } finally {
+            ob_end_clean();
+            if ($this->img) {
+                imagedestroy($this->img);
+                $this->img = null;
+            }
+        }
     }
 
     // 获取验证码

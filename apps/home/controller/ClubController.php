@@ -563,7 +563,6 @@ final class ClubController
     private function saveTopic(int $memberId, ?int $id): void
     {
         $editing = $id !== null;
-        $imagePaths = [];
         try {
             $type = $this->postText('type', '帖子类型');
             if (!isset(self::TYPES[$type])) {
@@ -572,21 +571,18 @@ final class ClubController
             $title = $this->postText('title', '标题');
             $body = $this->postText('body', '正文');
             $bookIds = $this->postedBooks();
-            $imagePaths = $this->storeTopicImages($_FILES['images'] ?? null);
-            if ($editing) {
-                $this->model->editTopic($memberId, $id, $this->postedVersion(), $type, $title, $body, $bookIds, $imagePaths);
-            } else {
-                $id = $this->model->createTopic($memberId, $type, $title, $body, $bookIds, $this->postedRequestKey(), $imagePaths);
-            }
-            try {
-                $savedImages = $this->model->storedTopicImagePaths((int) $id);
-                $this->removeTopicImages(array_values(array_diff($imagePaths, $savedImages)));
-            } catch (\Throwable $error) {
-                // The write already committed; keep uploaded files if cleanup state is uncertain.
-                error_log('[club] uploaded image cleanup deferred: ' . $error::class);
-            }
+            $id = sh_club_write_topic_with_images(
+                $this->model,
+                $_FILES['images'] ?? null,
+                function (array $imagePaths) use ($id, $memberId, $type, $title, $body, $bookIds): int {
+                    if ($id !== null) {
+                        $this->model->editTopic($memberId, $id, $this->postedVersion(), $type, $title, $body, $bookIds, $imagePaths);
+                        return $id;
+                    }
+                    return $this->model->createTopic($memberId, $type, $title, $body, $bookIds, $this->postedRequestKey(), $imagePaths);
+                },
+            );
         } catch (ClubException $error) {
-            $this->removeTopicImages($imagePaths);
             if (!$this->recoverable($error)) {
                 throw $error;
             }
@@ -600,9 +596,6 @@ final class ClubController
                 'requestKey' => $this->requestKey($_POST['request_key'] ?? null),
             ], $error);
             return;
-        } catch (\Throwable $error) {
-            $this->removeTopicImages($imagePaths);
-            throw $error;
         }
         $this->redirect($this->topicUrl($id));
     }
@@ -1087,96 +1080,6 @@ final class ClubController
             throw new ClubException('关联作品格式不正确，最多可选三本。', 422);
         }
         return array_map(fn (mixed $id): int => $this->requireId($id, '关联作品'), $ids);
-    }
-
-    private function storeTopicImages(mixed $files): array
-    {
-        if ($files === null) {
-            return [];
-        }
-        if (!is_array($files)) {
-            throw new ClubException('图片上传数据无效，请重新选择。', 422);
-        }
-        $names = $files['name'] ?? null;
-        $temps = $files['tmp_name'] ?? null;
-        $errors = $files['error'] ?? null;
-        $sizes = $files['size'] ?? null;
-        if (!is_array($names) || !is_array($temps) || !is_array($errors) || !is_array($sizes)
-            || array_keys($names) !== array_keys($temps) || array_keys($names) !== array_keys($errors)
-            || array_keys($names) !== array_keys($sizes) || count($names) > 9) {
-            throw new ClubException('每条帖子最多上传 9 张图片，请重新选择。', 422);
-        }
-
-        $stored = [];
-        $totalBytes = 0;
-        $types = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
-        try {
-            foreach ($names as $index => $_name) {
-                $error = $errors[$index] ?? UPLOAD_ERR_NO_FILE;
-                if ($error === UPLOAD_ERR_NO_FILE) {
-                    continue;
-                }
-                if ($error !== UPLOAD_ERR_OK) {
-                    throw new ClubException('图片上传失败，请检查单张 5MB 的大小限制后重试。', 422);
-                }
-                $tmp = $temps[$index] ?? null;
-                $size = $sizes[$index] ?? null;
-                if (!is_string($tmp) || !is_uploaded_file($tmp) || !is_int($size) || $size < 1 || $size > 5 * 1024 * 1024) {
-                    throw new ClubException('图片无效或超过单张 5MB 限制。', 422);
-                }
-                $totalBytes += $size;
-                if ($totalBytes > 30 * 1024 * 1024) {
-                    throw new ClubException('本次图片总大小不能超过 30MB。', 422);
-                }
-                $image = @getimagesize($tmp);
-                $mime = is_array($image) ? (string) ($image['mime'] ?? '') : '';
-                if (function_exists('finfo_open')) {
-                    $finfo = @finfo_open(FILEINFO_MIME_TYPE);
-                    if ($finfo !== false) {
-                        $detectedMime = @finfo_file($finfo, $tmp);
-                        finfo_close($finfo);
-                        if (is_string($detectedMime) && $detectedMime !== '') {
-                            $mime = $detectedMime;
-                        }
-                    }
-                }
-                if (!is_array($image) || !isset($types[$mime]) || ($image['mime'] ?? null) !== $mime
-                    || (int) ($image[0] ?? 0) < 1 || (int) ($image[1] ?? 0) < 1
-                    || (int) $image[0] > 12000 || (int) $image[1] > 12000
-                    || (int) $image[0] * (int) $image[1] > 60000000) {
-                    throw new ClubException('仅支持有效的 JPG、PNG、WebP 或 GIF 图片。', 422);
-                }
-
-                $month = date('Ym');
-                $directory = rtrim(ROOT_PATH, '/') . '/uploads/club/' . $month;
-                if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
-                    throw new ClubException('图片存储暂不可用，请稍后重试。', 503);
-                }
-                $relative = 'uploads/club/' . $month . '/' . bin2hex(random_bytes(16)) . '.' . $types[$mime];
-                if (!@move_uploaded_file($tmp, rtrim(ROOT_PATH, '/') . '/' . $relative)) {
-                    throw new ClubException('图片保存失败，请稍后重试。', 503);
-                }
-                @chmod(rtrim(ROOT_PATH, '/') . '/' . $relative, 0644);
-                $stored[] = $relative;
-            }
-            return $stored;
-        } catch (\Throwable $error) {
-            $this->removeTopicImages($stored);
-            throw $error;
-        }
-    }
-
-    private function removeTopicImages(array $paths): void
-    {
-        foreach ($paths as $path) {
-            if (!is_string($path) || preg_match('~\Auploads/club/[0-9]{6}/[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z~D', $path) !== 1) {
-                continue;
-            }
-            $absolute = rtrim(ROOT_PATH, '/') . '/' . $path;
-            if (is_file($absolute)) {
-                @unlink($absolute);
-            }
-        }
     }
 
     private function draftBookIds(): array

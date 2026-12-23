@@ -75,16 +75,20 @@ function sh_reader_avatar($image, $name, $class = '')
     return '<span class="ru-avatar ' . sh_reader_e($class) . '">' . sh_reader_icon('avatar') . ($src ? '<img src="' . sh_reader_e($src) . '" alt="' . sh_reader_e($name) . '的头像" onerror="this.hidden=true">' : '') . '</span>';
 }
 
-function sh_reader_optional_fields()
+function sh_reader_optional_fields(?callable $app_read = null): array
 {
     global $dsql;
-    static $fields;
-    if ($fields !== null) return $fields;
-    $fields = array();
-    foreach ((array) $dsql->all("show columns from ay_member where Field in ('author_title','author_honor','author_bio')", 1) as $column) {
-        if (in_array($column['Field'] ?? '', array('author_title', 'author_honor', 'author_bio'), true)) $fields[] = $column['Field'];
+    static $fields = [];
+    $source = $app_read === null ? 'wap' : 'app';
+    if (!isset($fields[$source])) {
+        $sql = "show columns from ay_member where Field in ('author_title','author_honor','author_bio')";
+        $columns = $app_read === null ? (array) $dsql->all($sql, 1) : $app_read($sql);
+        $fields[$source] = array_values(array_intersect(
+            array_column($columns, 'Field'),
+            ['author_title', 'author_honor', 'author_bio']
+        ));
     }
-    return $fields;
+    return $fields[$source];
 }
 
 function sh_reader_home()
@@ -193,10 +197,32 @@ function sh_reader_directory()
 }
 
 require_once dirname(__DIR__, 2) . '/include/author-points.fun.php';
+require_once dirname(__DIR__, 2) . '/include/public-profile.fun.php';
 
 function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
 {
+    $data = sh_reader_profile_data($type, $id, $author_name, array(
+        'reviews_page' => $_GET['page'] ?? 1,
+        'posts_page' => $_GET['posts_page'] ?? 1,
+        'paragraphs_page' => $_GET['paragraph_page'] ?? 1,
+        'authors_page' => $_GET['authors_page'] ?? 1,
+        'works_page' => $_GET['works_page'] ?? $legacy_page
+    ));
+    $author_name = trim((string) $author_name);
+    $data['url'] = $data['type'] === 'author' && intval($id) <= 0 && $author_name !== ''
+        ? rtrim(wapbase('all'), '/') . '/?pbcode/author/' . rawurlencode($author_name) . '/'
+        : sh_reader_url($data['type'], $data['id']);
+    return $data;
+}
+
+/** Shared WAP/App read model. The App caller supplies a primary-only reader. */
+function sh_reader_profile_data($type, $id, $author_name = '', array $pages = [], ?callable $app_read = null): array
+{
     global $dsql;
+    $one = $app_read === null
+        ? static fn (string $sql): array => (array) $dsql->one($sql, 1)
+        : static fn (string $sql): array => $app_read($sql)[0] ?? [];
+    $all = $app_read ?? static fn (string $sql): array => (array) $dsql->all($sql, 1);
     $id = max(0, intval($id));
     $type = in_array($type, array('user', 'author', 'editor', 'team'), true) ? $type : 'user';
     if ($type === 'author' && sh_author_is_private($author_name)) {
@@ -204,14 +230,16 @@ function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
         $id = 0;
         $author_name = '';
     }
-    $data = array('type' => $type, 'id' => $id, 'found' => false, 'name' => array('user' => '用户主页', 'author' => '作者主页', 'editor' => '编辑主页', 'team' => '编辑组主页')[$type], 'avatar' => '', 'bio' => '', 'title' => '', 'honors' => array(), 'level' => null, 'group' => '', 'days' => 0, 'words' => 0, 'fans' => 0, 'books' => array(), 'book_count' => 0, 'authors' => array(), 'author_count' => 0, 'editors' => array(), 'team' => null, 'comments' => array(), 'comment_count' => 0, 'page' => 1, 'author_page' => 1, 'topics' => array(), 'topic_count' => 0, 'posts_page' => 1, 'paragraphs' => array(), 'paragraph_count' => 0, 'paragraph_page' => 1, 'url' => sh_reader_url($type, $id));
+    $data = array('type' => $type, 'id' => $id, 'found' => false, 'name' => array('user' => '用户主页', 'author' => '作者主页', 'editor' => '编辑主页', 'team' => '编辑组主页')[$type], 'avatar' => '', 'bio' => '', 'title' => '', 'honors' => array(), 'level' => null, 'group' => '', 'days' => 0, 'words' => 0, 'fans' => 0, 'books' => array(), 'book_count' => 0, 'authors' => array(), 'author_count' => 0, 'editors' => array(), 'team' => null, 'comments' => array(), 'comment_count' => 0, 'page' => 1, 'author_page' => 1, 'topics' => array(), 'topic_count' => 0, 'posts_page' => 1, 'paragraphs' => array(), 'paragraph_count' => 0, 'paragraph_page' => 1);
     $data['teams'] = array();
     $data['works_page'] = 1;
     $where = '';
     if ($type === 'user' || $type === 'author') {
-        $fields = 'id,ucode,nickname,headpic,gid,sign,register_time';
-        foreach (sh_reader_optional_fields() as $field) $fields .= ',' . $field;
-        $member = $id ? $dsql->one("select $fields from ay_member where status=1 and ucode=$id limit 1", 1) : array();
+        $fields = $type === 'user'
+            ? 'id,ucode,' . sh_public_nickname_sql() . ' as nickname,headpic,gid'
+            : 'id,ucode,nickname,headpic,gid,sign,register_time';
+        foreach (sh_reader_optional_fields($app_read) as $field) $fields .= ',' . $field;
+        $member = $id ? $one("select $fields from ay_member where status=1 and ucode=$id limit 1") : array();
         $author_name = trim((string) $author_name);
         if (!$id && $type === 'author' && $author_name !== '') {
             // 旧作者 URL 继续按作品署名访问；十六进制字面量避免把姓名拼入 SQL。
@@ -224,61 +252,59 @@ function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
             }
             $where = "c.status=1 and c.author=$hex";
             $data['name'] = $author_name;
-            $data['url'] = rtrim(wapbase('all'), '/') . '/?pbcode/author/' . rawurlencode($author_name) . '/';
             $data['found'] = count($owners) > 0;
         }
         if ($member) {
             $data['found'] = true;
             $data['id'] = intval($member['ucode']);
-            $data['name'] = sh_reader_text($member['nickname'] ?? '') ?: '书友';
+            $data['name'] = $type === 'user'
+                ? sh_public_nickname($member['nickname'] ?? '')
+                : (sh_reader_text($member['nickname'] ?? '') ?: '书友');
             $data['avatar'] = $member['headpic'] ?? '';
             $data['bio'] = sh_reader_text($member['author_bio'] ?? '');
             $data['title'] = sh_reader_text($member['author_title'] ?? '');
             $data['honors'] = array_values(array_filter(array_map('sh_reader_text', explode(',', (string) ($member['author_honor'] ?? '')))));
-            $data['level'] = 0;
-            if (intval($member['sign'] ?? 0) === 3 && author_fee_points_schema_available()) {
-                $points = author_fee_points_data($data['id']);
-                $data['level'] = author_fee_level($points['total'], $member['sign']);
+            if ($type === 'author') {
+                $data['level'] = 0;
+                if (intval($member['sign'] ?? 0) === 3 && author_fee_points_schema_available()) {
+                    $points = author_fee_points_data($data['id']);
+                    $data['level'] = author_fee_level($points['total'], $member['sign']);
+                }
+                $stamp = strtotime($member['register_time'] ?? '');
+                $data['days'] = $stamp ? max(1, intval(floor((time() - $stamp) / 86400)) + 1) : 0;
             }
             $gid = max(0, intval($member['gid'] ?? 0));
-            $group = $gid ? $dsql->one("select gname from ay_member_group where gcode=$gid limit 1", 1) : array();
+            $group = $gid ? $one("select gname from ay_member_group where gcode=$gid limit 1") : array();
             $data['group'] = sh_reader_text($group['gname'] ?? '');
-            $stamp = strtotime($member['register_time'] ?? '');
-            $data['days'] = $stamp ? max(1, intval(floor((time() - $stamp) / 86400)) + 1) : 0;
             if ($where === '') $where = 'c.status=1 and c.uid=' . $data['id'];
             if ($type === 'user') {
                 $member_id = intval($member['id']);
                 $comment_where = "a.status=1 and a.uid=$member_id and c.status=1";
-                $row = $dsql->one("select count(*) as total from ay_member_comment a inner join ay_content c on a.contentid=c.id where $comment_where", 1);
+                if ($app_read !== null) {
+                    // The native book-review detail only serves original reviews on novels.
+                    $comment_where .= " and c.mcode=18 and a.update_user=''";
+                }
+                $row = $one("select count(*) as total from ay_member_comment a inner join ay_content c on a.contentid=c.id where $comment_where");
                 $data['comment_count'] = intval($row['total'] ?? 0);
-                $data['page'] = min(max(1, intval($_GET['page'] ?? 1)), max(1, intval(ceil($data['comment_count'] / 10))));
+                $data['page'] = min(max(1, intval($pages['reviews_page'] ?? 1)), max(1, intval(ceil($data['comment_count'] / 10))));
                 $offset = ($data['page'] - 1) * 10;
-                $data['comments'] = (array) $dsql->all("select a.comment,a.create_time,c.id as book_id,c.title from ay_member_comment a inner join ay_content c on a.contentid=c.id where $comment_where order by a.id desc limit $offset,10", 1);
+                $data['comments'] = $all("select a.id,a.comment,a.create_time,c.id as book_id,c.title from ay_member_comment a inner join ay_content c on a.contentid=c.id where $comment_where order by a.id desc limit $offset,10");
 
                 // Public community topics use member.id; the profile route itself continues to use ucode.
                 require_once dirname(__DIR__, 2) . '/include/club.fun.php';
-                try {
-                    if (sh_club_mode() === 'public') {
-                        $club = sh_club_model();
-                        if ($club->ready()) {
-                            $feed = $club->memberTopics($member_id, max(1, intval($_GET['posts_page'] ?? 1)));
-                            $data['topics'] = $feed['items'];
-                            $data['topic_count'] = $feed['total'];
-                            $data['posts_page'] = $feed['page'];
-                        }
-                    }
-                } catch (Throwable $error) {
-                    error_log('reader profile community topics unavailable (' . get_class($error) . ')');
-                }
+                $feed = sh_reader_profile_topics($member_id, max(1, intval($pages['posts_page'] ?? 1)), sh_club_mode(), 'sh_club_model');
+                $data['topics'] = $feed['items'];
+                $data['topic_count'] = $feed['total'];
+                $data['posts_page'] = $feed['page'];
 
                 require_once dirname(__DIR__, 2) . '/include/paragraph-comment.fun.php';
                 $paragraph_visible = sh_paragraph_comment_visible_sql('p');
                 $paragraph_where = "p.uid=" . intval($member['ucode']) . " and p.idx>0 and $paragraph_visible and a.status=1 and b.status=1";
-                $row = $dsql->one("select count(*) as total from ay_member_xidcmt p join ay_article a on a.xid=p.xid join ay_content b on b.id=a.id where $paragraph_where", 1);
+                $row = $one("select count(*) as total from ay_member_xidcmt p join ay_article a on a.xid=p.xid join ay_content b on b.id=a.id where $paragraph_where");
                 $data['paragraph_count'] = intval($row['total'] ?? 0);
-                $data['paragraph_page'] = min(max(1, intval($_GET['paragraph_page'] ?? 1)), max(1, intval(ceil($data['paragraph_count'] / 10))));
+                $data['paragraph_page'] = min(max(1, intval($pages['paragraphs_page'] ?? 1)), max(1, intval(ceil($data['paragraph_count'] / 10))));
                 $paragraph_offset = ($data['paragraph_page'] - 1) * 10;
-                $data['paragraphs'] = (array) $dsql->all("select p.xid,p.idx,p.comment,p.update_time,a.xtitle,b.id as book_id,b.title from ay_member_xidcmt p join ay_article a on a.xid=p.xid join ay_content b on b.id=a.id where $paragraph_where order by p.id desc limit $paragraph_offset,10", 1);
+                $data['paragraphs'] = $all("select p.xid,p.idx,p.comment,p.update_time,a.xtitle,b.id as book_id,b.title from ay_member_xidcmt p join ay_article a on a.xid=p.xid join ay_content b on b.id=a.id where $paragraph_where order by p.id desc limit $paragraph_offset,10");
             }
         }
     } else {
@@ -310,21 +336,38 @@ function sh_reader_profile($type, $id, $author_name = '', $legacy_page = 1)
             $where = 'c.status=1 and c.ucode in (' . implode(',', $editor_ids) . ') and exists (select 1 from ay_member m where m.status=1 and m.sign=3 and m.ucode=c.uid)';
             $row = $dsql->one("select count(distinct m.ucode) as total from ay_member m inner join ay_content c on c.uid=m.ucode where $where", 1);
             $data['author_count'] = intval($row['total'] ?? 0);
-            $data['author_page'] = min(max(1, intval($_GET['authors_page'] ?? 1)), max(1, intval(ceil($data['author_count'] / 12))));
+            $data['author_page'] = min(max(1, intval($pages['authors_page'] ?? 1)), max(1, intval(ceil($data['author_count'] / 12))));
             $offset = ($data['author_page'] - 1) * 12;
             $data['authors'] = (array) $dsql->all("select distinct m.ucode,m.nickname,m.headpic from ay_member m inner join ay_content c on c.uid=m.ucode where $where order by m.ucode desc limit $offset,12", 1);
         }
     }
     if ($where !== '' && ($type !== 'user' || $data['found'])) {
-        $row = $dsql->one("select count(*) as total,sum(cast(c.subscode as unsigned)) as words,sum(c.score) as fans from ay_content c where $where", 1);
+        $fields = $type === 'author' ? 'count(*) as total,sum(cast(c.subscode as unsigned)) as words,sum(c.score) as fans' : 'count(*) as total';
+        $row = $one("select $fields from ay_content c where $where");
         $data['book_count'] = intval($row['total'] ?? 0);
         $data['words'] = max(0, intval($row['words'] ?? 0));
         $data['fans'] = max(0, intval($row['fans'] ?? 0));
-        $book_page = min(max(1, intval($_GET['works_page'] ?? $legacy_page)), max(1, intval(ceil($data['book_count'] / 12))));
+        $book_page = min(max(1, intval($pages['works_page'] ?? 1)), max(1, intval(ceil($data['book_count'] / 12))));
         $data['works_page'] = $book_page;
         if ($type !== 'user') $data['page'] = $book_page;
         $offset = ($book_page - 1) * 12;
-        $data['books'] = (array) $dsql->all("select c.id,c.title,c.author,c.ico,c.description,c.subtitle,c.subscode,s.name as category from ay_content c left join ay_content_sort s on c.scode=s.scode where $where order by c.update_time desc,c.id desc limit $offset,12", 1);
+        $data['books'] = $all("select c.id,c.title,c.author,c.ico,c.description,c.subtitle,c.subscode,s.name as category from ay_content c left join ay_content_sort s on c.scode=s.scode where $where order by c.update_time desc,c.id desc limit $offset,12");
     }
     return $data;
+}
+
+/** The public profile is never a way to view pilot/off community activity. */
+function sh_reader_profile_topics(int $member_id, int $page, string $mode, callable $model): array
+{
+    if ($mode === 'public') {
+        try {
+            $club = $model();
+            if ($club->ready()) {
+                return $club->memberTopics($member_id, $page);
+            }
+        } catch (Throwable $error) {
+            error_log('reader profile community topics unavailable (' . get_class($error) . ')');
+        }
+    }
+    return ['items' => [], 'total' => 0, 'page' => 1];
 }

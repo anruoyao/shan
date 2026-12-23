@@ -9,6 +9,8 @@ use PDOException;
 use PDOStatement;
 use Throwable;
 
+require_once dirname(__DIR__, 3) . '/include/public-profile.fun.php';
+
 /** 书友圈读写规则；调用方先校验可信会话、开关、角色权限和 CSRF。 */
 final class ClubModel
 {
@@ -54,7 +56,6 @@ final class ClubModel
         . 'p.request_key,p.created_at,p.updated_at';
     private const string REPOST_REPLY_FIELDS = 'q.id,q.repost_id,q.author_id,q.body,q.status,q.version,'
         . 'q.request_key,q.created_at,q.updated_at';
-    private const string AUTHOR_FIELDS = 'm.nickname,m.headpic,m.ucode';
     private const string REPORT_ROWS = <<<'SQL'
         SELECT q.id,q.reporter_id,q.target_type,q.target_id,q.target_version,q.reason,q.note,q.status,
                q.created_at,q.resolved_at,COALESCE(t.status,r.status) AS target_status,
@@ -77,9 +78,11 @@ final class ClubModel
     public function ready(): bool
     {
         try {
-            $this->run('SELECT 1 FROM ay_club_topic,ay_club_reply,ay_club_topic_book,ay_club_topic_image,ay_club_report,'
+            // Validate the privacy projection's member columns without reading any rows.
+            $this->run('SELECT ' . self::publicAuthorFields() . ' FROM ay_club_topic,ay_club_reply,'
+                . 'ay_club_topic_book,ay_club_topic_image,ay_club_report,'
                 . 'ay_club_moderation_log,ay_club_rate_limit,ay_club_repost,ay_club_repost_reply,'
-                . 'ay_club_like,ay_club_like_request,ay_club_notification LIMIT 0');
+                . 'ay_club_like,ay_club_like_request,ay_club_notification,ay_member m LIMIT 0');
             return true;
         } catch (ClubException) {
             return false;
@@ -131,7 +134,7 @@ final class ClubModel
 
     public function topics(?string $type, ?array $cursor, ?int $bookId = null): array
     {
-        $sql = 'SELECT ' . self::TOPIC_FIELDS . ',' . self::AUTHOR_FIELDS . ' FROM ay_club_topic t'
+        $sql = 'SELECT ' . self::TOPIC_FIELDS . ',' . self::publicAuthorFields() . ' FROM ay_club_topic t'
             . " LEFT JOIN ay_member m ON m.id=t.author_id AND m.status=1 WHERE t.status='visible'";
         $params = [];
         if ($type !== null) {
@@ -186,7 +189,7 @@ final class ClubModel
             return null;
         }
         $row = $this->one(
-            'SELECT ' . self::TOPIC_FIELDS . ',' . self::AUTHOR_FIELDS . ' FROM ay_club_topic t'
+            'SELECT ' . self::TOPIC_FIELDS . ',' . self::publicAuthorFields() . ' FROM ay_club_topic t'
             . " LEFT JOIN ay_member m ON m.id=t.author_id AND m.status=1 WHERE t.id=? AND t.status='visible'",
             [$id],
         );
@@ -226,7 +229,7 @@ final class ClubModel
         $total = (int) ($this->one("SELECT COUNT(*) AS total FROM ay_club_topic WHERE author_id=? AND status='visible'", [$memberId])['total'] ?? 0);
         $page = min(max(1, $page), max(1, (int) ceil($total / 10)));
         $offset = ($page - 1) * 10;
-        $items = $this->all('SELECT ' . self::TOPIC_FIELDS . ',' . self::AUTHOR_FIELDS . ' FROM ay_club_topic t'
+        $items = $this->all('SELECT ' . self::TOPIC_FIELDS . ',' . self::publicAuthorFields() . ' FROM ay_club_topic t'
             . " LEFT JOIN ay_member m ON m.id=t.author_id AND m.status=1 WHERE t.author_id=? AND t.status='visible'"
             . ' ORDER BY t.created_at DESC,t.id DESC LIMIT ? OFFSET ?', [$memberId, 10, $offset]);
         $images = $this->topicImages(array_map('intval', array_column($items, 'id')));
@@ -947,7 +950,7 @@ final class ClubModel
             }
         }
         $sql = 'SELECT n.id,n.actor_id,n.recipient_id,n.type,n.target_type,n.target_id,n.reference_type, '
-            . 'n.reference_id,n.read_at,n.created_at,m.nickname,m.headpic,m.ucode '
+            . 'n.reference_id,n.read_at,n.created_at,' . self::publicAuthorFields() . ' '
             . 'FROM ay_club_notification n LEFT JOIN ay_member m ON m.id=n.actor_id AND m.status=1 '
             . 'WHERE n.recipient_id=? AND ' . self::notificationVisibleSql('n');
         $params = [$recipientId];
@@ -973,10 +976,7 @@ final class ClubModel
             $next = ['created_at' => (string) $last['created_at'], 'id' => (int) $last['id']];
         }
         foreach ($items as &$item) {
-            $item = self::integers($item, ['id', 'actor_id', 'recipient_id', 'target_id', 'reference_id', 'ucode']);
-            $item['nickname'] = trim((string) ($item['nickname'] ?? '')) ?: '书友';
-            $item['headpic'] = (string) ($item['headpic'] ?? '');
-            $item['ucode'] = ($item['ucode'] ?? 0) > 0 ? $item['ucode'] : null;
+            $item = self::publicIdentity(self::integers($item, ['id', 'actor_id', 'recipient_id', 'target_id', 'reference_id']));
         }
         unset($item);
         return ['items' => $items, 'next' => $next];
@@ -1298,41 +1298,51 @@ final class ClubModel
             . " WHERE q.id=$alias.target_id AND q.status='visible')))";
     }
 
+    private static function publicAuthorFields(): string
+    {
+        return \sh_public_nickname_sql('m') . ' AS nickname,m.headpic,m.ucode';
+    }
+
     private static function publicRepliesSql(): string
     {
-        return 'SELECT ' . self::REPLY_FIELDS . ',' . self::AUTHOR_FIELDS . ' FROM ay_club_reply r'
+        return 'SELECT ' . self::REPLY_FIELDS . ',' . self::publicAuthorFields() . ' FROM ay_club_reply r'
             . " JOIN ay_club_topic t ON t.id=r.topic_id AND t.status='visible'"
             . " LEFT JOIN ay_member m ON m.id=r.author_id AND m.status=1 WHERE r.status='visible'";
     }
 
     private static function publicRepostsSql(): string
     {
-        return 'SELECT ' . self::REPOST_FIELDS . ',' . self::AUTHOR_FIELDS . ' FROM ay_club_repost p'
+        return 'SELECT ' . self::REPOST_FIELDS . ',' . self::publicAuthorFields() . ' FROM ay_club_repost p'
             . " JOIN ay_club_topic t ON t.id=p.source_topic_id AND t.status='visible'"
             . " LEFT JOIN ay_member m ON m.id=p.author_id AND m.status=1 WHERE p.status='visible'";
     }
 
     private static function publicRepostRepliesSql(): string
     {
-        return 'SELECT ' . self::REPOST_REPLY_FIELDS . ',' . self::AUTHOR_FIELDS . ' FROM ay_club_repost_reply q'
+        return 'SELECT ' . self::REPOST_REPLY_FIELDS . ',' . self::publicAuthorFields() . ' FROM ay_club_repost_reply q'
             . " JOIN ay_club_repost p ON p.id=q.repost_id AND p.status='visible'"
             . " JOIN ay_club_topic t ON t.id=p.source_topic_id AND t.status='visible'"
             . " LEFT JOIN ay_member m ON m.id=q.author_id AND m.status=1 WHERE q.status='visible'";
     }
 
+    private static function publicIdentity(array $row): array
+    {
+        $row['nickname'] = \sh_public_nickname($row['nickname'] ?? null);
+        $row['headpic'] = (string) ($row['headpic'] ?? '');
+        $ucode = (int) ($row['ucode'] ?? 0);
+        $row['ucode'] = $ucode > 0 ? $ucode : null;
+        return $row;
+    }
+
     private static function publicAuthor(array $row): array
     {
-        $row = self::integers($row, ['id', 'topic_id', 'source_topic_id', 'repost_id', 'author_id', 'version', 'ucode']);
-        $nickname = trim((string) $row['nickname']);
-        $row['nickname'] = $nickname === '' ? '书友' : $nickname;
-        $row['headpic'] = (string) $row['headpic'];
-        $row['ucode'] = $row['ucode'] > 0 ? $row['ucode'] : null;
+        $row = self::integers($row, ['id', 'topic_id', 'source_topic_id', 'repost_id', 'author_id', 'version']);
         foreach (['is_pinned', 'is_featured'] as $field) {
             if (array_key_exists($field, $row)) {
                 $row[$field] = (int) $row[$field];
             }
         }
-        return $row;
+        return self::publicIdentity($row);
     }
 
     private function topicBooks(array $topicIds): array

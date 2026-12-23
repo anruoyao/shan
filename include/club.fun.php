@@ -266,6 +266,124 @@ function sh_club_image_url(string $raw): string
     return $value;
 }
 
+/**
+ * Store attachments around the shared model write. On a replay the model
+ * returns the original topic ID, so any unreferenced new uploads are removed.
+ *
+ * @param Closure(list<string>): int $write receives the new paths, returns the committed topic ID
+ */
+function sh_club_write_topic_with_images(ClubModel $model, mixed $files, Closure $write): int
+{
+    $paths = sh_club_store_topic_images($files);
+    try {
+        $id = $write($paths);
+    } catch (Throwable $error) {
+        sh_club_remove_topic_images($paths);
+        throw $error;
+    }
+    if ($paths !== []) {
+        try {
+            $saved = $model->storedTopicImagePaths($id);
+            sh_club_remove_topic_images(array_diff($paths, $saved));
+        } catch (Throwable $error) {
+            // The write already committed; keep files if cleanup state is uncertain.
+            error_log('[club] uploaded image cleanup deferred: ' . $error::class);
+        }
+    }
+    return $id;
+}
+
+/** @return list<string> */
+function sh_club_store_topic_images(mixed $files): array
+{
+    if ($files === null) {
+        return [];
+    }
+    if (!is_array($files)) {
+        throw new ClubException('图片上传数据无效，请重新选择。', 422);
+    }
+    $names = $files['name'] ?? null;
+    $temps = $files['tmp_name'] ?? null;
+    $errors = $files['error'] ?? null;
+    $sizes = $files['size'] ?? null;
+    if (!is_array($names) || !is_array($temps) || !is_array($errors) || !is_array($sizes)
+        || array_keys($names) !== array_keys($temps) || array_keys($names) !== array_keys($errors)
+        || array_keys($names) !== array_keys($sizes) || count($names) > 9) {
+        throw new ClubException('每条帖子最多上传 9 张图片，请重新选择。', 422);
+    }
+
+    $stored = [];
+    $totalBytes = 0;
+    $types = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
+    try {
+        foreach (array_keys($names) as $index) {
+            $error = $errors[$index] ?? UPLOAD_ERR_NO_FILE;
+            if ($error === UPLOAD_ERR_NO_FILE) {
+                continue;
+            }
+            if ($error !== UPLOAD_ERR_OK) {
+                throw new ClubException('图片上传失败，请检查单张 5MB 的大小限制后重试。', 422);
+            }
+            $tmp = $temps[$index] ?? null;
+            $size = $sizes[$index] ?? null;
+            if (!is_string($tmp) || !is_uploaded_file($tmp) || !is_int($size) || $size < 1 || $size > 5 * 1024 * 1024) {
+                throw new ClubException('图片无效或超过单张 5MB 限制。', 422);
+            }
+            $totalBytes += $size;
+            if ($totalBytes > 30 * 1024 * 1024) {
+                throw new ClubException('本次图片总大小不能超过 30MB。', 422);
+            }
+            $image = @getimagesize($tmp);
+            $mime = is_array($image) ? (string) ($image['mime'] ?? '') : '';
+            if (function_exists('finfo_open')) {
+                $finfo = @finfo_open(FILEINFO_MIME_TYPE);
+                if ($finfo !== false) {
+                    $detectedMime = @finfo_file($finfo, $tmp);
+                    finfo_close($finfo);
+                    if (is_string($detectedMime) && $detectedMime !== '') {
+                        $mime = $detectedMime;
+                    }
+                }
+            }
+            if (!is_array($image) || !isset($types[$mime]) || ($image['mime'] ?? null) !== $mime
+                || (int) ($image[0] ?? 0) < 1 || (int) ($image[1] ?? 0) < 1
+                || (int) $image[0] > 12000 || (int) $image[1] > 12000
+                || (int) $image[0] * (int) $image[1] > 60000000) {
+                throw new ClubException('仅支持有效的 JPG、PNG、WebP 或 GIF 图片。', 422);
+            }
+
+            $month = date('Ym');
+            $directory = rtrim(ROOT_PATH, '/') . '/uploads/club/' . $month;
+            if (!is_dir($directory) && !@mkdir($directory, 0755, true) && !is_dir($directory)) {
+                throw new ClubException('图片存储暂不可用，请稍后重试。', 503);
+            }
+            $relative = 'uploads/club/' . $month . '/' . bin2hex(random_bytes(16)) . '.' . $types[$mime];
+            if (!@move_uploaded_file($tmp, rtrim(ROOT_PATH, '/') . '/' . $relative)) {
+                throw new ClubException('图片保存失败，请稍后重试。', 503);
+            }
+            @chmod(rtrim(ROOT_PATH, '/') . '/' . $relative, 0644);
+            $stored[] = $relative;
+        }
+        return $stored;
+    } catch (Throwable $error) {
+        sh_club_remove_topic_images($stored);
+        throw $error;
+    }
+}
+
+function sh_club_remove_topic_images(array $paths): void
+{
+    foreach ($paths as $path) {
+        if (!is_string($path) || preg_match('~\Auploads/club/[0-9]{6}/[a-f0-9]{32}\.(?:jpg|png|webp|gif)\z~D', $path) !== 1) {
+            continue;
+        }
+        $absolute = rtrim(ROOT_PATH, '/') . '/' . $path;
+        if (is_file($absolute)) {
+            @unlink($absolute);
+        }
+    }
+}
+
 function sh_club_request_path(): string
 {
     // The Nginx internal rewrite carries the original path in the first

@@ -101,15 +101,16 @@ function MissData(my, id) {
     if (id == undefined) {
         id = '';
     }
-    var authorDelete = my === 'DEL_yc' || my === 'DEL_all_yc';
+    var protectedDelete = my === 'DEL_yc' || my === 'DEL_all_yc' ||
+        my === 'DEL_cmt' || my === 'DEL_all_cmt' || my === 'DEL_re' || my === 'DEL_all_re';
     var accountHistoryDelete = (my === 'DEL_look' || my === 'DEL_all_look') && typeof authorCsrfToken !== 'undefined';
-    if (authorDelete && typeof authorCsrfToken === 'undefined') {
+    if (protectedDelete && (typeof authorCsrfToken !== 'string' || !authorCsrfToken)) {
         alert('请刷新页面后重试！');
         return;
     }
     $id('delbox' + id).innerHTML = '删除中...';
     var url = 'include/member/ajax.php?my=' + my;
-    if (authorDelete || accountHistoryDelete) {
+    if (protectedDelete || accountHistoryDelete) {
         var body = 'id=' + encodeURIComponent(id) + '&author_csrf_token=' + encodeURIComponent(authorCsrfToken);
         x_get(url, '', my, id, body);
         return;

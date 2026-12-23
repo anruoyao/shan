@@ -24,8 +24,8 @@
     <link rel="stylesheet" type="text/css" href="include/member/css/auth.css?v=20261201b" />
     <?php if(($_GET['auth_modal'] ?? '')==='1'):?><link rel="stylesheet" type="text/css" href="template/tpl/css/auth-modal.css?v=20261218" /><?php endif;?>
     <script type="text/javascript" src="include/member/js/common.js?v=20261218-notice"></script>
-    <script type="text/javascript" src="include/member/js/ajax.js?v=20261208"></script>
-    <?php if (($sh_reader_view ?? '') === 'history' && session('pboot_ucode')) { ?>
+    <script type="text/javascript" src="include/member/js/ajax.js?v=20261223-member-review"></script>
+    <?php if ((($sh_reader_view ?? '') === 'history' || in_array($GLOBALS['my'] ?? '',array('cmt','re'),true)) && session('pboot_ucode')) { ?>
     <script>var authorCsrfToken = <?php echo json_encode(author_csrf_token());?>;</script>
     <?php } ?>
     <script type="text/javascript" src="include/member/js/big5.js"></script>

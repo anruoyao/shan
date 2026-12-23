@@ -181,7 +181,7 @@ function app_api_register_open()
         && app_api_switch_on(app_api_site_config('register_statuss', '1'));
 }
 
-function app_api_token()
+function app_api_token($headerOnly = false)
 {
     $auth = '';
     if (isset($_SERVER['HTTP_AUTHORIZATION'])) {
@@ -189,13 +189,14 @@ function app_api_token()
     } elseif (isset($_SERVER['REDIRECT_HTTP_AUTHORIZATION'])) {
         $auth = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
     }
-    if ($auth !== '' && preg_match('/Bearer\s+(.+)/i', $auth, $matches)) {
+    $pattern = $headerOnly ? '/\ABearer[ \t]+(\S+)[ \t]*\z/iD' : '/Bearer\s+(.+)/i';
+    if ($auth !== '' && preg_match($pattern, $auth, $matches)) {
         return trim($matches[1]);
     }
     if (!empty($_SERVER['HTTP_X_TOKEN'])) {
         return trim($_SERVER['HTTP_X_TOKEN']);
     }
-    return app_api_str('token');
+    return $headerOnly ? '' : app_api_str('token');
 }
 
 function app_api_token_hash($token)
@@ -246,28 +247,41 @@ function app_api_bind_session($user)
     $_SESSION['pboot_gid'] = $gid;
 }
 
-function app_api_current_user($required = true)
+function app_api_current_user($required = true, $headerOnly = false)
 {
-    static $loaded = false;
-    static $user = null;
-    if (!$loaded) {
-        $loaded = true;
-        // 初始化空会话数组，避免现有 session() 辅助函数为游客请求启动 PHP Session
-        if (!isset($_SESSION) || !is_array($_SESSION)) {
-            $_SESSION = array();
-        }
-        $token = app_api_token();
-        if ($token !== '') {
+    static $users = array();
+    static $boundHash = null;
+    // 初始化空会话数组，避免现有 session() 辅助函数为游客请求启动 PHP Session。
+    if (!isset($_SESSION) || !is_array($_SESSION)) {
+        $_SESSION = array();
+    }
+    $token = app_api_token($headerOnly);
+    $user = null;
+    if ($token !== '') {
+        $hash = app_api_token_hash($token);
+        $key = ($headerOnly ? 'master:' : 'legacy:') . $hash;
+        if (!array_key_exists($key, $users)) {
             global $dsql;
-            $hash = app_api_token_hash($token);
-            $row = $dsql->one("select t.id as token_id,t.expire_time,t.last_time,t.device,
+            $sql = "select t.id as token_id,t.expire_time,t.last_time,t.device,
                     m.id,m.ucode,m.username,m.nickname,m.headpic,m.gid,m.status,m.jinbi,m.score,
                     m.sign,m.validdate,m.mka,m.mka_date
                 from ay_app_token t inner join ay_member m on m.ucode=t.ucode and m.id=t.uid
-                where t.token_hash='$hash' limit 1", 1);
+                where t.token_hash='$hash' limit 1";
+            if ($headerOnly) {
+                // Native writes and private review reads use current token state,
+                // including recent sign-in, revocation and account suspension.
+                $result = $dsql->query($sql, 'master', null, true);
+                try {
+                    $row = $result->fetch_assoc();
+                } finally {
+                    $result->free();
+                }
+            } else {
+                $row = $dsql->one($sql, 1);
+            }
+            $users[$key] = null;
             if ($row && intval($row['status']) === 1 && strtotime($row['expire_time']) >= time()) {
-                $user = $row;
-                app_api_bind_session($row);
+                $users[$key] = $row;
                 // 滑动续期，最多每 5 分钟写一次
                 if (strtotime($row['last_time']) < time() - 300) {
                     $now = date('Y-m-d H:i:s');
@@ -275,6 +289,11 @@ function app_api_current_user($required = true)
                     $dsql->amd("update ay_app_token set last_time='$now',expire_time='$expire' where id=" . intval($row['token_id']) . " limit 1");
                 }
             }
+        }
+        $user = $users[$key];
+        if (!$headerOnly && $user !== null && $boundHash !== $hash) {
+            app_api_bind_session($user);
+            $boundHash = $hash;
         }
     }
     if ($required && !$user) {
@@ -316,7 +335,8 @@ function app_api_user_payload($user)
 function app_api_dispatch()
 {
     $route = app_api_route();
-    if (strpos($route, 'author/') === 0 || $route === 'author' || strpos($route, 'messages/') === 0) {
+    if (strpos($route, 'author/') === 0 || $route === 'author' || strpos($route, 'messages/') === 0
+        || strpos($route, 'club/') === 0 || $route === 'book/reviews' || strpos($route, 'book/reviews/') === 0) {
         // Includes unauthenticated, method-error and preflight responses.
         header('Cache-Control: private, no-store');
         header('Vary: Authorization, X-Token', false);
@@ -335,11 +355,19 @@ function app_api_dispatch()
         'rank' => 'app_api_rank',
         'search' => 'app_api_search',
         'book' => 'app_api_book',
+        'book/reviews' => 'app_api_book_reviews',
+        'book/reviews/detail' => 'app_api_book_reviews_detail',
+        'book/reviews/captcha' => 'app_api_book_review_captcha',
         'catalog' => 'app_api_catalog',
         'chapter' => 'app_api_chapter',
         'chapter/paragraph-comments' => 'app_api_paragraph_comments',
         'club/feed' => 'app_api_club_feed',
         'club/topic' => 'app_api_club_topic',
+        'club/create' => 'app_api_club_create',
+        'club/reply' => 'app_api_club_reply',
+        'club/repost' => 'app_api_club_repost',
+        'club/like' => 'app_api_club_like',
+        'user/public-profile' => 'sh_app_user_public_profile',
         'author/overview' => 'app_api_author_overview',
         'author/books' => 'app_api_author_overview',
         'author/book' => 'app_api_author_book',

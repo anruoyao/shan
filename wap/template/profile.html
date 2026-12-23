@@ -78,8 +78,8 @@ $is_directory = $profile['type'] === 'team' && !$profile['id'];
         <?php if ($profile['topics']) { foreach ($profile['topics'] as $topic) { $topic_url = '/club/t/' . intval($topic['id']) . '/'; ?>
         <article class="ru-post-card">
             <div class="ru-post-card__meta"><span>书友圈</span><?php if ((int) ($topic['is_pinned'] ?? 0) === 1) { ?><b class="ru-post-card__pin">置顶</b><?php } ?><?php if ((int) ($topic['is_featured'] ?? 0) === 1) { ?><b class="ru-post-card__featured">精华</b><?php } ?><time><?php echo sh_reader_e($topic['created_at']);?></time></div>
-            <a class="ru-post-card__title" href="<?php echo sh_reader_e($topic_url);?>"><?php echo sh_reader_e(sh_reader_text($topic['title']));?></a>
-            <?php if (trim((string) ($topic['body'] ?? '')) !== '') { ?><a class="ru-post-card__body" href="<?php echo sh_reader_e($topic_url);?>"><?php echo sh_reader_e(sh_reader_text($topic['body']));?></a><?php } ?>
+            <a class="ru-post-card__title" href="<?php echo sh_reader_e($topic_url);?>"><?php echo sh_reader_e($topic['title']);?></a>
+            <?php if (trim((string) ($topic['body'] ?? '')) !== '') { ?><a class="ru-post-card__body" href="<?php echo sh_reader_e($topic_url);?>"><?php echo sh_reader_e($topic['body']);?></a><?php } ?>
             <?php if (!empty($topic['images'])) { ?><a class="ru-post-card__images" href="<?php echo sh_reader_e($topic_url);?>"><?php foreach (array_slice($topic['images'], 0, 3) as $topic_image) { $image_url = sh_club_image_url((string) ($topic_image['path'] ?? '')); if ($image_url !== '') { ?><img src="<?php echo sh_reader_e($image_url);?>" alt="帖子图片" loading="lazy" decoding="async"><?php } } ?></a><?php } ?>
         </article>
         <?php } echo sh_reader_pager($profile['topic_count'], $profile['posts_page'], 10, $profile['url'], 'posts_page'); } else { ?><div class="ru-empty ru-empty--compact"><?php echo sh_reader_icon('comment');?><p>还没有公开发表的帖子</p></div><?php } ?>
@@ -88,7 +88,7 @@ $is_directory = $profile['type'] === 'team' && !$profile['id'];
         <?php if ($profile['comments']) { foreach ($profile['comments'] as $comment) { ?>
         <article class="ru-comment">
             <div class="ru-comment__who"><?php echo sh_reader_avatar($profile['avatar'], $profile['name']);?><strong><?php echo sh_reader_e($profile['name']);?></strong></div>
-            <p><?php echo sh_reader_e(sh_reader_text($comment['comment']));?></p>
+            <p><?php echo sh_reader_e(sh_public_review_text($comment['comment']));?></p>
             <a class="ru-comment__book" href="<?php echo sh_reader_e(pbcode('book', intval($comment['book_id']), '', 'all'));?>"><?php echo sh_reader_icon('shelf');?><span>《<?php echo sh_reader_e(sh_reader_text($comment['title']));?>》</span><?php echo sh_reader_icon('arrow');?></a>
             <footer><time><?php echo sh_reader_e($comment['create_time']);?></time><button type="button" data-ru-notice="请进入书籍详情页查看和回复书评。 ">评论<?php echo sh_reader_icon('comment');?></button></footer>
         </article>

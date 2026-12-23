@@ -231,9 +231,17 @@ function testNotificationCenter(PDO $db, ClubModel $model, int $topic): void
             "{$tab} category contains its matching notification events");
     }
     [$status, $html] = interactionRequest('GET', '/club/notifications/?tab=likes', $owner);
-    checkLikeNotice($status === 200 && preg_match('/<em\s+data-fixture="inbox-actor"/i', $html) === 0
-        && str_contains($html, htmlspecialchars('<em data-fixture="inbox-actor">消息作者 & 📚</em>', ENT_QUOTES, 'UTF-8')),
-        'message center escapes public actor names as text');
+    checkLikeNotice($status === 200 && !str_contains($html, 'data-fixture="inbox-actor"')
+        && str_contains($html, '消息作者 &amp; 📚'), 'message center displays the public actor nickname as escaped text');
+    $actorNickname = $db->query('SELECT nickname FROM ay_member WHERE id=5012')->fetchColumn();
+    $db->exec('UPDATE ay_member SET nickname=username WHERE id=5012');
+    try {
+        [$status, $html] = interactionRequest('GET', '/club/notifications/?tab=likes', $owner);
+        checkLikeNotice($status === 200 && str_contains($html, 'class="club-notification-name">书友</a>')
+            && !str_contains($html, 'lab_inbox_'), 'web message center does not render actor or viewer login names');
+    } finally {
+        $db->prepare('UPDATE ay_member SET nickname=? WHERE id=5012')->execute([$actorNickname]);
+    }
     [$foreignStatus, $foreignHtml] = interactionRequest('GET', '/club/notifications/', $actor);
     checkLikeNotice($foreignStatus === 200 && array_intersect($ids, htmlNotificationIds($foreignHtml)) === [],
         'another account cannot list the recipient’s private notification IDs');
@@ -357,6 +365,18 @@ function testMissingNotificationTable(PDO $db, ClubModel $model): void
     }
 }
 
+function testMissingAuthorPrivacyColumn(PDO $db, ClubModel $model): void
+{
+    $db->exec('ALTER TABLE ay_member RENAME COLUMN useremail TO useremail_fixture_backup');
+    try {
+        checkLikeNotice(!$model->schemaReady(), 'missing member privacy column marks the module unavailable');
+        checkInteractionStatus(503, interactionRequest('GET', '/club/notifications/', interactionSession(5011, bin2hex(random_bytes(32)))),
+            'message center does not fall back to unfiltered names if a privacy column is missing');
+    } finally {
+        $db->exec('ALTER TABLE ay_member RENAME COLUMN useremail_fixture_backup TO useremail');
+    }
+}
+
 function testWriteDisabledChild(PDO $db): void
 {
     $topic = (int) $db->query("SELECT id FROM ay_club_topic WHERE status='visible' ORDER BY id DESC LIMIT 1")->fetchColumn();
@@ -422,6 +442,7 @@ if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
             testLikeController($db, $model, $httpTopic);
             testNotificationCenter($db, $model, $httpTopic);
             testMissingNotificationTable($db, $model);
+            testMissingAuthorPrivacyColumn($db, $model);
         });
         testWriteDisabledProcess();
     } finally {

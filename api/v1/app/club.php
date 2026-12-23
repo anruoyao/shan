@@ -1,23 +1,31 @@
 <?php
+declare(strict_types=1);
+
+use app\home\model\ClubException;
+use app\home\model\ClubModel;
+
 /**
- * App API：书友圈只读数据。
+ * App API：书友圈公开阅读与注册会员写入。
  *
  * GET club/feed  : 主题列表，支持 type=discussion|recommendation 和 cursor。
  * GET club/topic : 主题详情，支持 after/reply/repost_after 分页参数。
+ * POST club/create : multipart 发帖（images[]、book_ids[] 为可选数组）。
+ * POST club/reply、club/repost、club/like : JSON 互动。
  */
 defined('IS_INDEX') || exit('Forbidden');
 
 require_once ROOT_PATH . '/include/club.fun.php';
 
-/**
- * Require a GET request and the public community read model.
- * The bearer token remains optional; it is only used for liked state.
- */
-function app_api_club_model()
+function app_api_club_require_public(): void
 {
-    if (function_exists('sh_club_mode') && sh_club_mode() !== 'public') {
+    if (sh_club_mode() !== 'public') {
         app_api_fail(404, '书友圈未开放');
     }
+}
+
+function app_api_club_model(): ClubModel
+{
+    app_api_club_require_public();
     try {
         $model = sh_club_model();
     } catch (Throwable $error) {
@@ -31,9 +39,14 @@ function app_api_club_model()
 
 function app_api_club_require_get()
 {
+    app_api_club_private_headers();
     if (app_api_method() !== 'GET') {
         app_api_fail(405, '请使用 GET 请求');
     }
+}
+
+function app_api_club_private_headers(): void
+{
     if (!headers_sent()) {
         // `liked` is viewer-specific; never let a shared proxy replay it to
         // another bearer-token user or to an anonymous visitor.
@@ -300,4 +313,173 @@ function app_api_club_topic()
         'next_reply' => isset($replies['next']) && $replies['next'] !== null ? (int) $replies['next'] : null,
         'next_repost' => isset($reposts['next']) && $reposts['next'] !== null ? (int) $reposts['next'] : null,
     ]);
+}
+
+/** @return array{0:ClubModel,1:int} */
+function app_api_club_write_context(string $mediaType): array
+{
+    app_api_club_private_headers();
+    app_api_require_post();
+    app_api_club_require_public();
+
+    // Require an explicit App token header. Neither website cookies nor the
+    // legacy App token query/body fallback can authenticate these writes.
+    try {
+        $user = app_api_current_user(true, true);
+    } catch (Throwable $error) {
+        app_api_club_write_error($error);
+    }
+    if (!sh_club_write_enabled()) {
+        app_api_fail(503, '书友圈暂时停写，仍可浏览讨论。');
+    }
+    $actualType = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '', 2)[0]));
+    if ($actualType !== $mediaType) {
+        app_api_fail(415, $mediaType === 'multipart/form-data' ? '请使用 multipart/form-data 提交帖子。' : '请使用 JSON 提交。');
+    }
+
+    $model = app_api_club_model();
+    $memberId = (int) $user['id'];
+    try {
+        $member = $model->member($memberId, (int) $user['ucode']);
+    } catch (Throwable $error) {
+        app_api_club_write_error($error);
+    }
+    if ($member === null) {
+        app_api_fail(403, '请登录启用的注册账号后再试。');
+    }
+    return [$model, $memberId];
+}
+
+function app_api_club_write_error(Throwable $error): never
+{
+    if ($error instanceof ClubException) {
+        app_api_fail($error->getCode(), $error->getMessage());
+    }
+    error_log('[club] App write failed: ' . $error::class);
+    app_api_fail(503, '书友圈暂时不可用，请稍后再试');
+}
+
+function app_api_club_json_body(): array
+{
+    $body = app_api_body();
+    if (array_is_list($body)) {
+        app_api_fail(400, '请提交有效的 JSON 对象。');
+    }
+    return $body;
+}
+
+function app_api_club_write_text(array $body, string $key, string $label): string
+{
+    $value = $body[$key] ?? null;
+    if (!is_string($value)) {
+        app_api_fail(422, $label . '格式无效，请重新填写。');
+    }
+    return $value;
+}
+
+function app_api_club_write_id(array $body, string $key, string $label): int
+{
+    $id = sh_club_positive_id($body[$key] ?? null);
+    if ($id === 0) {
+        app_api_fail(422, $label . '无效，请刷新页面后再试。');
+    }
+    return $id;
+}
+
+function app_api_club_write_key(array $body): string
+{
+    $key = $body['request_key'] ?? null;
+    if (!is_string($key) || !preg_match('/\A[0-9a-f]{32}\z/D', $key)) {
+        app_api_fail(422, '提交编号无效，请重新提交。');
+    }
+    return $key;
+}
+
+function app_api_club_create(): void
+{
+    [$model, $memberId] = app_api_club_write_context('multipart/form-data');
+    $type = app_api_club_write_text($_POST, 'type', '帖子类型');
+    if (!in_array($type, ['discussion', 'recommendation'], true)) {
+        app_api_fail(422, '请选择有效的帖子类型。');
+    }
+    $title = app_api_club_write_text($_POST, 'title', '标题');
+    $body = app_api_club_write_text($_POST, 'body', '正文');
+    $key = app_api_club_write_key($_POST);
+    $books = $_POST['book_ids'] ?? [];
+    if (!is_array($books)) {
+        app_api_fail(422, '关联作品格式不正确，最多可选三本。');
+    }
+    if (array_key_exists('images', $_POST)) {
+        app_api_fail(422, '图片上传数据无效，请重新选择。');
+    }
+
+    try {
+        $id = sh_club_write_topic_with_images(
+            $model,
+            $_FILES['images'] ?? null,
+            static fn (array $paths): int => $model->createTopic($memberId, $type, $title, $body, $books, $key, $paths),
+        );
+        $topic = $model->topic($id);
+    } catch (Throwable $error) {
+        app_api_club_write_error($error);
+    }
+    if ($topic === null) {
+        app_api_fail(404, '这个帖子不存在或已不可见');
+    }
+    app_api_ok(['topic' => app_api_club_topic_payload($model, $topic, $memberId)]);
+}
+
+function app_api_club_reply(): void
+{
+    app_api_club_write_response('reply');
+}
+
+function app_api_club_repost(): void
+{
+    app_api_club_write_response('repost');
+}
+
+function app_api_club_write_response(string $targetType): void
+{
+    [$model, $memberId] = app_api_club_write_context('application/json');
+    $fields = app_api_club_json_body();
+    $reply = $targetType === 'reply';
+    $topicId = app_api_club_write_id($fields, 'topic_id', $reply ? '主题编号' : '原主题');
+    $body = app_api_club_write_text($fields, 'body', $reply ? '回复' : '转发正文');
+    $key = app_api_club_write_key($fields);
+    try {
+        $content = $reply
+            ? $model->publicReply($model->createReply($memberId, $topicId, $body, $key))
+            : $model->publicRepost($model->createRepost($memberId, $topicId, $body, $key));
+    } catch (Throwable $error) {
+        app_api_club_write_error($error);
+    }
+    if ($content === null) {
+        app_api_fail(404, '内容不存在或已不可见。');
+    }
+    app_api_ok([$targetType => app_api_club_reply_payload($model, $content, $targetType, $memberId, $topicId)]);
+}
+
+function app_api_club_like(): void
+{
+    [$model, $memberId] = app_api_club_write_context('application/json');
+    $fields = app_api_club_json_body();
+    $targetType = app_api_club_write_text($fields, 'target_type', '点赞对象类型');
+    if (!in_array($targetType, ['topic', 'reply', 'repost', 'repost_reply'], true)) {
+        app_api_fail(422, '请选择有效的点赞对象。');
+    }
+    $targetId = app_api_club_write_id($fields, 'target_id', '点赞对象');
+    $liked = $fields['liked'] ?? null;
+    if (!is_bool($liked)) {
+        app_api_fail(422, '点赞状态无效，请刷新后重试。');
+    }
+    try {
+        // Desired state makes repeated requests safe; callers can also reuse
+        // a key so an old replay cannot undo a later, opposite action.
+        $key = array_key_exists('request_key', $fields) ? app_api_club_write_key($fields) : bin2hex(random_bytes(16));
+        $result = $model->setLike($memberId, $targetType, $targetId, $liked, $key);
+    } catch (Throwable $error) {
+        app_api_club_write_error($error);
+    }
+    app_api_ok(['liked' => $result['liked'], 'like_count' => $result['count']]);
 }

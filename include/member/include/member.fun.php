@@ -2036,12 +2036,56 @@ function memberpage($pagenum=null,$prepg=null,$my=null,$nextpg=null,$OnePAGE_NUM
     </div>';
 	return $xxx;
 }
+const SH_MEMBER_REVIEW_DELETE_ACTIONS = array(
+	'DEL_cmt'=>array('ay_member_comment','id'),
+	'DEL_all_cmt'=>array('ay_member_comment',null),
+	'DEL_re'=>array('ay_member_comment_re','reid'),
+	'DEL_all_re'=>array('ay_member_comment_re',null)
+);
+
 function memberdel($my=null,$id=null,$lc=null){
 	global $dsql;
+	if(is_string($my) && isset(SH_MEMBER_REVIEW_DELETE_ACTIONS[$my])){
+		header('Cache-Control: private, no-store');
+		if(($_SERVER['REQUEST_METHOD'] ?? '')!=='POST'){
+			http_response_code(405);
+			header('Allow: POST');
+			return false;
+		}
+		$memberId=author_object_id(session('pboot_uid'));
+		$memberCode=author_object_id(session('pboot_ucode'));
+		if(!$memberId || !$memberCode){
+			http_response_code(401);
+			return false;
+		}
+		if(!author_csrf_valid()){
+			http_response_code(403);
+			return false;
+		}
+		[$table,$itemKey]=SH_MEMBER_REVIEW_DELETE_ACTIONS[$my];
+		$itemScope='';
+		if($itemKey!==null){
+			$itemId=author_object_id($id);
+			if(!$itemId){
+				http_response_code(400);
+				return false;
+			}
+			$itemScope=" and item.$itemKey=$itemId";
+		}
+		// 在同一条主库删除语句内核验有效会员；uid 是会员 id，不是 ucode。
+		$deleted=$dsql->amd("delete item from $table item inner join ay_member m on m.id=item.uid"
+			." where m.id=$memberId and m.ucode='$memberCode' and m.status=1"
+			." and cast(m.autologin as binary) in ('','0')".$itemScope);
+		if(!$deleted){
+			http_response_code(404);
+			return false;
+		}
+		return $deleted;
+	}
 	$uid=session('pboot_ucode');
 	if(!$uid){
-		if(strstr($my,'look')){
-			if(strstr($my,'all')){
+		if($my==='DEL_look' || $my==='DEL_all_look'){
+			if($my==='DEL_all_look'){
 				$xxx='';
 			}else{
 				$xxx=trim($lc,',');
@@ -2081,62 +2125,20 @@ function memberdel($my=null,$id=null,$lc=null){
 		}
 		return 1;
 	}
-	if(strstr($my,'all')){
-		if(strstr($my,'good')){
-			$ok=$dsql->amd("update ay_member_data set www_sbyou_net_good='' where uid=$uid limit 1");
-		}
-		if(strstr($my,'bad')){
-			$ok=$dsql->amd("update ay_member_data set www_669977_net_bad='' where uid=$uid limit 1");
-		}
-		if(strstr($my,'fav')){
-			$ok=$dsql->amd("delete from ay_member_stow where uid=$uid");
-		}
-		if(strstr($my,'cmt')){
-			$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
-			$uid_=$x['id'];
-			$ok=$dsql->amd("delete from ay_member_comment where uid=$uid_");
-		}
-		if(strstr($my,'re')){
-			$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
-			$uid_=$x['id'];
-			$ok=$dsql->amd("delete from ay_member_comment_re where uid=$uid_");
-		}
-	}else{
-		if(strstr($my,'good')){
-			$x=$dsql->one("select www_sbyou_net_good from ay_member_data where uid=$uid limit 1",1);
-			$xxx=','.$x['www_sbyou_net_good'].',';
-			$xxx=preg_replace('/,'.$id.'(.*?),/',',',$xxx);
-			$xxx=trim($xxx,',');
-			$ok=$dsql->amd("update ay_member_data set www_sbyou_net_good='$xxx' where uid=$uid limit 1");
-		}
-		if(strstr($my,'bad')){
-			$x=$dsql->one("select www_669977_net_bad from ay_member_data where uid=$uid limit 1",1);
-			$xxx=','.$x['www_669977_net_bad'].',';
-			$xxx=preg_replace('/,'.$id.'(.*?),/',',',$xxx);
-			$xxx=trim($xxx,',');
-			$ok=$dsql->amd("update ay_member_data set www_669977_net_bad='$xxx' where uid=$uid limit 1");
-		}
-		if(strstr($my,'fav')){
-			$ok=$dsql->amd("delete from ay_member_stow where uid=$uid and id=$id limit 1");
-		}
-		if(strstr($my,'cmt')){
-			$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
-			$uid_=$x['id'];
-			$ok1=$dsql->amd("delete from ay_member_comment where uid=$uid_ and id=$id limit 1");
-			$ok2=$dsql->amd("delete from ay_member_comment_re where uid=$uid_ and reid=$id limit 1");
-			if($ok1 || $ok2){
-				$ok='1';
-			}else{
-				$ok='';
-			}
-		}
-		if(strstr($my,'re')){
-			$x=$dsql->one("select id from ay_member where ucode=$uid limit 1",1);
-			$uid_=$x['id'];
-			$ok=$dsql->amd("delete from ay_member_comment_re where reid=$id limit 1");
-		}
+	if($my==='DEL_fav' || $my==='DEL_all_fav'){
+		$scope=$my==='DEL_fav'?" and id=$id limit 1":'';
+		return $dsql->amd("delete from ay_member_stow where uid=$uid".$scope);
 	}
-	return $ok;
+	if(in_array($my,array('DEL_good','DEL_all_good','DEL_bad','DEL_all_bad'),true)){
+		$field=($my==='DEL_good' || $my==='DEL_all_good')?'www_sbyou_net_good':'www_669977_net_bad';
+		$history='';
+		if($my==='DEL_good' || $my==='DEL_bad'){
+			$x=$dsql->one("select $field from ay_member_data where uid=$uid limit 1",1);
+			$history=trim(preg_replace('/,'.$id.'(.*?),/',',',','.$x[$field].','),',');
+		}
+		return $dsql->amd("update ay_member_data set $field='$history' where uid=$uid limit 1");
+	}
+	return false;
 }
 
 function author_contract_table_exists(){

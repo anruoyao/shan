@@ -40,7 +40,8 @@
 		document.location.href=PC_URL + '?wap';
 	}
 	</script>
-	<script type="text/javascript" src="style/js/ajax.js?v=20261218-notice"></script>
+	<script type="text/javascript" src="<?php echo htmlspecialchars(defined('SITE_DIR') ? rtrim(SITE_DIR, '/') : '', ENT_QUOTES, 'UTF-8');?>/static/book-review-thread.js?v=20261223"></script>
+	<script type="text/javascript" src="style/js/ajax.js?v=20261223-review"></script>
 	<script type="text/javascript" src="style/js/big5.js"></script>
 	<?php sh_site_notice_assets(); ?>
 </head>

@@ -8,10 +8,19 @@ CREATE TABLE ay_member (
     id INT UNSIGNED PRIMARY KEY,
     ucode VARCHAR(20) NOT NULL UNIQUE,
     username VARCHAR(64) NOT NULL UNIQUE,
+    useremail VARCHAR(100) NOT NULL DEFAULT '',
+    usermobile VARCHAR(32) NOT NULL DEFAULT '',
     status TINYINT NOT NULL,
     autologin VARCHAR(100) NOT NULL DEFAULT '',
     nickname VARCHAR(80) NOT NULL,
-    headpic VARCHAR(255) NOT NULL DEFAULT ''
+    headpic VARCHAR(255) NOT NULL DEFAULT '',
+    gid VARCHAR(20) NOT NULL DEFAULT '0',
+    jinbi INT NOT NULL DEFAULT 0,
+    score INT NOT NULL DEFAULT 0,
+    sign TINYINT NOT NULL DEFAULT 0,
+    validdate DATE DEFAULT NULL,
+    mka INT NOT NULL DEFAULT 0,
+    mka_date VARCHAR(100) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB;
 
 CREATE TABLE ay_content (
@@ -54,7 +63,7 @@ CREATE TABLE ay_role_level (
 
 INSERT INTO ay_member (id, ucode, username, status, nickname) VALUES
     (5001, '99001', 'lab_reader',       1, '试读书友'),
-    (5002, '99002', 'lab_paid_reader',  1, '夜读书友'),
+    (5002, '99002', 'lab_paid_reader',  1, '+86 130-0000-0000'),
     (5003, '99003', 'lab_author',       1, '纸舟作者'),
     (5004, '99004', 'lab_disabled',     0, '停用书友'),
     (5005, '99005', 'lab_other_author', 1, '雾岛作者');
@@ -66,7 +75,9 @@ INSERT INTO ay_member (id, ucode, username, status, nickname, autologin) VALUES
     (5013, '99013', 'lab_inbox_other',  1, '另一收件书友', ''),
     (5014, '99014', 'lab_inbox_guest',  1, '自动登录游客', 'fixture-guest'),
     (5015, '99015', 'lab_inbox_frozen', 0, '停用消息书友', ''),
-    (5016, '99016', 'lab_inbox_reader', 1, '停写检查书友', '');
+    (5016, '99016', 'lab_inbox_reader', 1, '停写检查书友', ''),
+    (5021, '99021', 'lab_app_publisher', 1, 'lab_app_publisher', ''),
+    (5022, '99022', 'lab_app_responder', 1, '客户端回帖书友', '');
 INSERT INTO ay_content (id, scode, status, title, author) VALUES
     (910001, '1', 1, '星港试读录', '纸舟作者'),
     (910002, '2', 1, '雾岛回声', '雾岛作者');

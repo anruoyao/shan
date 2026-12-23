@@ -18,7 +18,9 @@ if (!isset($dsql)) {
 require_once __DIR__ . '/app/bootstrap.php';
 require_once __DIR__ . '/app/auth.php';
 require_once __DIR__ . '/app/content.php';
+require_once __DIR__ . '/app/book_reviews.php';
 require_once __DIR__ . '/app/club.php';
+require_once __DIR__ . '/app/public_profile.php';
 require_once __DIR__ . '/app/author.php';
 require_once __DIR__ . '/app/author_drafts.php';
 require_once __DIR__ . '/app/author_insights.php';

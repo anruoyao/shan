@@ -21,8 +21,8 @@
     <link rel="stylesheet" type="text/css" href="include/member/css/reader-pc.css?v=20261217-2dd2b4d" />
     <?php endif;?>
     <script type="text/javascript" src="include/member/js/common.js?v=20261218-notice"></script>
-    <script type="text/javascript" src="include/member/js/ajax.js?v=20261208"></script>
-    <?php if(($GLOBALS['my'] ?? '')==='yc' || (($GLOBALS['my'] ?? '')==='look' && session('pboot_ucode'))):?>
+    <script type="text/javascript" src="include/member/js/ajax.js?v=20261223-member-review"></script>
+    <?php if(($GLOBALS['my'] ?? '')==='yc' || (in_array($GLOBALS['my'] ?? '',array('look','cmt','re'),true) && session('pboot_ucode'))):?>
     <script type="text/javascript">var authorCsrfToken = <?php echo json_encode(author_csrf_token());?>;</script>
     <?php endif;?>
     <?php if($isAuthPopup):?><script type="text/javascript" src="template/tpl/js/auth-modal.js?v=20261218" defer></script><?php endif;?>

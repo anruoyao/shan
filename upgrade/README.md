@@ -1,5 +1,25 @@
 # 数据库升级
 
+## 2026-12-23 原生 App 书友圈、公开主页与书评
+
+1. 先在隔离库验证备份和迁移。书友圈继续使用原有表，必须已有 [书友圈基础迁移](sql/20261220_club.sql) 及[图片、置顶和精华迁移](sql/20261222_club_media_flags.sql)。执行[书评迁移](sql/20261223_book_reviews.sql)：增加验证码挑战表 `ay_app_book_review_captcha` 和书评/回复查询索引，不替换 `ay_member_comment` 或 `ay_member_comment_re`，不改写已有评论。旧版 MyISAM 的索引变更可能锁表，安排维护窗口。PHP 8.3 需有 `mbstring`、`mysqli`、`pdo_mysql`；评论验证码启用时还需 GD 的 PNG 和 FreeType 支持。
+2. 再部署 PHP、PC/WAP 相关资源及 App API（路径 `api/v1/index.php`，路由参数 `r`）。上传需允许单文件 5 MiB、9 个文件和合计至少 30 MiB 加表单开销，核对 Nginx `client_max_body_size`、PHP `upload_max_filesize`、`post_max_size` 和 `max_file_uploads`。保持 `/uploads/club/` 禁止静态直出，帖子图片从 `/club/media/` 按可见性读取。上线先用测试账号核对站点书友圈 `public` 模式和写入开关，不为接入 App 放松站点权限。
+3. 后端验收完成后再发新版 App。可用隔离测试账号从 App 选图发帖、在网页查看、在后台置顶和加精，再从 App 查看帖和公开资料。书评双端共表，验证码按站点原开关，开审核时新内容只允许提交者在 App 查看，批准后才公开。书评列表与回复仍只对公开作品可读，无需登录；后台审批入口不变。
+4. 回退先撤 App 发布/后端此次接口，再按需执行[书评回滚](sql/20261223_book_reviews_rollback.sql)。回滚移除验证码表及本次索引，保留已有书评、回复和书友圈内容。若只回退 App，不需要回退数据库。不要把新 App 连接到未部署新 API 的环境做写入验收。
+
+| `r` | 方法与必要字段 |
+| --- | --- |
+| `club/feed`, `club/topic` | GET；公开帖、图片、置顶/精华及分页；登录时包含点赞状态 |
+| `club/create` | POST multipart；`type,title,body,request_key`，可选 `images[]`、`book_ids[]` |
+| `club/reply`, `club/repost` | POST JSON；`topic_id,body,request_key` |
+| `club/like` | POST JSON；`target_type,target_id,liked`，支持重试用的 `request_key` |
+| `user/public-profile` | GET；`ucode`，可分别传 `works_page,posts_page,reviews_page,paragraphs_page`。仅返回公开数据 |
+| `book/reviews` | GET；`book_id`、可选 `page`。POST JSON；`book_id,text` |
+| `book/reviews/detail` | GET；`review_id`、可选 `page`。POST JSON；`review_id,text`、可选 `reply_id` |
+| `book/reviews/captcha` | POST JSON；`book_id` 或 `review_id`。仅在启用验证码时使用，返回 `id,image_png,expires_in,code_length`；提交书评/回复时传 `captcha_id,captcha_code` |
+
+所有新的写接口都使用请求头 App Token；不要把令牌写进 URL 或请求正文。书评读接口以 `captcha_required` 告知客户端是否需要验证码；提交返回 `code=460` 时更换图片并保留草稿。PHP 回归入口：[书友圈](../tests/club-app.php)、[公开主页](../tests/app-public-profile.php)、[App 书评](../tests/app-book-reviews.php)、[网页书评](../tests/book-review-web.php)、[会员中心删除](../tests/member-review-deletion.php)。数据库夹具仅在独立测试实例运行。
+
 ## 2026-12-21 App 作品男频/女频分流
 
 - 发布前备份 `ay_content`，在维护窗口执行 `upgrade/sql/20261221_app_channel.sql`，再部署后台和 App API PHP。脚本通过 `information_schema` 检查字段和索引，兼容 MySQL 5.5+，连续执行多次不会重复 `ALTER TABLE`；页面请求不会建表或改表。执行后核对 `SHOW COLUMNS FROM ay_content LIKE 'app_channel'` 和 `SHOW INDEX FROM ay_content`，应看到 `app_channel`（`0=未分配，1=男频，2=女频`）及 `idx_ay_content_app_channel`。

@@ -53,6 +53,10 @@ function testInteractionModel(PDO $db, ClubModel $model, int $topic, int $otherT
     $reply = $model->createRepostReply(5002, $repost, '合成转发评论 📖', $replyKey);
     checkInteraction($model->publicRepost($repost)['body'] === '合成转发 📚'
         && $model->publicRepostReply($reply)['body'] === '合成转发评论 📖', 'active members can create a repost and a comment');
+    checkInteraction($model->publicRepost($repost)['nickname'] === '试读书友'
+        && $model->publicRepostReply($reply)['nickname'] === '书友'
+        && array_column($model->repostReplies($repost, null, null)['items'], 'nickname') === ['书友'],
+        'repost comments hide legacy contact names but keep ordinary nicknames');
     checkInteraction($model->createRepost(5001, $topic, '重试不覆盖转发', $repostKey) === $repost
         && $model->createRepostReply(5002, $repost, '重试不覆盖评论', $replyKey) === $reply
         && array_column($model->reposts($topic, null, null)['items'], 'id') === [$repost]
@@ -280,6 +284,8 @@ function testInteractionController(PDO $db, ClubModel $model, int $topic): void
     $commentText = '<em data-fixture="comment">评论 & 📖</em>';
     $sourceText = '<em data-fixture="source">原帖 & 📘</em>';
     $model->editTopic(5002, $topic, 1, 'discussion', '路由和转义来源', $sourceText, []);
+    checkInteraction(array_column($model->memberTopics(5002)['items'], 'nickname', 'id')[$topic] === '书友',
+        'member topic listings apply the same public nickname rule');
     $repostForm = ['csrf' => $csrf, 'body' => $repostText, 'request_key' => interactionKey()];
     $commentForm = ['csrf' => $csrf, 'body' => $commentText, 'request_key' => interactionKey()];
     $repostPath = "/club/t/{$topic}/reposts/";

@@ -524,6 +524,15 @@ function axd_free(sta, id, xid) {
 }
 
 function hf(id, re, go) {
+    if (!$id('bodybox')) {
+        if (!window.ShBookReviewThread) {
+            wapReaderNotice('error', '请刷新页面后重试');
+            return false;
+        }
+        return window.ShBookReviewThread(id, re, go, wapReaderNotice, function () {
+            if (!wapOpenAuthModal('登录后即可回复。')) window.location.href = PC_URL + '?member/login/';
+        });
+    }
     if (typeof(id) == 'undefined') {
         id = '';
     }
