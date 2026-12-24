@@ -45,7 +45,7 @@ $contains($umodify, "header('Vary: Cookie');", 'umodify varies private pages by 
 $contains($umodify, '5*1024*1024+65536', 'umodify rejects oversized multipart bodies');
 $contains($umodify, 'author_require_csrf();', 'umodify enforces the author CSRF token');
 $contains($umodify, '$dsql->query($sql,\'master\',null,true)', 'umodify primary reads use the master connection');
-$contains($umodify, 'select autologin from ay_member where id=$memberId and ucode=$uid limit 1', 'autologin validation uses the bound member identity');
+$contains($umodify, 'select autologin,useremail,usermobile from ay_member where id=$memberId and ucode=$uid limit 1', 'autologin and safe security-state snapshot use the bound member identity');
 $absent($umodify, '$this->model->checkUsername', 'security uniqueness checks do not use a replica-backed model read');
 $contains($umodify, "http_response_code(503);", 'primary read failures use a generic 503 response');
 $contains($umodify, 'if ($intent === \'profile\')', 'umodify has a discrete public profile intent');
@@ -58,6 +58,13 @@ $absent($umodify, 'uf($headpic', 'public profile intent does not use the legacy 
 $absent($umodify, 'update ay_content set author=', 'umodify does not perform a broad byline update');
 $contains($umodify, 'author_sql_text($useremail)', 'security email writes use SQL-safe text literals');
 $contains($umodify, 'author_sql_text($usermobile)', 'security mobile writes use SQL-safe text literals');
+$contains($umodify, "'legacy_member_web'", 'security audit is attributed to the server-side member session');
+$writePosition = strpos($umodify, 'if (!$dsql->amd(\'update ay_member set \'');
+$auditPosition = strpos($umodify, 'sh_member_profile_audit_append(');
+$check($writePosition !== false && $auditPosition !== false && $auditPosition > $writePosition,
+    'security audit append follows the successful primary write');
+$contains($umodify, "\$auditChangedFields[]='password';", 'security audit records only the changed password field name');
+$contains($umodify, "\$auditAfter['password_changed']=true;", 'security audit records only a password-changed boolean');
 
 $contains($info, 'author_require_csrf();', 'author info keeps CSRF protection');
 $contains($info, "header('Cache-Control: private, no-store');", 'author info marks private data as non-cacheable');

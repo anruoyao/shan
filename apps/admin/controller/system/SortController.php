@@ -4,6 +4,450 @@ use core\basic\Controller;
 use core\basic\Config;
 use core\basic\Model;
 require_once ROOT_PATH . '/include/site-notice.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-audit.fun.php';
+
+function sort_admin_audit_snapshot($dsql, $entity, $id)
+{
+    $id = (int) $id;
+    if ($id <= 0 || !in_array($entity, array('book', 'chapter'), true)) {
+        return array('read_status' => 'failed', 'snapshot' => null);
+    }
+    if ($entity === 'book') {
+        $sql = "select id,uid,title,author,status,scode,filename,content from ay_content where id=$id limit 1";
+    } else {
+        $sql = "select a.id as book_id,a.xid,a.xtitle,a.status,a.content,c.uid as author_id,c.title as book_title
+            from ay_article a left join ay_content c on c.id=a.id where a.xid=$id limit 1";
+    }
+    try {
+        // Use the primary connection so a replica delay cannot misstate a just-written record.
+        $result = $dsql->query($sql, 'master', null, true);
+        if (!is_object($result) || !method_exists($result, 'fetch_assoc')) {
+            throw new RuntimeException('审计快照查询未返回结果集。');
+        }
+        $row = $result->fetch_assoc();
+        if (method_exists($result, 'free')) {
+            $result->free();
+        }
+        if (!is_array($row) || !$row) {
+            return array('read_status' => 'missing', 'snapshot' => null);
+        }
+        $content = (string) ($row['content'] ?? '');
+        $preview = preg_replace('/\s+/u', ' ', strip_tags($content));
+        if (!is_string($preview)) {
+            $preview = strip_tags($content);
+        }
+        $preview = trim($preview);
+        if (function_exists('mb_substr')) {
+            $preview = mb_substr($preview, 0, 120, 'UTF-8');
+        } else {
+            $preview = substr($preview, 0, 360);
+        }
+        $bodySummary = array(
+            'bytes' => strlen($content),
+            'sha256' => hash('sha256', $content),
+            'preview' => $preview
+        );
+        if ($entity === 'book') {
+            $snapshot = array(
+                'book_id' => (string) ($row['id'] ?? $id),
+                'author_id' => (string) ($row['uid'] ?? ''),
+                'title' => (string) ($row['title'] ?? ''),
+                'author' => (string) ($row['author'] ?? ''),
+                'status' => $row['status'] ?? null,
+                'category_id' => $row['scode'] ?? null,
+                'filename' => (string) ($row['filename'] ?? ''),
+                'body_summary' => $bodySummary
+            );
+        } else {
+            $snapshot = array(
+                'book_id' => (string) ($row['book_id'] ?? ''),
+                'chapter_id' => (string) ($row['xid'] ?? $id),
+                'author_id' => (string) ($row['author_id'] ?? ''),
+                'book_title' => (string) ($row['book_title'] ?? ''),
+                'title' => (string) ($row['xtitle'] ?? ''),
+                'status' => $row['status'] ?? null,
+                'body_summary' => $bodySummary
+            );
+        }
+        return array('read_status' => 'available', 'snapshot' => $snapshot);
+    } catch (\Throwable $exception) {
+        // The original write remains compatible; the event will explicitly mark this snapshot unavailable.
+        error_log('旧后台审计快照读取失败（' . $entity . '#' . $id . '）。');
+        return array('read_status' => 'failed', 'snapshot' => null);
+    }
+}
+
+function sort_admin_audit_record($dsql, $action, $entity, $objectId, $before, $after, $description, $detail = array(), $knownBookId = '')
+{
+    $beforeStatus = is_array($before) ? ($before['read_status'] ?? 'failed') : 'not_applicable';
+    $afterStatus = is_array($after) ? ($after['read_status'] ?? 'failed') : 'not_applicable';
+    $beforeSnapshot = $beforeStatus === 'available' ? ($before['snapshot'] ?? null) : null;
+    $afterSnapshot = $afterStatus === 'available' ? ($after['snapshot'] ?? null) : null;
+    $identity = is_array($afterSnapshot) ? $afterSnapshot : (is_array($beforeSnapshot) ? $beforeSnapshot : array());
+    $bookId = (string) ($identity['book_id'] ?? $knownBookId);
+    if ($entity === 'book' && $bookId === '') {
+        $bookId = (string) $objectId;
+    }
+    $objectLabel = (string) ($identity['title'] ?? '');
+    if ($entity === 'chapter') {
+        $bookTitle = (string) ($identity['book_title'] ?? '');
+        $chapterTitle = (string) ($identity['title'] ?? '');
+        $objectLabel = trim($bookTitle . ' / ' . $chapterTitle, ' /');
+    }
+    $detail['snapshot_read'] = array('before' => $beforeStatus, 'after' => $afterStatus);
+    $event = array(
+        'action' => $action,
+        'object_type' => $entity,
+        'object_id' => (string) $objectId,
+        'object_label' => $objectLabel,
+        'author_id' => (string) ($identity['author_id'] ?? ''),
+        'book_id' => $bookId,
+        'book_label' => $entity === 'book' ? $objectLabel : (string) ($identity['book_title'] ?? ''),
+        'before' => $beforeSnapshot,
+        'after' => $afterSnapshot,
+        'description' => $description,
+        'detail' => $detail
+    );
+    if (!\sh_admin_audit_append($event)) {
+        error_log('旧后台作品/章节审计写入失败（' . $entity . '#' . (string) $objectId . '）。');
+    }
+}
+
+/** Normalize only numeric royalty amounts; never persist arbitrary form text. */
+function sort_admin_audit_gf_amount($value)
+{
+    if (!is_scalar($value)) {
+        return null;
+    }
+    $value = trim((string) $value);
+    if ($value === '' || !preg_match('/\A(?:\d{1,10}|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?\z/D', $value)) {
+        return null;
+    }
+    return str_replace(',', '', $value);
+}
+
+function sort_admin_audit_gf_fen_amount($value)
+{
+    if (!is_scalar($value) || !preg_match('/\A\d{1,20}\z/D', (string) $value)) {
+        return null;
+    }
+    $digits = str_pad(ltrim((string) $value, '0'), 3, '0', STR_PAD_LEFT);
+    return substr($digits, 0, -2) . '.' . substr($digits, -2);
+}
+
+function sort_admin_audit_gf_gross_amount($value)
+{
+    if (!is_scalar($value)) {
+        return null;
+    }
+    $value = trim((string) $value);
+    if (!preg_match('/\A\d{1,20}(?:\.\d{1,8})?\z/D', $value)) {
+        return null;
+    }
+    return $value;
+}
+
+/** Manual actions target the current owner; a recalculation can also change historical owners. */
+function sort_admin_audit_gf_snapshot($dsql, $entity, $bookId, $recordKey, $allOwners = false)
+{
+    $bookId = (int) $bookId;
+    $monthly = $entity === 'monthly';
+    $allOwners = $monthly && $allOwners;
+    if ($bookId <= 0 || !in_array($entity, array('monthly', 'legacy'), true)) {
+        return array('read_status' => 'failed', 'snapshot' => null);
+    }
+    if ($monthly) {
+        if (!is_string($recordKey) || !preg_match('/\A\d{4}-(0[1-9]|1[0-2])\z/D', $recordKey)) {
+            return array('read_status' => 'failed', 'snapshot' => null);
+        }
+        $period = $recordKey;
+        $ownerJoin = $allOwners ? '' : ' INNER JOIN ay_content c ON c.id=s.book_id AND c.uid=s.author_uid';
+        $limit = $allOwners ? '' : ' LIMIT 1';
+        $sql = "SELECT s.idx,s.book_id,s.author_uid,s.period,s.gross_rmb,s.dy_calculated_fen,s.dy_fen,s.qd_fen,
+            s.dy_manual,s.qd_manual,s.channel_enabled,s.formula_version,s.update_time
+            FROM ay_gf_monthly_stat s$ownerJoin WHERE s.book_id=$bookId AND s.period='$period' ORDER BY s.idx$limit";
+    } else {
+        $idx = (int) $recordKey;
+        if ($idx <= 0) {
+            return array('read_status' => 'failed', 'snapshot' => null);
+        }
+        $sql = "SELECT g.idx,g.id,g.author_uid,g.yf,g.je,g.dy,g.qd,g.update_time
+            FROM ay_gf g WHERE g.id=$bookId AND g.idx=$idx LIMIT 1";
+    }
+    try {
+        $result = $dsql->query($sql, 'master', null, true);
+        if (!is_object($result) || !method_exists($result, 'fetch_assoc')) {
+            throw new \RuntimeException('稿费审计快照查询未返回结果集。');
+        }
+        $snapshots = array();
+        try {
+            while ($row = $result->fetch_assoc()) {
+                $snapshot = sort_admin_audit_gf_row($row, $monthly);
+                $snapshots[$snapshot['record_id']] = $snapshot;
+            }
+        } finally {
+            if (method_exists($result, 'free')) {
+                $result->free();
+            }
+        }
+        if ($allOwners) {
+            return array('read_status' => 'available', 'snapshot' => $snapshots);
+        }
+        if (!$snapshots) {
+            return array('read_status' => 'missing', 'snapshot' => null);
+        }
+        return array('read_status' => 'available', 'snapshot' => reset($snapshots));
+    } catch (\Throwable $exception) {
+        error_log('旧后台稿费审计快照读取失败（' . $entity . '/book#' . $bookId . '）。');
+        return array('read_status' => 'failed', 'snapshot' => null);
+    }
+}
+
+function sort_admin_audit_gf_row(array $row, $monthly)
+{
+    $period = (string) ($row[$monthly ? 'period' : 'yf'] ?? '');
+    $snapshot = array(
+        'record_id' => (string) (int) ($row['idx'] ?? 0),
+        'book_id' => (string) (int) ($row[$monthly ? 'book_id' : 'id'] ?? 0),
+        'author_id' => (string) (int) ($row['author_uid'] ?? 0),
+        'period' => preg_match('/\A\d{4}-(0[1-9]|1[0-2])\z/D', $period) ? $period : null,
+        'update_time' => preg_match('/\A\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\z/D', (string) ($row['update_time'] ?? '')) ? (string) $row['update_time'] : null
+    );
+    if ($snapshot['record_id'] === '0' || $snapshot['book_id'] === '0') {
+        throw new \RuntimeException('稿费审计快照缺少记录或作品编号。');
+    }
+    if (!$monthly) {
+        return $snapshot + array(
+            'je' => sort_admin_audit_gf_amount($row['je'] ?? null),
+            'dy' => sort_admin_audit_gf_amount($row['dy'] ?? null),
+            'qd' => sort_admin_audit_gf_amount($row['qd'] ?? null)
+        );
+    }
+    $snapshot += array(
+        'gross_rmb' => sort_admin_audit_gf_gross_amount($row['gross_rmb'] ?? null),
+        'dy_calculated' => sort_admin_audit_gf_fen_amount($row['dy_calculated_fen'] ?? null),
+        'dy' => sort_admin_audit_gf_fen_amount($row['dy_fen'] ?? null),
+        'qd' => sort_admin_audit_gf_fen_amount($row['qd_fen'] ?? null),
+        'formula_version' => preg_match('/\A[a-zA-Z0-9._-]{1,64}\z/D', (string) ($row['formula_version'] ?? '')) ? (string) $row['formula_version'] : null
+    );
+    if ($snapshot['dy'] === null || $snapshot['dy_calculated'] === null || !array_key_exists('qd_fen', $row)
+        || ($row['qd_fen'] !== null && $snapshot['qd'] === null)) {
+        throw new \RuntimeException('稿费审计快照包含无效金额。');
+    }
+    foreach (array('dy_manual', 'qd_manual', 'channel_enabled') as $flag) {
+        if (!in_array((string) ($row[$flag] ?? ''), array('0', '1'), true)) {
+            throw new \RuntimeException('稿费审计快照缺少有效状态。');
+        }
+        $snapshot[$flag] = (int) $row[$flag];
+    }
+    return $snapshot;
+}
+
+function sort_admin_audit_gf_event($action, $entity, $bookId, $objectId, $before, $after, $description, $period = null, $rowCount = null)
+{
+    $bookId = (int) $bookId;
+    $beforeStatus = is_array($before) ? ($before['read_status'] ?? 'failed') : 'not_applicable';
+    $afterStatus = is_array($after) ? ($after['read_status'] ?? 'failed') : 'not_applicable';
+    $beforeSnapshot = $beforeStatus === 'available' ? ($before['snapshot'] ?? null) : null;
+    $afterSnapshot = $afterStatus === 'available' ? ($after['snapshot'] ?? null) : null;
+    $identity = is_array($afterSnapshot) ? $afterSnapshot : (is_array($beforeSnapshot) ? $beforeSnapshot : array());
+    if (!is_string($period) || !preg_match('/\A\d{4}-(0[1-9]|1[0-2])\z/D', $period)) {
+        $period = isset($identity['period']) && is_string($identity['period']) ? $identity['period'] : null;
+    }
+    $detail = array('snapshot_read' => array('before' => $beforeStatus, 'after' => $afterStatus));
+    if ($period !== null) {
+        $detail['period'] = $period;
+    }
+    if ($rowCount !== null) {
+        $detail[$action === 'royalty.monthly.recalculated' ? 'processed_rows' : 'affected_rows'] = (int) $rowCount;
+    }
+    $entityType = $entity === 'monthly' ? 'royalty_monthly' : 'royalty_legacy';
+    $label = '作品#' . $bookId . ($period !== null ? ' ' . $period : '') . ($entity === 'monthly' ? ' 月稿费' : ' 稿费记录');
+    return array(
+        'action' => (string) $action,
+        'object_type' => $entityType,
+        'object_id' => (string) $objectId,
+        'object_label' => $label,
+        'book_id' => (string) $bookId,
+        'author_id' => (string) ($identity['author_id'] ?? ''),
+        'before' => $beforeSnapshot,
+        'after' => $afterSnapshot,
+        'description' => (string) $description,
+        'detail' => $detail
+    );
+}
+
+function sort_admin_audit_gf_confirmed($action, $before, $after, $rowCount = null)
+{
+    $beforeStatus = $before['read_status'] ?? 'failed';
+    $afterStatus = $after['read_status'] ?? 'failed';
+    $beforeSnapshot = $beforeStatus === 'available' ? ($before['snapshot'] ?? null) : null;
+    $afterSnapshot = $afterStatus === 'available' ? ($after['snapshot'] ?? null) : null;
+    if ($action === 'royalty.legacy.deleted') {
+        return $rowCount > 0 && !empty($beforeSnapshot['record_id']) && $afterStatus === 'missing';
+    }
+    if (empty($afterSnapshot['record_id'])) {
+        return false;
+    }
+    if ($action === 'royalty.legacy.added') {
+        return $rowCount > 0;
+    }
+    if ($action === 'royalty.monthly.recalculated' && $beforeStatus === 'missing') {
+        return $rowCount > 0;
+    }
+    if (empty($beforeSnapshot['record_id'])) {
+        return false;
+    }
+    foreach (array('record_id', 'book_id', 'author_id') as $key) {
+        if ($beforeSnapshot[$key] !== $afterSnapshot[$key]) {
+            return false;
+        }
+    }
+    // Legacy SQL returns affected rows, including edits of free text omitted from the snapshot.
+    if ($action === 'royalty.legacy.updated') {
+        return $rowCount > 0;
+    }
+    $fieldsByAction = array(
+        'royalty.monthly.recalculated' => array('gross_rmb', 'dy_calculated', 'dy', 'qd', 'channel_enabled', 'formula_version'),
+        'royalty.monthly.manual_saved' => array('dy', 'dy_manual', 'qd', 'qd_manual', 'channel_enabled'),
+        'royalty.monthly.channel_bill_saved' => array('qd', 'qd_manual'),
+        'royalty.monthly.manual_reset' => array('dy', 'dy_manual')
+    );
+    if ($beforeSnapshot['period'] !== $afterSnapshot['period'] || ($action === 'royalty.monthly.recalculated' && !($rowCount > 0))) {
+        return false;
+    }
+    foreach ($fieldsByAction[$action] ?? array() as $field) {
+        if ($beforeSnapshot[$field] !== $afterSnapshot[$field]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function sort_admin_audit_gf_record($action, $entity, $bookId, $objectId, $before, $after, $description, $period = null, $rowCount = null)
+{
+    if (!sort_admin_audit_gf_confirmed($action, $before, $after, $rowCount)) {
+        return false;
+    }
+    $event = sort_admin_audit_gf_event($action, $entity, $bookId, $objectId, $before, $after, $description, $period, $rowCount);
+    if (!\sh_admin_audit_append($event)) {
+        error_log('旧后台稿费审计写入失败（' . $entity . '/book#' . (int) $bookId . '）。');
+        return false;
+    }
+    return true;
+}
+
+function sort_admin_audit_gf_qd_matches($read, $expectedFen)
+{
+    $snapshot = $read['snapshot'] ?? null;
+    if (($read['read_status'] ?? '') !== 'available' || !is_array($snapshot) || !array_key_exists('qd', $snapshot)) {
+        return false;
+    }
+    if ($expectedFen === null) {
+        return $snapshot['qd'] === null && ($snapshot['qd_manual'] ?? -1) === 0;
+    }
+    $expected = sort_admin_audit_gf_fen_amount($expectedFen);
+    return $expected !== null && $snapshot['qd'] === $expected && ($snapshot['qd_manual'] ?? -1) === 1;
+}
+
+/** Read only allowlisted book/chapter flags for a precise before/after audit. */
+function sort_admin_audit_flag_snapshot($dsql, $entity, $id, $field)
+{
+    $id = (int) $id;
+    $allowedFields = array('sorting', 'status', 'istop', 'isrecommend', 'isheadline', 'zt');
+    if ($id <= 0 || !in_array($entity, array('book', 'chapter'), true) || !in_array($field, $allowedFields, true)) {
+        return array('read_status' => 'failed', 'snapshot' => null);
+    }
+    if ($entity === 'chapter' && !in_array($field, array('sorting', 'status'), true)) {
+        return array('read_status' => 'failed', 'snapshot' => null);
+    }
+    try {
+        if ($entity === 'book') {
+            $sql = "SELECT id AS object_id,id AS book_id,uid AS author_id,title AS object_label,`$field` AS audit_value FROM ay_content WHERE id=$id LIMIT 1";
+        } else {
+            $sql = "SELECT a.xid AS object_id,a.id AS book_id,c.uid AS author_id,a.xtitle AS object_label,a.`$field` AS audit_value
+                FROM ay_article a LEFT JOIN ay_content c ON c.id=a.id WHERE a.xid=$id LIMIT 1";
+        }
+        $result = $dsql->query($sql, 'master', null, true);
+        if (!is_object($result) || !method_exists($result, 'fetch_assoc')) {
+            throw new RuntimeException('标记审计快照查询未返回结果集。');
+        }
+        $row = $result->fetch_assoc();
+        if (method_exists($result, 'free')) {
+            $result->free();
+        }
+        if (!is_array($row) || !$row) {
+            return array('read_status' => 'missing', 'snapshot' => null);
+        }
+        return array('read_status' => 'available', 'snapshot' => array(
+            'object_id' => (string) ($row['object_id'] ?? $id),
+            'book_id' => (string) ($row['book_id'] ?? ''),
+            'author_id' => (string) ($row['author_id'] ?? ''),
+            'object_label' => (string) ($row['object_label'] ?? ''),
+            'field' => $field,
+            'value' => sort_admin_audit_flag_value($field, $row['audit_value'] ?? null)
+        ));
+    } catch (\Throwable $exception) {
+        error_log('旧后台标记审计快照读取失败（' . $entity . '#' . $id . '）。');
+        return array('read_status' => 'failed', 'snapshot' => null);
+    }
+}
+
+function sort_admin_audit_flag_value($field, $value)
+{
+    if (!is_scalar($value) && $value !== null) {
+        return null;
+    }
+    $value = (string) $value;
+    if ($field !== 'zt') {
+        return preg_match('/\A-?\d{1,10}\z/D', $value) ? (int) $value : null;
+    }
+    $value = trim($value, ',');
+    if ($value === '') {
+        return array();
+    }
+    if (strlen($value) > 4096 || !preg_match('/\A[1-9]\d{0,9}(?:,[1-9]\d{0,9})*\z/D', $value)) {
+        return null;
+    }
+    $topics = array_values(array_unique(explode(',', $value)));
+    sort($topics, SORT_NUMERIC);
+    return $topics;
+}
+
+function sort_admin_audit_flag_record($action, $entity, $id, $field, $before, $after, $description)
+{
+    $beforeStatus = is_array($before) ? ($before['read_status'] ?? 'failed') : 'failed';
+    $afterStatus = is_array($after) ? ($after['read_status'] ?? 'failed') : 'failed';
+    $beforeSnapshot = $beforeStatus === 'available' ? ($before['snapshot'] ?? null) : null;
+    $afterSnapshot = $afterStatus === 'available' ? ($after['snapshot'] ?? null) : null;
+    if (!isset($beforeSnapshot['value'], $afterSnapshot['value'])
+        || $beforeSnapshot['object_id'] !== $afterSnapshot['object_id']
+        || $beforeSnapshot['book_id'] !== $afterSnapshot['book_id']
+        || $beforeSnapshot['author_id'] !== $afterSnapshot['author_id']
+        || $beforeSnapshot['value'] === $afterSnapshot['value']) {
+        return;
+    }
+    $identity = is_array($afterSnapshot) ? $afterSnapshot : (is_array($beforeSnapshot) ? $beforeSnapshot : array());
+    $objectId = (string) (int) $id;
+    $bookId = (string) ($identity['book_id'] ?? ($entity === 'book' ? $objectId : ''));
+    $detail = array('changed_field' => (string) $field, 'snapshot_read' => array('before' => $beforeStatus, 'after' => $afterStatus));
+    $event = array(
+        'action' => (string) $action,
+        'object_type' => (string) $entity,
+        'object_id' => $objectId,
+        'object_label' => (string) ($identity['object_label'] ?? ''),
+        'author_id' => (string) ($identity['author_id'] ?? ''),
+        'book_id' => $bookId,
+        'book_label' => $entity === 'book' ? (string) ($identity['object_label'] ?? '') : '',
+        'before' => $beforeSnapshot,
+        'after' => $afterSnapshot,
+        'description' => (string) $description,
+        'detail' => $detail
+    );
+    if (!\sh_admin_audit_append($event)) {
+        error_log('旧后台标记审计写入失败（' . $entity . '#' . $objectId . '）。');
+    }
+}
 
 function sort_safe_gpvar($name = null, $strip = 1, $escape = 1, ...$ignored)
 {
@@ -846,7 +1290,8 @@ class SortController extends Controller
 				if(!$xx){
 					continue;
 				}
-				$dsql->amd("update ay_content set zt='$zt' where id=$xx limit 1");
+				$auditBefore=sort_admin_audit_flag_snapshot($dsql,'book',$xx,'zt');
+				$auditChanged=$dsql->amd("update ay_content set zt='$zt' where id=$xx limit 1");
 
 				$x=$dsql->one("select id from ay_ztlist where id=$xx limit 1",1);
 				$o=is_array($x) ? ($x['id'] ?? 0) : 0;
@@ -856,6 +1301,10 @@ class SortController extends Controller
 					$x1="id,zt";
 					$x2="'$xx','$zt'";
 					$dsql->amd("insert into ay_ztlist ($x1) values ($x2)");
+				}
+				if($auditChanged){
+					$auditAfter=sort_admin_audit_flag_snapshot($dsql,'book',$xx,'zt');
+					sort_admin_audit_flag_record('book.topic_membership_changed','book',$xx,'zt',$auditBefore,$auditAfter,'后台调整作品专题归属。');
 				}
 			}
 			sh_site_notice_success('设置成功！',$go2url);
@@ -882,12 +1331,18 @@ class SortController extends Controller
                          		continue;
                          	}
                          	$k=(int)$k;
-                         	if(!is_scalar($v) || !$v || !is_numeric($v)){
-                         		$v=255;
-                         	}else{
-                         		$v=(int)$v;
-                         	}
-                        	$dsql->amd("update $x set sorting=$v where $idx=$k limit 1");
+                          	if(!is_scalar($v) || !$v || !is_numeric($v)){
+                           		$v=255;
+                           	}else{
+                           		$v=(int)$v;
+                           	}
+                            $auditEntity=$xid?'chapter':'book';
+                            $auditBefore=sort_admin_audit_flag_snapshot($dsql,$auditEntity,$k,'sorting');
+                         	$auditChanged=$dsql->amd("update $x set sorting=$v where $idx=$k limit 1");
+                            if($auditChanged){
+                                $auditAfter=sort_admin_audit_flag_snapshot($dsql,$auditEntity,$k,'sorting');
+                                sort_admin_audit_flag_record($auditEntity.'.sorting_changed',$auditEntity,$k,'sorting',$auditBefore,$auditAfter,'后台调整内容排序。');
+                            }
                         }
                         sh_site_notice_success('修改成功！',-1);
                     }else{
@@ -901,17 +1356,25 @@ class SortController extends Controller
                         	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
-                         	if($xid){
-                         		$x=$dsql->one("select id from ay_article where xid=$v limit 1",1);
-                         		$id=is_array($x) ? ($x['id'] ?? 0) : 0;
-                         		if(!$id){
-                         			continue;
-                         		}
-                        		$o=$dsql->amd("delete from ay_article where xid=$v");
-                        	}else{
-	                        	$o=$dsql->amd("delete from ay_content where id=$v limit 1");
-	                        	if($o){
-	                        		$dsql->amd("delete from ay_ztlist where id=$v limit 1");
+                                if($xid){
+                                        $x=$dsql->one("select id from ay_article where xid=$v limit 1",1);
+                                        $id=is_array($x) ? ($x['id'] ?? 0) : 0;
+                                        if(!$id){
+                                                continue;
+                                        }
+                                $auditBefore=sort_admin_audit_snapshot($dsql,'chapter',$v);
+                                        $o=$dsql->amd("delete from ay_article where xid=$v");
+                                if($o){
+                                    sort_admin_audit_record($dsql,'chapter.deleted','chapter',$v,$auditBefore,
+                                        sort_admin_audit_snapshot($dsql,'chapter',$v),'后台批量删除章节。',array(),$id);
+                                }
+                                }else{
+                                $auditBefore=sort_admin_audit_snapshot($dsql,'book',$v);
+                                        $o=$dsql->amd("delete from ay_content where id=$v limit 1");
+                                        if($o){
+                                    sort_admin_audit_record($dsql,'book.deleted','book',$v,$auditBefore,
+                                        sort_admin_audit_snapshot($dsql,'book',$v),'后台批量删除作品。');
+                                                $dsql->amd("delete from ay_ztlist where id=$v limit 1");
 	                        		$x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';
 	                        		if(file_exists($x)){
 	                        			$dsql->amd("delete from ay_article where id=$v");
@@ -943,17 +1406,27 @@ class SortController extends Controller
                         	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
-                        	if($xid){
-                                sh_chapter_approve($dsql,$v);
-                        	}else{
-								$x=$dsql->one("select zt from ay_content where id=$v limit 1",1);
+                                if($xid){
+                                $auditBefore=sort_admin_audit_snapshot($dsql,'chapter',$v);
+                                $auditChanged=sh_chapter_approve($dsql,$v);
+                                if($auditChanged){
+                                    sort_admin_audit_record($dsql,'chapter.approved','chapter',$v,$auditBefore,
+                                        sort_admin_audit_snapshot($dsql,'chapter',$v),'后台审核通过章节。');
+                                }
+                                }else{
+                                $auditBefore=sort_admin_audit_snapshot($dsql,'book',$v);
+							$x=$dsql->one("select zt from ay_content where id=$v limit 1",1);
 							$zt=is_array($x) ? ($x['zt'] ?? '') : '';
 								if($zt){
 									$x1="id,zt";
 									$x2="'$v','$zt'";
 									$dsql->amd("insert into ay_ztlist ($x1) values ($x2)");
 								}
-	                        	$dsql->amd("update ay_content set status=1 where id=$v limit 1");
+                                        $auditChanged=$dsql->amd("update ay_content set status=1 where id=$v limit 1");
+                                        if($auditChanged){
+                                    sort_admin_audit_record($dsql,'book.status_changed','book',$v,$auditBefore,
+                                        sort_admin_audit_snapshot($dsql,'book',$v),'后台审核通过作品。');
+                                }
 	                        	$x=$dsql->one("select ico from ay_content where id=$v limit 1",1);
                          				$ico=is_array($x) ? ($x['ico'] ?? '') : '';
 	                        	if($ico && strstr($ico,'697.')){
@@ -989,11 +1462,21 @@ class SortController extends Controller
                         	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
-                        	if($xid){
-                                sh_chapter_withdraw($dsql,$v,0);
-                        	}else{
-	                        	$dsql->amd("update ay_content set status=0 where id=$v limit 1");
-	                        	$dsql->amd("delete from ay_ztlist where id=$v limit 1");
+                                if($xid){
+                                $auditBefore=sort_admin_audit_snapshot($dsql,'chapter',$v);
+                                $auditChanged=sh_chapter_withdraw($dsql,$v,0);
+                                if($auditChanged){
+                                    sort_admin_audit_record($dsql,'chapter.withdrawn','chapter',$v,$auditBefore,
+                                        sort_admin_audit_snapshot($dsql,'chapter',$v),'后台撤回章节审核状态。',array('status'=>0));
+                                }
+                                }else{
+                                $auditBefore=sort_admin_audit_snapshot($dsql,'book',$v);
+                                        $auditChanged=$dsql->amd("update ay_content set status=0 where id=$v limit 1");
+                                if($auditChanged){
+                                    sort_admin_audit_record($dsql,'book.status_changed','book',$v,$auditBefore,
+                                        sort_admin_audit_snapshot($dsql,'book',$v),'后台撤回作品审核状态。',array('status'=>0));
+                                }
+                                        $dsql->amd("delete from ay_ztlist where id=$v limit 1");
 	                        }
                         }
                         success('设置成功！',-1);
@@ -1008,7 +1491,11 @@ class SortController extends Controller
                         	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
-                        	$dsql->amd("update ay_content set istop=1 where id=$v limit 1");
+                            $auditBefore=sort_admin_audit_flag_snapshot($dsql,'book',$v,'istop');
+                            if($dsql->amd("update ay_content set istop=1 where id=$v limit 1")){
+                                sort_admin_audit_flag_record('book.top_changed','book',$v,'istop',$auditBefore,
+                                    sort_admin_audit_flag_snapshot($dsql,'book',$v,'istop'),'后台置顶作品。');
+                            }
                         }
                         success('设置成功！',-1);
                     }else{
@@ -1022,7 +1509,11 @@ class SortController extends Controller
                         	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
-                        	$dsql->amd("update ay_content set istop=0 where id=$v limit 1");
+                            $auditBefore=sort_admin_audit_flag_snapshot($dsql,'book',$v,'istop');
+                            if($dsql->amd("update ay_content set istop=0 where id=$v limit 1")){
+                                sort_admin_audit_flag_record('book.top_changed','book',$v,'istop',$auditBefore,
+                                    sort_admin_audit_flag_snapshot($dsql,'book',$v,'istop'),'后台取消置顶作品。');
+                            }
                         }
                         success('设置成功！',-1);
                     }else{
@@ -1036,7 +1527,11 @@ class SortController extends Controller
                         	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
-                        	$dsql->amd("update ay_content set isrecommend=1 where id=$v limit 1");
+                            $auditBefore=sort_admin_audit_flag_snapshot($dsql,'book',$v,'isrecommend');
+                            if($dsql->amd("update ay_content set isrecommend=1 where id=$v limit 1")){
+                                sort_admin_audit_flag_record('book.recommendation_changed','book',$v,'isrecommend',$auditBefore,
+                                    sort_admin_audit_flag_snapshot($dsql,'book',$v,'isrecommend'),'后台推荐作品。');
+                            }
                         }
                         success('设置成功！',-1);
                     }else{
@@ -1050,7 +1545,11 @@ class SortController extends Controller
                         	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
-                        	$dsql->amd("update ay_content set isrecommend=0 where id=$v limit 1");
+                            $auditBefore=sort_admin_audit_flag_snapshot($dsql,'book',$v,'isrecommend');
+                            if($dsql->amd("update ay_content set isrecommend=0 where id=$v limit 1")){
+                                sort_admin_audit_flag_record('book.recommendation_changed','book',$v,'isrecommend',$auditBefore,
+                                    sort_admin_audit_flag_snapshot($dsql,'book',$v,'isrecommend'),'后台取消推荐作品。');
+                            }
                         }
                         success('设置成功！',-1);
                     }else{
@@ -1064,7 +1563,11 @@ class SortController extends Controller
                         	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
-                        	$dsql->amd("update ay_content set isheadline=1 where id=$v limit 1");
+                            $auditBefore=sort_admin_audit_flag_snapshot($dsql,'book',$v,'isheadline');
+                            if($dsql->amd("update ay_content set isheadline=1 where id=$v limit 1")){
+                                sort_admin_audit_flag_record('book.headline_changed','book',$v,'isheadline',$auditBefore,
+                                    sort_admin_audit_flag_snapshot($dsql,'book',$v,'isheadline'),'后台将作品设为头条。');
+                            }
                         }
                         success('设置成功！',-1);
                     }else{
@@ -1078,7 +1581,11 @@ class SortController extends Controller
                         	if(!is_scalar($v) || !ctype_digit((string)$v) || (int)$v<=0){
                         		continue;
                         	}
-                        	$dsql->amd("update ay_content set isheadline=0 where id=$v limit 1");
+                            $auditBefore=sort_admin_audit_flag_snapshot($dsql,'book',$v,'isheadline');
+                            if($dsql->amd("update ay_content set isheadline=0 where id=$v limit 1")){
+                                sort_admin_audit_flag_record('book.headline_changed','book',$v,'isheadline',$auditBefore,
+                                    sort_admin_audit_flag_snapshot($dsql,'book',$v,'isheadline'),'后台取消作品头条。');
+                            }
                         }
                         success('设置成功！',-1);
                     }else{
@@ -1111,15 +1618,20 @@ class SortController extends Controller
                         		$x=','.$xx.',';
                         		$zt=str_replace($x,',',$zt);
                         	}
-                        	$zt=trim($zt,',');
-                        	if(!$zt){
-                        		$dsql->amd("delete from ay_ztlist where id=$v limit 1");
-                        		$dsql->amd("update ay_content set zt='' where id=$v limit 1");
-                        	}else{
-                        		$zt=','.$zt.',';
-                        		$dsql->amd("update ay_ztlist set zt='$zt' where id=$v limit 1");
-                        		$dsql->amd("update ay_content set zt='$zt' where id=$v limit 1");
-                        	}
+                        		$zt=trim($zt,',');
+                            $auditBefore=sort_admin_audit_flag_snapshot($dsql,'book',$v,'zt');
+                        		if(!$zt){
+                        			$dsql->amd("delete from ay_ztlist where id=$v limit 1");
+                                    $auditChanged=$dsql->amd("update ay_content set zt='' where id=$v limit 1");
+                        		}else{
+                        			$zt=','.$zt.',';
+                        			$dsql->amd("update ay_ztlist set zt='$zt' where id=$v limit 1");
+                                    $auditChanged=$dsql->amd("update ay_content set zt='$zt' where id=$v limit 1");
+                        		}
+                            if($auditChanged){
+                                sort_admin_audit_flag_record('book.topic_membership_changed','book',$v,'zt',$auditBefore,
+                                    sort_admin_audit_flag_snapshot($dsql,'book',$v,'zt'),'后台移除作品的专题归属。');
+                            }
                         }
                         success('移除成功！',-1);
                     }else{
@@ -1324,6 +1836,8 @@ class SortController extends Controller
 				$idx='id';
 			}
 			$updateTopic=$idx=='id';
+			$auditStatusField=in_array(is_string($field) ? strtolower($field) : '', array('status','ay_article.status'), true);
+			$auditBefore=$auditStatusField ? sort_admin_audit_snapshot($dsql,$xid?'chapter':'book',$idcur) : null;
 			if($xid && in_array(strtolower($field), array('status', 'ay_article.status'), true)){
 				// 普通章沿用原有单条操作。预约章节的审核和撤回不修改作品专题。
 				$hasAppointment=sh_chapter_has_appointment_sql();
@@ -1352,7 +1866,17 @@ class SortController extends Controller
 							$dsql->amd("insert into ay_ztlist ($x1) values ($x2)");
 						}
 					}
-				}
+	            }
+	            if($auditStatusField){
+	                if($xid){
+	                    $auditAction=(string)$value==='1' ? 'chapter.approved' : 'chapter.withdrawn';
+	                    sort_admin_audit_record($dsql,$auditAction,'chapter',$idcur,$auditBefore,
+	                        sort_admin_audit_snapshot($dsql,'chapter',$idcur),'后台修改章节审核状态。',array('status'=>(string)$value));
+	                }else{
+	                    sort_admin_audit_record($dsql,'book.status_changed','book',$idcur,$auditBefore,
+	                        sort_admin_audit_snapshot($dsql,'book',$idcur),'后台修改作品审核状态。',array('status'=>(string)$value));
+	                }
+	            }
 				if($idx=='id'){
 	            	$x=$dsql->one("select ico from ay_content where id=$idcur limit 1",1);
 	            	$ico=is_array($x) ? ($x['ico'] ?? '') : '';
@@ -1390,11 +1914,14 @@ class SortController extends Controller
 		$xid=get('xid','int');
 		if(!$id && !$xid){
 			error('传递的参数值错误！',-1);
-    	}
-    	if($id){
-        	$o=$dsql->amd("delete from ay_content where id=$id limit 1");
-        	if($o){
-        		$dsql->amd("delete from ay_ztlist where id=$id limit 1");
+        }
+        if($id){
+            $auditBefore=sort_admin_audit_snapshot($dsql,'book',$id);
+                $o=$dsql->amd("delete from ay_content where id=$id limit 1");
+                if($o){
+                sort_admin_audit_record($dsql,'book.deleted','book',$id,$auditBefore,
+                    sort_admin_audit_snapshot($dsql,'book',$id),'后台删除作品。');
+                        $dsql->amd("delete from ay_ztlist where id=$id limit 1");
         		$x=ROOT_PATH.'/include/chapter_pbcode_xyz/index.php';
         		if(file_exists($x)){
         			$dsql->amd("delete from ay_article where id=$id");
@@ -1410,9 +1937,12 @@ class SortController extends Controller
 			if(!$id){
 				error('章节不存在或已删除！',-1);
 			}
-        	$o=$dsql->amd("delete from ay_article where xid=$xid limit 1");
-        	if($o){
-        		$x=$dsql->one("select count(*) from ay_article where id=$id",1);
+            $auditBefore=sort_admin_audit_snapshot($dsql,'chapter',$xid);
+                $o=$dsql->amd("delete from ay_article where xid=$xid limit 1");
+                if($o){
+                sort_admin_audit_record($dsql,'chapter.deleted','chapter',$xid,$auditBefore,
+                    sort_admin_audit_snapshot($dsql,'chapter',$xid),'后台删除章节。',array(),$id);
+                        $x=$dsql->one("select count(*) from ay_article where id=$id",1);
         		$count=$x['count(*)'];
         		$dsql->amd("update ay_697_content set cjon=0,chapter=$count,update_time=0 where id=$id limit 1");
             	success('删除成功！',-1);
@@ -1577,8 +2107,11 @@ class SortController extends Controller
 	            	$xxx.="$k='$v',";
 	            }
 	            $xxx=rtrim($xxx,',');
+				$auditBefore=sort_admin_audit_snapshot($dsql,'book',$id);
 				$o=$dsql->amd("update ay_content set $xxx where id=$id limit 1");
 				if($o){
+					sort_admin_audit_record($dsql,'book.updated','book',$id,$auditBefore,
+						sort_admin_audit_snapshot($dsql,'book',$id),'后台修改作品资料。',array('changed_fields'=>array_keys($arr)));
 					if($zt){
 						$x=$dsql->one("select id from ay_ztlist where id=$id limit 1",1);
 						$o=$x['id'];
@@ -1654,7 +2187,12 @@ class SortController extends Controller
 	            	$xxx.="$k='$v',";
 	            }
 	            $xxx=rtrim($xxx,',');
-				$dsql->amd("update ay_article set $xxx where xid=$xid limit 1");
+				$auditBefore=sort_admin_audit_snapshot($dsql,'chapter',$xid);
+				$o=$dsql->amd("update ay_article set $xxx where xid=$xid limit 1");
+				if($o){
+					sort_admin_audit_record($dsql,'chapter.updated','chapter',$xid,$auditBefore,
+						sort_admin_audit_snapshot($dsql,'chapter',$xid),'后台修改章节资料。',array('changed_fields'=>array_keys($arr)));
+				}
 	            $backurl=sort_safe_gpvar('backurl');
 	            if(!$backurl || strstr($backurl,'edit')){
 		    		$x=$dsql->one("select id from ay_article where xid=$xid limit 1",1);
@@ -2029,6 +2567,7 @@ class SortController extends Controller
 	            $x01=rtrim($x01,',');
 	            $x02=rtrim($x02,',');
 				$o=$dsql->amd("insert into ay_content ($x01) values ($x02)");
+				$auditBookId=$o && method_exists($dsql,'insertId') ? (int)$dsql->insertId() : 0;
 				if($o){
 					if($zt){
 						$x=$dsql->one("select id from ay_content order by id desc limit 1",1);
@@ -2068,6 +2607,11 @@ class SortController extends Controller
 								$dsql->amd("insert into ay_taglist (tid,id,scode,tag) values ('$o','$id','$scode','$tag')");
 							}
 						}
+					}
+					if($book && $auditBookId>0){
+						sort_admin_audit_record($dsql,'book.created','book',$auditBookId,
+							array('read_status'=>'not_applicable','snapshot'=>null),
+							sort_admin_audit_snapshot($dsql,'book',$auditBookId),'后台创建作品。');
 					}
 		            $backurl=sort_safe_gpvar('backurl');
 		            if(!$backurl || strstr($backurl,'add')){
@@ -2110,12 +2654,18 @@ class SortController extends Controller
 	            $x01=rtrim($x01,',');
 	            $x02=rtrim($x02,',');
 				$o=$dsql->amd("insert into ay_article ($x01) values ($x02)");
+				$auditChapterId=$o && method_exists($dsql,'insertId') ? (int)$dsql->insertId() : 0;
 				if($o){
 					$x=strip_tags($content);
-		            $len=mb_strlen($x);
+					$len=mb_strlen($x);
 					$time=get_datetime();
 					$dsql->amd("update ay_content set update_time='$time',subscode=subscode+$len where id=$chapter limit 1");
-		            $backurl=sort_safe_gpvar('backurl');
+					if($auditChapterId>0){
+						sort_admin_audit_record($dsql,'chapter.created','chapter',$auditChapterId,
+							array('read_status'=>'not_applicable','snapshot'=>null),
+							sort_admin_audit_snapshot($dsql,'chapter',$auditChapterId),'后台新增章节。',array(),$chapter);
+					}
+	            $backurl=sort_safe_gpvar('backurl');
 		            if(!$backurl || strstr($backurl,'add')){
 		            	$backurl='?p=/Sort/index/id/'.$chapter;
 		            }
@@ -2325,7 +2875,17 @@ class SortController extends Controller
 			if($_POST){
 				$statAction=isset($_POST['stat_action']) && is_string($_POST['stat_action'])?$_POST['stat_action']:'';
 				if($statAction=='calculate'){
-					gf_monthly_generate($dsql,$period,$rmb2jinbi,$id);
+					$auditBefore=sort_admin_audit_gf_snapshot($dsql,'monthly',$id,$period,true);
+					$generatedRows=gf_monthly_generate($dsql,$period,$rmb2jinbi,$id);
+					$auditAfter=sort_admin_audit_gf_snapshot($dsql,'monthly',$id,$period,true);
+					if($generatedRows>0 && $auditBefore['read_status']==='available' && $auditAfter['read_status']==='available'){
+						foreach($auditAfter['snapshot'] as $auditStatId=>$auditStat){
+							$beforeStat=$auditBefore['snapshot'][$auditStatId] ?? null;
+							sort_admin_audit_gf_record('royalty.monthly.recalculated','monthly',$id,(string)$auditStatId,
+								array('read_status'=>$beforeStat===null?'missing':'available','snapshot'=>$beforeStat),
+								array('read_status'=>'available','snapshot'=>$auditStat),'后台重新计算作品月度稿费。',$period,$generatedRows);
+						}
+					}
 					success('本站稿费统计已重新计算！',$autoUrl);
 					return;
 				}else if($statAction=='save'){
@@ -2336,7 +2896,14 @@ class SortController extends Controller
 					if($dyFen===false || ($qdFen===false && $qdFen!==null)){
 						error('金额格式无效，请填写最多两位小数的非负金额！',-1);
 					}
+					$auditBefore=sort_admin_audit_gf_snapshot($dsql,'monthly',$id,$period);
 					gf_monthly_save_stat($dsql,$id,$period,$dyFen,$qdFen,session('username'));
+					$auditAfter=sort_admin_audit_gf_snapshot($dsql,'monthly',$id,$period);
+					if(($auditAfter['snapshot']['dy_manual'] ?? 0)===1
+						&& ($auditAfter['snapshot']['dy'] ?? null)===sort_admin_audit_gf_fen_amount($dyFen)){
+						sort_admin_audit_gf_record('royalty.monthly.manual_saved','monthly',$id,$auditAfter['snapshot']['record_id'],
+							$auditBefore,$auditAfter,'后台手工保存作品月度稿费金额。',$period);
+					}
 					success('统计数据已保存！',$autoUrl);
 					return;
 				}else if($statAction=='save_qd'){
@@ -2349,15 +2916,28 @@ class SortController extends Controller
 					if($qdFen===false){
 						error('渠道金额格式无效，请填写最多两位小数的非负金额！',-1);
 					}
+					$auditBefore=sort_admin_audit_gf_snapshot($dsql,'monthly',$id,$period);
 					try{
 						gf_monthly_save_qd($dsql,$id,$period,$qdFen,session('username'));
 					}catch(Throwable $e){
 						error($e->getMessage(),-1);
 					}
+					$auditAfter=sort_admin_audit_gf_snapshot($dsql,'monthly',$id,$period);
+					if(sort_admin_audit_gf_qd_matches($auditAfter,$qdFen)){
+						sort_admin_audit_gf_record('royalty.monthly.channel_bill_saved','monthly',$id,$auditAfter['snapshot']['record_id'],
+							$auditBefore,$auditAfter,'后台保存作品月度渠道账单金额。',$period);
+					}
 					success('渠道账单已保存！',$autoUrl);
 					return;
 				}else if($statAction=='reset_dy'){
+					$auditBefore=sort_admin_audit_gf_snapshot($dsql,'monthly',$id,$period);
 					gf_monthly_reset_dy($dsql,$id,$period,session('username'));
+					$auditAfter=sort_admin_audit_gf_snapshot($dsql,'monthly',$id,$period);
+					if(($auditAfter['snapshot']['dy_manual'] ?? -1)===0
+						&& $auditAfter['snapshot']['dy']===$auditAfter['snapshot']['dy_calculated']){
+						sort_admin_audit_gf_record('royalty.monthly.manual_reset','monthly',$id,$auditAfter['snapshot']['record_id'],
+							$auditBefore,$auditAfter,'后台将作品月度稿费恢复为自动计算金额。',$period);
+					}
 					success('本站稿费统计已恢复自动计算值！',$autoUrl);
 					return;
 				}else{
@@ -2402,14 +2982,17 @@ class SortController extends Controller
 			$this->display('system/gfmonth.html');
 			return;
 		}
-    	if($act=='del'){
-	     	$idx=(int)sort_safe_gpvar('idx');
-	     	if(!$idx){
-	     		error('传递的参数值错误！',-1);
-	     	}
-    		$x=$dsql->amd("delete from ay_gf where id=$id and idx=$idx limit 1");
-    		if($x){
-    			success('删除成功!',-1);
+     	if($act=='del'){
+	      	$idx=(int)sort_safe_gpvar('idx');
+	      	if(!$idx){
+	      		error('传递的参数值错误！',-1);
+	      	}
+			$auditBefore=sort_admin_audit_gf_snapshot($dsql,'legacy',$id,$idx);
+     		$x=$dsql->amd("delete from ay_gf where id=$id and idx=$idx limit 1");
+     		if($x){
+				$auditAfter=sort_admin_audit_gf_snapshot($dsql,'legacy',$id,$idx);
+				sort_admin_audit_gf_record('royalty.legacy.deleted','legacy',$id,(string)$idx,$auditBefore,$auditAfter,'后台删除作品历史稿费记录。',null,$x);
+     			success('删除成功!',-1);
     		}else{
     			alert_back('删除失败，稍后重试！');
     		}
@@ -2435,22 +3018,32 @@ class SortController extends Controller
     		if(!$backurl){
     			$backurl='?p=/Sort/index';
     		}
-    		if($act=='add'){
+			if($act=='add'){
 				$x1="id,author_uid,yf,mc,je,dy,qd,pt,update_time";
 				$x2="id,uid,'$yf','$mc','$je','$dy','$qd','$pt','$update_time'";
 				// Snapshot the owner in the same statement that creates the royalty record.
 				$x=$dsql->amd("insert into ay_gf ($x1) select $x2 from ay_content where id=$id and uid>0 limit 1");
-    			if($x){
-    				success('成功添加！',$backurl);
+     			if($x){
+					$idxInserted=method_exists($dsql,'insertId')?(int)$dsql->insertId():0;
+					if($idxInserted>0){
+						$auditAfter=sort_admin_audit_gf_snapshot($dsql,'legacy',$id,$idxInserted);
+						sort_admin_audit_gf_record('royalty.legacy.added','legacy',$id,(string)$idxInserted,null,$auditAfter,'后台新增作品历史稿费记录。',null,$x);
+					}
+     				success('成功添加！',$backurl);
     			}else{
 					alert_back('添加失败，请确认作品存在且已绑定作者！');
     			}
 	     		}else if($act=='edit'){
 	     			$idx=(int)sort_safe_gpvar('idx');
-	     			if(!$idx){
-	     				error('传递的参数值错误！',-1);
-	     			}
-	     			$dsql->amd("update ay_gf set yf='$yf',mc='$mc',je='$je',dy='$dy',qd='$qd',pt='$pt',update_time='$update_time' where id=$id and idx=$idx limit 1");
+	      			if(!$idx){
+	      				error('传递的参数值错误！',-1);
+	      			}
+				$auditBefore=sort_admin_audit_gf_snapshot($dsql,'legacy',$id,$idx);
+	      			$x=$dsql->amd("update ay_gf set yf='$yf',mc='$mc',je='$je',dy='$dy',qd='$qd',pt='$pt',update_time='$update_time' where id=$id and idx=$idx limit 1");
+				if($x){
+					$auditAfter=sort_admin_audit_gf_snapshot($dsql,'legacy',$id,$idx);
+					sort_admin_audit_gf_record('royalty.legacy.updated','legacy',$id,(string)$idx,$auditBefore,$auditAfter,'后台修改作品历史稿费记录。',null,$x);
+				}
 				$backurl='?p=/Sort/gf/id/'.$id.'&act=look';
 				success('编辑成功！',$backurl);
     		}
@@ -2573,9 +3166,15 @@ class SortController extends Controller
 					$failed[]=$bookId;
 					continue;
 				}
+				$auditBefore=sort_admin_audit_gf_snapshot($dsql,'monthly',$bookId,$period);
 				try{
 					gf_monthly_save_qd($dsql,$bookId,$period,$fen,session('username'));
 					$saved++;
+					$auditAfter=sort_admin_audit_gf_snapshot($dsql,'monthly',$bookId,$period);
+					if(sort_admin_audit_gf_qd_matches($auditAfter,$fen)){
+						sort_admin_audit_gf_record('royalty.monthly.channel_bill_saved','monthly',$bookId,$auditAfter['snapshot']['record_id'],
+							$auditBefore,$auditAfter,'后台批量保存中的作品月度渠道账单金额。',$period);
+					}
 				}catch(Throwable $e){
 					$failed[]=$bookId;
 				}

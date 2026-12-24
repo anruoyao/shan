@@ -1,0 +1,6 @@
+*
+!Dockerfile.retention
+!src/
+!src/**
+!bin/
+!bin/**

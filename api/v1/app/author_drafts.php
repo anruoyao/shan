@@ -146,6 +146,39 @@ function app_api_author_draft_version(array $current, array $legacy): int
     return 0;
 }
 
+/** Keep draft prose/title out of immutable audit payloads. */
+function app_api_author_draft_audit_snapshot(array $draft, string $storage): array
+{
+    $summary = static function ($value): array {
+        $text = (string) $value;
+        return array('bytes' => strlen($text), 'sha256' => hash('sha256', $text));
+    };
+    return array(
+        'draft_id' => (int) ($draft['id'] ?? 0),
+        'storage' => $storage,
+        'revision' => (int) ($draft['revision'] ?? 0),
+        'picker_muted' => (int) ($draft['picker_muted'] ?? 0) === 1,
+        'title' => $summary($draft['title'] ?? ''),
+        'content' => $summary($draft['content'] ?? ''),
+        'author_say' => $summary($draft['author_say'] ?? ''),
+    );
+}
+
+function app_api_author_draft_audit_event(string $action, int $bookId, string $key, array $before, array $after, string $description): array
+{
+    return array(
+        'action' => $action,
+        'object_type' => 'chapter_draft',
+        'object_id' => $key,
+        'object_label' => '作品 #' . $bookId . ' 的章节草稿',
+        'book_id' => (string) $bookId,
+        'book_label' => '作品 #' . $bookId,
+        'description' => $description,
+        'before' => $before ?: null,
+        'after' => $after ?: null,
+    );
+}
+
 function app_api_author_drafts_mutate($uid, $user): array
 {
     global $dsql;
@@ -158,18 +191,29 @@ function app_api_author_drafts_mutate($uid, $user): array
     $bookId = app_api_author_id($body['book_id'] ?? null, '作品ID');
     app_api_author_can_write($uid);
     // Locking the owned book serializes create-key upserts for this work.
-    app_api_author_owned_book($uid, $bookId, true);
+    $book = app_api_author_owned_book($uid, $bookId, true);
     $key = app_api_author_draft_create_key($body['create_key'] ?? null);
+    $bookLabel = app_api_author_display_text($book['title'] ?? '');
 
     if ($action === 'delete') {
+        $draft = app_api_author_draft_find_by_key($uid, $bookId, $key, true);
+        $storage = $draft ? 'app_cloud' : 'legacy_web';
+        if (!$draft) $draft = app_api_author_legacy_draft_find($uid, $bookId, $key, true);
+        if (!$draft) {
+            return array('account_id' => (int) $uid, 'book_id' => $bookId, 'create_key' => $key, 'deleted' => false);
+        }
+        $before = app_api_author_draft_audit_snapshot($draft, $storage);
         $keySql = author_sql_text($key);
-        $deleted = $dsql->amd("delete from ay_author_chapter_draft where uid=$uid and book_id=$bookId and create_key=$keySql limit 1", null, true);
-        if (!$deleted) {
-            $legacy = app_api_author_legacy_draft_find($uid, $bookId, $key, true);
-            if ($legacy) {
-                $legacyId = (int) $legacy['id'];
-                $deleted = $dsql->amd("delete from ay_author_draft where uid=$uid and book_id=$bookId and xid=0 and id=$legacyId limit 1", null, true);
-            }
+        if ($storage === 'app_cloud') {
+            $deleted = $dsql->amd("delete from ay_author_chapter_draft where uid=$uid and book_id=$bookId and create_key=$keySql and revision=" . (int) $draft['revision'] . " limit 1", null, true);
+        } else {
+            $legacyId = (int) $draft['id'];
+            $deleted = $dsql->amd("delete from ay_author_draft where uid=$uid and book_id=$bookId and xid=0 and id=$legacyId limit 1", null, true);
+        }
+        if ($deleted) {
+            $GLOBALS['app_api_author_audit_events'][] = app_api_author_draft_audit_event(
+                'author.draft.deleted', $bookId, $key, $before, array(), '作者删除了一份章节草稿。'
+            );
         }
         return array('account_id' => (int) $uid, 'book_id' => $bookId, 'create_key' => $key, 'deleted' => (bool) $deleted);
     }
@@ -183,6 +227,7 @@ function app_api_author_drafts_mutate($uid, $user): array
             app_api_author_error(400, '提醒设置格式有误');
         }
         $muted = in_array($mutedRaw, array(1, '1', true), true) ? 1 : 0;
+        $before = app_api_author_draft_audit_snapshot($current ?: $legacy, $current ? 'app_cloud' : 'legacy_web');
         $keySql = author_sql_text($key);
         if ($current) {
             $dsql->amd("update ay_author_chapter_draft set picker_muted=$muted,revision=revision+1
@@ -203,6 +248,10 @@ function app_api_author_drafts_mutate($uid, $user): array
         }
         $saved = app_api_author_draft_find_by_key($uid, $bookId, $key);
         if (!$saved) app_api_author_error(500, '草稿提醒设置失败，请重试');
+        $GLOBALS['app_api_author_audit_events'][] = app_api_author_draft_audit_event(
+            'author.draft.reminder_changed', $bookId, $key, $before,
+            app_api_author_draft_audit_snapshot($saved, 'app_cloud'), '作者修改了章节草稿提醒设置。'
+        );
         return array('account_id' => (int) $uid, 'book_id' => $bookId, 'draft' => app_api_author_draft_row($saved));
     }
 
@@ -212,6 +261,9 @@ function app_api_author_drafts_mutate($uid, $user): array
     $expectedRevision = app_api_author_draft_revision($body['expected_revision']);
     $legacy = $current ? array() : app_api_author_legacy_draft_find($uid, $bookId, $key, true);
     $actualRevision = app_api_author_draft_version($current, $legacy);
+    $before = $current
+        ? app_api_author_draft_audit_snapshot($current, 'app_cloud')
+        : ($legacy ? app_api_author_draft_audit_snapshot($legacy, 'legacy_web') : array());
     $title = app_api_author_string($body['title'] ?? null, '章节标题', 255);
     $content = app_api_author_string($body['content'] ?? null, '章节正文', 50000, true, true);
     $say = app_api_author_string($body['author_say'] ?? '', '作者的话', 500, false, true);
@@ -267,6 +319,15 @@ function app_api_author_drafts_mutate($uid, $user): array
         $saved = app_api_author_draft_find_by_key($uid, $bookId, $key);
         if (!$saved) app_api_author_error(500, '云端草稿保存失败');
     }
+    $after = app_api_author_draft_audit_snapshot($saved, 'app_cloud');
+    $GLOBALS['app_api_author_audit_events'][] = app_api_author_draft_audit_event(
+        $current || $legacy ? 'author.draft.updated' : 'author.draft.created',
+        $bookId,
+        $key,
+        $before,
+        $after,
+        $current || $legacy ? '作者保存了章节草稿。' : '作者新建了一份章节草稿。'
+    );
     return array('account_id' => (int) $uid, 'book_id' => $bookId, 'draft' => app_api_author_draft_row($saved));
 }
 

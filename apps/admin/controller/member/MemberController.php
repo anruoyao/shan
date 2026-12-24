@@ -11,6 +11,8 @@ namespace app\admin\controller\member;
 use core\basic\Controller;
 use app\admin\model\member\MemberModel;
 
+require_once dirname(__DIR__, 4) . '/include/member/include/admin-audit.fun.php';
+
 class MemberController extends Controller
 {
 
@@ -46,6 +48,7 @@ class MemberController extends Controller
     // 会员增加
     public function add()
     {
+        global $dsql;
         if ($_POST) {
             // 获取数据
             $ucode = get_auto_code($this->model->getLastCode(), 1);
@@ -118,6 +121,13 @@ class MemberController extends Controller
             
             // 执行添加
             if ($this->model->addMember($data)) {
+                $insertedId = method_exists($dsql, 'insertId') ? (int) $dsql->insertId() : 0;
+                $after = $insertedId > 0 ? $this->auditPrimaryMemberRow($insertedId) : null;
+                if (is_array($after) && (string) $after['ucode'] === (string) $ucode) {
+                    \sh_admin_audit_append(\sh_admin_audit_member_event('member.created', $after, null, \sh_admin_audit_member_snapshot($after), '后台新增了会员账号。'));
+                } else {
+                    error_log('后台会员审计未写入：新增账号后无法读取主库记录。');
+                }
                 $this->log('新增会员成功！');
                 if (! ! $backurl = get('backurl')) {
                     success('新增成功！', base64_decode($backurl));
@@ -137,7 +147,34 @@ class MemberController extends Controller
         // 执行批量删除
         if ($_POST) {
             if (! ! $list = post('list')) {
-                if ($this->model->delMemberList($list)) {
+                $beforeRows = array();
+                $requestedIds = is_array($list) ? $list : preg_split('/[,;\s]+/', (string) $list, -1, PREG_SPLIT_NO_EMPTY);
+                $seenIds = array();
+                foreach ((array) $requestedIds as $memberId) {
+                    $memberId = (int) $memberId;
+                    if ($memberId > 0 && empty($seenIds[$memberId]) && ($member = $this->auditPrimaryMemberRow($memberId))) {
+                        $seenIds[$memberId] = true;
+                        $beforeRows[] = $member;
+                    }
+                }
+                $affected = (int) $this->model->delMemberList($list);
+                if ($affected > 0) {
+                    $events = array();
+                    if ($affected === count($beforeRows)) {
+                        foreach ($beforeRows as $member) {
+                            $after = $this->auditPrimaryMemberRow((int) $member['id']);
+                            if ($after === null) {
+                                $events[] = \sh_admin_audit_member_event('member.deleted', $member, \sh_admin_audit_member_snapshot($member), null, '后台批量删除了会员账号。');
+                            } else {
+                                error_log('后台会员删除审计跳过：主库复核后目标记录仍存在。');
+                            }
+                        }
+                    } else {
+                        error_log('后台会员删除审计跳过：批量影响行数与删除前主库快照数量不一致。');
+                    }
+                    if ($events) {
+                        \sh_admin_audit_append_batch($events);
+                    }
                     $this->log('批量删除会员成功！');
                     success('删除成功！', - 1);
                 } else {
@@ -153,7 +190,15 @@ class MemberController extends Controller
             error('传递的参数值错误！', - 1);
         }
         
-        if ($this->model->delMember($id)) {
+        $before = $this->auditPrimaryMemberRow($id);
+        $deleted = (int) $this->model->delMember($id);
+        if ($deleted > 0) {
+            $after = $this->auditPrimaryMemberRow($id);
+            if (is_array($before) && $after === null) {
+                \sh_admin_audit_append(\sh_admin_audit_member_event('member.deleted', $before, \sh_admin_audit_member_snapshot($before), null, '后台删除了会员账号。'));
+            } else {
+                error_log('后台会员删除审计跳过：无法通过主库快照确认删除前后的目标记录。');
+            }
             $this->log('删除会员' . $id . '成功！');
             success('删除成功！', - 1);
         } else {
@@ -172,7 +217,34 @@ class MemberController extends Controller
                     if (! $list) {
                         alert_back('请选择要操作的会员！');
                     }
-                    if ($this->model->modMemberList($list, "status=1")) {
+                    $beforeRows = array();
+                    $requestedIds = is_array($list) ? $list : preg_split('/[,;\s]+/', (string) $list, -1, PREG_SPLIT_NO_EMPTY);
+                    $seenIds = array();
+                    foreach ((array) $requestedIds as $memberId) {
+                        $memberId = (int) $memberId;
+                        if ($memberId > 0 && empty($seenIds[$memberId]) && ($member = $this->auditPrimaryMemberRow($memberId)) && (int) ($member['status'] ?? 0) !== 1) {
+                            $seenIds[$memberId] = true;
+                            $beforeRows[] = $member;
+                        }
+                    }
+                    $affected = (int) $this->model->modMemberList($list, "status=1");
+                    if ($affected > 0) {
+                        $events = array();
+                        if ($affected === count($beforeRows)) {
+                            foreach ($beforeRows as $member) {
+                                $after = $this->auditPrimaryMemberRow((int) $member['id']);
+                                if (is_array($after) && (int) ($after['status'] ?? -1) === 1) {
+                                    $events[] = \sh_admin_audit_member_event('member.enabled', $after, \sh_admin_audit_member_snapshot($member), \sh_admin_audit_member_snapshot($after), '后台批量启用了会员账号。');
+                                } else {
+                                    error_log('后台会员启用审计跳过：主库复核后状态无法确认。');
+                                }
+                            }
+                        } else {
+                            error_log('后台会员启用审计跳过：批量影响行数与变更前主库快照数量不一致。');
+                        }
+                        if ($events) {
+                            \sh_admin_audit_append_batch($events);
+                        }
                         $this->log('会员批量启用成功！');
                         success('启用成功！', - 1);
                     } else {
@@ -184,7 +256,34 @@ class MemberController extends Controller
                     if (! $list) {
                         alert_back('请选择要操作的会员！');
                     }
-                    if ($this->model->modMemberList($list, "status=0")) {
+                    $beforeRows = array();
+                    $requestedIds = is_array($list) ? $list : preg_split('/[,;\s]+/', (string) $list, -1, PREG_SPLIT_NO_EMPTY);
+                    $seenIds = array();
+                    foreach ((array) $requestedIds as $memberId) {
+                        $memberId = (int) $memberId;
+                        if ($memberId > 0 && empty($seenIds[$memberId]) && ($member = $this->auditPrimaryMemberRow($memberId)) && (int) ($member['status'] ?? 0) !== 0) {
+                            $seenIds[$memberId] = true;
+                            $beforeRows[] = $member;
+                        }
+                    }
+                    $affected = (int) $this->model->modMemberList($list, "status=0");
+                    if ($affected > 0) {
+                        $events = array();
+                        if ($affected === count($beforeRows)) {
+                            foreach ($beforeRows as $member) {
+                                $after = $this->auditPrimaryMemberRow((int) $member['id']);
+                                if (is_array($after) && (int) ($after['status'] ?? -1) === 0) {
+                                    $events[] = \sh_admin_audit_member_event('member.disabled', $after, \sh_admin_audit_member_snapshot($member), \sh_admin_audit_member_snapshot($after), '后台批量禁用了会员账号。');
+                                } else {
+                                    error_log('后台会员禁用审计跳过：主库复核后状态无法确认。');
+                                }
+                            }
+                        } else {
+                            error_log('后台会员禁用审计跳过：批量影响行数与变更前主库快照数量不一致。');
+                        }
+                        if ($events) {
+                            \sh_admin_audit_append_batch($events);
+                        }
                         $this->log('会员批量禁用成功！');
                         success('禁用成功！', - 1);
                     } else {
@@ -200,7 +299,15 @@ class MemberController extends Controller
         
         // 单独修改状态
         if (($field = get('field', 'var')) && ! is_null($value = get('value', 'var'))) {
-            if ($this->model->modMember($id, "$field='$value'")) {
+            $before = $this->auditPrimaryMemberRow($id);
+            $changed = (int) $this->model->modMember($id, "$field='$value'");
+            if ($changed > 0) {
+                $after = $this->auditPrimaryMemberRow($id);
+                if (is_array($before) && is_array($after)) {
+                    \sh_admin_audit_append(\sh_admin_audit_member_event('member.field_updated', $after, \sh_admin_audit_member_snapshot($before), \sh_admin_audit_member_snapshot($after), '后台修改了会员字段。', array('field' => (string) $field)));
+                } else {
+                    error_log('后台会员字段审计跳过：主库复核后快照缺失。');
+                }
                 location(- 1);
             } else {
                 alert_back('修改失败！');
@@ -209,6 +316,7 @@ class MemberController extends Controller
         
         // 修改操作
         if ($_POST) {
+            $before = $this->auditPrimaryMemberRow($id);
             
             // 获取数据
             $username = post('username');
@@ -270,7 +378,14 @@ class MemberController extends Controller
             }
             
             // 执行添加
-            if ($this->model->modMember($id, $data)) {
+            $changed = (int) $this->model->modMember($id, $data);
+            if ($changed > 0) {
+                $after = $this->auditPrimaryMemberRow($id);
+                if (is_array($before) && is_array($after)) {
+                    \sh_admin_audit_append(\sh_admin_audit_member_event('member.updated', $after, \sh_admin_audit_member_snapshot($before), \sh_admin_audit_member_snapshot($after), '后台修改了会员资料。', array('changed_fields' => array_keys($data), 'password_changed' => (bool) $password)));
+                } else {
+                    error_log('后台会员资料审计跳过：主库复核后快照缺失。');
+                }
                 $this->log('修改会员成功！');
                 if (! ! $backurl = get('backurl')) {
                     success('修改成功！', base64_decode($backurl));
@@ -345,7 +460,16 @@ class MemberController extends Controller
                 $url='?p=/Member/author';
                 error($x,$url,3);
             }
-            $dsql->amd("update ay_member set status=$status where ucode=$uidcur limit 1");
+            $uidcur = (int) $uidcur;
+            $before = $this->auditPrimaryMemberByCode($uidcur);
+            if ($dsql->amd("update ay_member set status=$status where ucode=$uidcur limit 1") > 0) {
+                $after = $this->auditPrimaryMemberByCode($uidcur);
+                if (is_array($before) && is_array($after) && (int) ($after['status'] ?? -1) === (int) $status && (int) ($before['status'] ?? -1) !== (int) $status) {
+                    \sh_admin_audit_append(\sh_admin_audit_member_event('author.status_changed', $after, \sh_admin_audit_member_snapshot($before), \sh_admin_audit_member_snapshot($after), '后台修改了作者账号状态。'));
+                } else {
+                    error_log('后台作者状态审计跳过：主库复核后快照缺失或状态不一致。');
+                }
+            }
             $url='?p=/Member/author';
             location($url);
         }else if($sign){
@@ -357,7 +481,17 @@ class MemberController extends Controller
                 $url='?p=/Member/author';
                 error($x,$url,3);
             }
-            $dsql->amd("update ay_member set sign=$sign where ucode=$uidcur limit 1");
+            $uidcur = (int) $uidcur;
+            $sign = (int) $sign;
+            $before = $this->auditPrimaryMemberByCode($uidcur);
+            if ($dsql->amd("update ay_member set sign=$sign where ucode=$uidcur limit 1") > 0) {
+                $after = $this->auditPrimaryMemberByCode($uidcur);
+                if (is_array($before) && is_array($after) && (int) ($after['sign'] ?? -1) === $sign && (int) ($before['sign'] ?? -1) !== $sign) {
+                    \sh_admin_audit_append(\sh_admin_audit_member_event('author.sign_changed', $after, \sh_admin_audit_member_snapshot($before), \sh_admin_audit_member_snapshot($after), '后台修改了作者签约/认证状态。'));
+                } else {
+                    error_log('后台作者签约状态审计跳过：主库复核后快照缺失或状态不一致。');
+                }
+            }
             $url='?p=/Member/author';
             location($url);
         }else{
@@ -455,6 +589,9 @@ class MemberController extends Controller
                 error($x,$url,3);
             }
             require_once ROOT_PATH . '/pay/epay/orders.php';
+            $idx = (int) $idx;
+            $withdrawalBefore = $this->auditPrimaryRow("select idx,uid,status,ding,je,jb,pay from ay_member_money where idx=$idx and lx=5 and locate('{697}',id)>0 limit 1");
+            $ownerBefore = $withdrawalBefore ? $this->auditPrimaryRow("select jinbi from ay_member where ucode=" . (int) $withdrawalBefore['uid'] . " limit 1") : array();
             try {
                 $changed = epay_change_withdrawal_status($idx, $status);
             } catch (\Throwable $exception) {
@@ -463,6 +600,20 @@ class MemberController extends Controller
             }
             if (!$changed) {
                 error('提现状态无法修改，请核对订单和金币余额', '?p=/Member/tx', 3);
+            }
+            $withdrawal = $this->auditPrimaryRow("select idx,uid,status,ding,je,jb,pay from ay_member_money where idx=" . (int) $idx . " and lx=5 and locate('{697}',id)>0 limit 1");
+            $ownerAfter = $withdrawal ? $this->auditPrimaryRow("select jinbi from ay_member where ucode=" . (int) $withdrawal['uid'] . " limit 1") : array();
+            if ($withdrawal && $withdrawalBefore && (string) $withdrawal['uid'] === (string) $withdrawalBefore['uid'] && (string) $withdrawal['status'] === (string) $status && (string) $withdrawalBefore['status'] !== (string) $status) {
+                \sh_admin_audit_append(array(
+                    'action' => 'withdrawal.status_changed', 'object_type' => 'withdrawal',
+                    'object_id' => (string) $withdrawal['idx'], 'object_label' => '提现申请 #' . $withdrawal['idx'],
+                    'author_id' => (string) $withdrawal['uid'], 'description' => '后台处理了作者提现申请状态。',
+                    'before' => array('status' => (string) $withdrawalBefore['status'], 'pay' => (string) $withdrawalBefore['pay'], 'author_coin_balance' => $ownerBefore['jinbi'] ?? null),
+                    'after' => array('status' => (string) $withdrawal['status'], 'pay' => (string) $withdrawal['pay'], 'author_coin_balance' => $ownerAfter['jinbi'] ?? null),
+                    'detail' => array('amount' => $withdrawal['je'], 'coin_amount' => $withdrawal['jb'], 'order_no' => $withdrawal['ding'])
+                ));
+            } else {
+                error_log('后台提现审计跳过：未能通过主库核实提现状态变更。');
             }
             $url='?p=/Member/tx';
             location($url);
@@ -475,14 +626,30 @@ class MemberController extends Controller
                 $url='?p=/Member/tx';
                 error($x,$url,3);
             }
-            $x=$dsql->one("select status from ay_member_money where idx=$idx and lx=5 and locate('{697}',id)>0 limit 1",1);
-            $status=$x['status'];
+            $idx=(int) $idx;
+            $withdrawalSql = "select idx,uid,status,pay,je,jb,ding from ay_member_money where idx=$idx and lx=5 and locate('{697}',id)>0 limit 1";
+            $x=$dsql->one($withdrawalSql,1);
+            $status=$x['status'] ?? 0;
             if(!$status){
                 $x='提现申请已被用户取消！';
                 $url='?p=/Member/tx';
                 error($x,$url,3);
             }
-            $dsql->amd("update ay_member_money set pay=$pay where idx=$idx and status=1 and lx=5 and locate('{697}',id)>0 limit 1");
+            $beforeWithdrawal = $this->auditPrimaryRow($withdrawalSql);
+            if ($dsql->amd("update ay_member_money set pay=$pay where idx=$idx and status=1 and lx=5 and locate('{697}',id)>0 limit 1") > 0) {
+                $afterWithdrawal = $this->auditPrimaryRow($withdrawalSql);
+                if (is_array($beforeWithdrawal) && is_array($afterWithdrawal) && (int) $afterWithdrawal['pay'] === (int) $pay && (int) $beforeWithdrawal['pay'] !== (int) $pay && (int) $afterWithdrawal['uid'] === (int) $beforeWithdrawal['uid']) {
+                    \sh_admin_audit_append(array(
+                        'action' => 'withdrawal.payment_status_changed', 'object_type' => 'withdrawal',
+                        'object_id' => (string) $idx, 'object_label' => '提现申请 #' . $idx,
+                        'author_id' => (string) $afterWithdrawal['uid'], 'description' => '后台修改了作者提现申请的付款状态。',
+                        'before' => array('pay' => (string) $beforeWithdrawal['pay']), 'after' => array('pay' => (string) $afterWithdrawal['pay']),
+                        'detail' => array('amount' => $afterWithdrawal['je'], 'order_no' => $afterWithdrawal['ding'])
+                    ));
+                } else {
+                    error_log('后台提现付款状态审计跳过：主库复核后状态无法确认。');
+                }
+            }
             $url='?p=/Member/tx';
             location($url);
         }else if($uid){
@@ -494,7 +661,16 @@ class MemberController extends Controller
                 $url='?p=/Member/tx';
                 error($x,$url,3);
             }
-            $dsql->amd("update ay_member set status=$status where ucode=$uidcur limit 1");
+            $uidcur=(int) $uidcur;
+            $before=$this->auditPrimaryMemberByCode($uidcur);
+            if ($dsql->amd("update ay_member set status=$status where ucode=$uidcur limit 1") > 0) {
+                $after=$this->auditPrimaryMemberByCode($uidcur);
+                if (is_array($before) && is_array($after) && (int) ($after['status'] ?? -1) === (int) $status && (int) ($before['status'] ?? -1) !== (int) $status) {
+                    \sh_admin_audit_append(\sh_admin_audit_member_event('member.status_changed', $after, \sh_admin_audit_member_snapshot($before), \sh_admin_audit_member_snapshot($after), '后台修改了提现申请所属会员的账号状态。'));
+                } else {
+                    error_log('后台会员状态审计跳过：主库复核后快照缺失或状态不一致。');
+                }
+            }
             $url='?p=/Member/tx';
             location($url);
         }else if($tip && is_numeric($tip)){
@@ -503,7 +679,17 @@ class MemberController extends Controller
                 $tip_=strip_tags($tip_);
                 $tip_=trim($tip_);
                 $tip_=str_replace("'","\'",$tip_);
-                $dsql->amd("update ay_member_money set tip='$tip_' where idx=$tip and lx=5 and locate('{697}',id)>0 limit 1");
+                $tip=(int) $tip;
+                $before=$dsql->one("select idx,uid,tip,je,ding from ay_member_money where idx=$tip and lx=5 and locate('{697}',id)>0 limit 1",1);
+                if ($dsql->amd("update ay_member_money set tip='$tip_' where idx=$tip and lx=5 and locate('{697}',id)>0 limit 1") > 0 && $before) {
+                    \sh_admin_audit_append(array(
+                        'action' => 'withdrawal.tip_updated', 'object_type' => 'withdrawal',
+                        'object_id' => (string) $tip, 'object_label' => '提现申请 #' . $tip,
+                        'author_id' => (string) $before['uid'], 'description' => '后台修改了提现申请的提成备注。',
+                        'before' => array('tip' => $before['tip']), 'after' => array('tip' => $tip_),
+                        'detail' => array('amount' => $before['je'], 'order_no' => $before['ding'])
+                    ));
+                }
                 $x='提成成功！';
                 $url='?p=/Member/tx';
                 success($x,$url,3);
@@ -713,12 +899,13 @@ class MemberController extends Controller
     public function mka()
     {
         global $dsql,$pay_ka;
-        $ucode=gpvar('ucode');
-        $id=gpvar('id');
+        $ucode=(int) gpvar('ucode');
+        $id=(int) gpvar('id');
+        $before=$this->auditPrimaryMemberByCode($ucode);
         $x=$dsql->one("select * from ay_member where ucode=$ucode limit 1",1);
-        $mka=$x['mka'];
+        $mka=$x['mka'] ?? 0;
         if($mka && $mka==$id){
-            $dsql->amd("update ay_member set mka=0,mka_date='' where ucode=$ucode limit 1");
+            $changed=$dsql->amd("update ay_member set mka=0,mka_date='' where ucode=$ucode limit 1");
         }else{
             $t1=time();
             $arr=explode(',',$pay_ka);
@@ -738,7 +925,15 @@ class MemberController extends Controller
             if(!$mka_date){
                 $mka_date=$t1.','.$t1;
             }
-            $dsql->amd("update ay_member set mka=$id,mka_date='$mka_date' where ucode=$ucode limit 1");
+            $changed=$dsql->amd("update ay_member set mka=$id,mka_date='$mka_date' where ucode=$ucode limit 1");
+        }
+        if ($changed > 0) {
+            $after=$this->auditPrimaryMemberByCode($ucode);
+            if (is_array($before) && is_array($after) && (int) ($after['mka'] ?? -1) === ($mka && $mka == $id ? 0 : $id)) {
+                \sh_admin_audit_append(\sh_admin_audit_member_event('member.card_membership_changed', $after, \sh_admin_audit_member_snapshot($before), \sh_admin_audit_member_snapshot($after), '后台修改了会员的卡类/会员期限。'));
+            } else {
+                error_log('后台会员卡类审计跳过：主库复核后快照缺失。');
+            }
         }
         $x='修改成功！';
         success($x,-1,3);
@@ -771,6 +966,7 @@ class MemberController extends Controller
                     $mka_date=$time1.','.$time2;
                 }
             }
+            $auditEvents=array();
             for($i=1;$i<=$num;$i++){
                 $x=randnum(8);
                 $username=strtolower($x);
@@ -815,15 +1011,62 @@ class MemberController extends Controller
                 }
                 $x1=trim($x1,',');
                 $x2=trim($x2,',');
-                $dsql->amd("insert into ay_member ($x1) values ($x2)");
+                if ($dsql->amd("insert into ay_member ($x1) values ($x2)") > 0) {
+                    $insertedId=method_exists($dsql, 'insertId') ? (int) $dsql->insertId() : 0;
+                    if ($insertedId > 0) {
+                        // Generated usernames are also the legacy initial password. Never persist
+                        // that credential value (or its duplicate nickname) in immutable audit.
+                        $safeAuditData=$data;
+                        unset($safeAuditData['username'], $safeAuditData['nickname'], $safeAuditData['password']);
+                        $safeAuditData['id']=$insertedId;
+                        $auditEvents[]=\sh_admin_audit_member_event('member.generated', $safeAuditData, null, \sh_admin_audit_member_snapshot($safeAuditData), '后台批量生成了会员账号。');
+                    } else {
+                        error_log('后台会员审计未写入：批量生成账号后无法确定插入记录主键。');
+                    }
+                }
                 $x1='';
                 $x2='';
+            }
+            if ($auditEvents) {
+                \sh_admin_audit_append_batch($auditEvents);
             }
             $x='新增成功！';
             $url='?p=/Member/index';
             success($x,$url,3);
         }
         $this->display('member/addnew.html');
+    }
+
+    /** Read one member from the primary after/before a legacy write for audit attribution. */
+    private function auditPrimaryMemberRow($id)
+    {
+        $id = (int) $id;
+        return $id > 0 ? $this->auditPrimaryRow("select * from ay_member where id=$id limit 1") : false;
+    }
+
+    private function auditPrimaryMemberByCode($ucode)
+    {
+        $ucode = (int) $ucode;
+        return $ucode > 0 ? $this->auditPrimaryRow("select * from ay_member where ucode=$ucode limit 1") : false;
+    }
+
+    /** @return array|null|false A row, confirmed absence, or an unavailable snapshot. */
+    private function auditPrimaryRow($sql)
+    {
+        global $dsql;
+        try {
+            $result = $dsql->query($sql, 'master', null, true);
+            try {
+                $row = $result->fetch_assoc();
+                return is_array($row) ? $row : ($row === null ? null : false);
+            } finally {
+                $result->free();
+            }
+        } catch (\Throwable $exception) {
+            // A snapshot error is not proof of deletion and must not break the old write.
+            error_log('旧后台会员审计：主库快照读取失败。');
+            return false;
+        }
     }
 }
 function pagebox($my,$total,$pagenum,$page,$prepg,$nextpg,$uid=null,$keyword=''){

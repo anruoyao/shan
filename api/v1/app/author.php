@@ -51,7 +51,7 @@ function app_api_author_current_user()
     // browser session just to verify an App token.
     if (!isset($_SESSION) || !is_array($_SESSION)) $_SESSION = array();
     $hash = app_api_token_hash($token);
-    $member = app_api_author_one("select t.id as token_id,t.expire_time,t.last_time,m.ucode,m.sign,m.status
+    $member = app_api_author_one("select t.id as token_id,t.expire_time,t.last_time,m.ucode,m.nickname,m.sign,m.status
         from ay_app_token t inner join ay_member m on m.id=t.uid and m.ucode=t.ucode
         where t.token_hash='$hash' limit 1");
     $now = time();
@@ -69,12 +69,51 @@ function app_api_author_current_user()
     return $member;
 }
 
+// Never serialize author-entered long-form text to the audit store. A digest
+// and byte count are enough to distinguish revisions without retaining prose.
+function app_api_author_audit_body_summary($value)
+{
+    $text = (string) $value;
+    return array('bytes' => strlen($text), 'sha256' => hash('sha256', $text));
+}
+
+function app_api_author_audit_queue($event)
+{
+    if (!is_array($event)) return;
+    if (!isset($GLOBALS['app_api_author_audit_events']) || !is_array($GLOBALS['app_api_author_audit_events'])) {
+        $GLOBALS['app_api_author_audit_events'] = array();
+    }
+    $GLOBALS['app_api_author_audit_events'][] = $event;
+}
+
+function app_api_author_audit_flush($uid, $user)
+{
+    $events = (array) ($GLOBALS['app_api_author_audit_events'] ?? array());
+    $GLOBALS['app_api_author_audit_events'] = array();
+    $actorId = is_array($user) ? author_object_id($user['ucode'] ?? null) : 0;
+    if (!$actorId || $actorId !== (int) $uid) {
+        error_log('App author audit skipped: authenticated actor identity mismatch');
+        return;
+    }
+    $actorLabel = is_array($user) ? (string) ($user['nickname'] ?? '') : '';
+    foreach ($events as $event) {
+        try {
+            // These optional actor arguments are trusted server-side token/member
+            // data; the helper continues to fix source=legacy_author.
+            sh_author_audit_append($event, $actorId, $actorLabel);
+        } catch (Throwable $error) {
+            error_log('App author audit dispatch failed: ' . get_class($error));
+        }
+    }
+}
+
 function app_api_author_run($handler, $write = false)
 {
     app_api_author_private_headers();
     $transaction = false;
     $GLOBALS['app_api_author_commit_files'] = array();
     $GLOBALS['app_api_author_abort_files'] = array();
+    $GLOBALS['app_api_author_audit_events'] = array();
     try {
         $user = app_api_author_current_user();
         // member.fun.php initializes legacy route globals: include only after authenticating an author request.
@@ -86,10 +125,13 @@ function app_api_author_run($handler, $write = false)
         if ($write) { app_api_author_query('START TRANSACTION'); $transaction = true; }
         $data = $handler($uid, $user);
         if ($transaction) { app_api_author_query('COMMIT'); $transaction = false; }
+        // Audit externally only after the business transaction has committed.
+        app_api_author_audit_flush($uid, $user);
         app_api_author_cleanup_files('app_api_author_commit_files');
         $GLOBALS['app_api_author_abort_files'] = array();
     } catch (Throwable $e) {
         if ($transaction) { try { app_api_author_query('ROLLBACK'); } catch (Throwable $ignored) {} }
+        $GLOBALS['app_api_author_audit_events'] = array();
         app_api_author_cleanup_files('app_api_author_abort_files');
         $GLOBALS['app_api_author_commit_files'] = array();
         if ($e instanceof AppApiAuthorException) app_api_fail($e->getCode(), $e->getMessage());
@@ -165,6 +207,48 @@ function app_api_author_checked_storage($table, $field, $stored, $label)
 function app_api_author_display_text($value)
 {
     return trim(html_entity_decode(strip_tags((string) $value), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+}
+function app_api_author_audit_book_snapshot($book)
+{
+    if (!$book) return null;
+    return array(
+        'id' => (int) ($book['id'] ?? 0),
+        'title' => app_api_author_display_text($book['title'] ?? ''),
+        'status' => (int) ($book['status'] ?? 0),
+        'scode' => (int) ($book['scode'] ?? 0),
+        'subtitle' => (int) ($book['subtitle'] ?? 0),
+        'tags' => app_api_author_display_text($book['tags'] ?? ''),
+        'description' => app_api_author_audit_body_summary(app_api_author_display_text($book['description'] ?? '')),
+        'chapter_count' => (int) ($book['chapter_count'] ?? 0),
+        'word_count' => max(0, (int) ($book['subscode'] ?? 0)),
+    );
+}
+function app_api_author_audit_chapter_snapshot($chapter)
+{
+    if (!$chapter) return null;
+    return array(
+        'id' => (int) ($chapter['xid'] ?? 0),
+        'book_id' => (int) ($chapter['id'] ?? 0),
+        'title' => app_api_author_display_text($chapter['xtitle'] ?? ''),
+        'status' => (int) ($chapter['status'] ?? 0),
+        'content' => app_api_author_audit_body_summary($chapter['content'] ?? ''),
+        'author_say' => app_api_author_audit_body_summary(app_api_author_display_text($chapter['author_say'] ?? '')),
+        'words' => app_api_author_chapter_words($chapter['content'] ?? ''),
+    );
+}
+function app_api_author_audit_character_cards($cards)
+{
+    $summary = array();
+    foreach ((array) $cards as $card) {
+        if (!is_array($card)) continue;
+        $summary[] = array(
+            'name' => (string) ($card['name'] ?? ''),
+            'role' => (string) ($card['role'] ?? ''),
+            'description' => app_api_author_audit_body_summary($card['description'] ?? ''),
+            'avatar_present' => !empty($card['avatar']),
+        );
+    }
+    return $summary;
 }
 function app_api_author_can_write($uid)
 {
@@ -309,7 +393,7 @@ function app_api_author_character_rows($raw, $current)
     }
     return $rows;
 }
-function app_api_author_save_characters($uid, $bookId, $body, $isNew)
+function app_api_author_save_characters($uid, $bookId, $body, $isNew, $bookTitle = '')
 {
     global $dsql;
     if (!array_key_exists('characters', $body)) return;
@@ -323,6 +407,7 @@ function app_api_author_save_characters($uid, $bookId, $body, $isNew)
         app_api_author_error(503, '主角资料功能尚未升级，请稍后重试');
     }
     $current = $isNew ? array('revision' => 0, 'cards' => array()) : sh_book_characters_editor($dsql, (int) $bookId);
+    $beforeCards = app_api_author_audit_character_cards($current['cards'] ?? array());
     if (!$isNew) {
         $revision = $body['characters_revision'] ?? null;
         $validRevision = is_int($revision) && $revision >= 0;
@@ -348,6 +433,16 @@ function app_api_author_save_characters($uid, $bookId, $body, $isNew)
     } catch (ShBookCharacterEditException $error) {
         app_api_author_error(409, $error->getMessage());
     }
+    $saved = sh_book_characters_editor($dsql, (int) $bookId);
+    app_api_author_audit_queue(array(
+        'action' => $isNew ? 'author.character_cards.create' : 'author.character_cards.update',
+        'object_type' => 'character_cards', 'object_id' => (string) $bookId,
+        'object_label' => app_api_author_display_text($bookTitle),
+        'book_id' => (string) $bookId, 'book_label' => app_api_author_display_text($bookTitle),
+        'description' => $isNew ? '作者为新作品创建角色卡。' : '作者更新作品角色卡。',
+        'before' => $beforeCards,
+        'after' => app_api_author_audit_character_cards($saved['cards'] ?? array()),
+    ));
 }
 function app_api_author_preflight_characters($uid, $bookId, $body, $isNew)
 {
@@ -501,8 +596,19 @@ function app_api_author_save_book($uid)
         if ($coverPath !== '' && is_file(ROOT_PATH . $coverPath)) @unlink(ROOT_PATH . $coverPath);
         throw $error;
     }
-    app_api_author_save_characters($uid, $id, $body, $isNew);
-    return app_api_author_book_characters($id, app_api_author_book_card(app_api_author_owned_book($uid, $id), $member['sign']));
+    app_api_author_save_characters($uid, $id, $body, $isNew, $title);
+    $savedBook = app_api_author_owned_book($uid, $id);
+    app_api_author_audit_queue(array(
+        'action' => $isNew ? 'author.work.create' : 'author.work.update',
+        'object_type' => 'work', 'object_id' => (string) $id,
+        'object_label' => app_api_author_display_text($savedBook['title'] ?? $title),
+        'book_id' => (string) $id,
+        'book_label' => app_api_author_display_text($savedBook['title'] ?? $title),
+        'description' => $isNew ? '作者通过旧版 App 创建作品。' : '作者通过旧版 App 更新作品信息。',
+        'before' => $isNew ? null : app_api_author_audit_book_snapshot($book),
+        'after' => app_api_author_audit_book_snapshot($savedBook),
+    ));
+    return app_api_author_book_characters($id, app_api_author_book_card($savedBook, $member['sign']));
 }
 
 function app_api_author_book_delete()
@@ -540,6 +646,16 @@ function app_api_author_book_delete()
             where a.id=$id and c.uid=$uid and c.mcode=18", null, true);
         $deletedBook = $dsql->amd("delete from ay_content where id=$id and uid=$uid and mcode=18 limit 1", null, true);
         if ($deletedBook !== 1) app_api_author_error(409, '作品状态已变化，请刷新后重试');
+        $bookSnapshot = app_api_author_audit_book_snapshot($book);
+        $bookLabel = app_api_author_display_text($book['title'] ?? '');
+        app_api_author_audit_queue(array(
+            'action' => 'author.work.delete', 'object_type' => 'work',
+            'object_id' => (string) $id, 'object_label' => $bookLabel,
+            'book_id' => (string) $id, 'book_label' => $bookLabel,
+            'description' => '作者通过旧版 App 删除作品。',
+            'before' => $bookSnapshot, 'after' => null,
+            'detail' => array('deleted_chapters' => (int) $deletedChapters),
+        ));
         return array('book_id' => $id, 'deleted' => true, 'deleted_chapters' => (int) $deletedChapters);
     }, true);
 }
@@ -646,6 +762,7 @@ function app_api_author_save_chapter($uid)
         app_api_author_error(409, '草稿已在其他设备更新，请同步后再提交');
     }
     $chapter = $xid ? app_api_author_owned_chapter($uid, $id, $xid, true) : array();
+    $chapterBefore = $xid ? app_api_author_audit_chapter_snapshot($chapter) : null;
     $title = app_api_author_string($body['title'] ?? null, '章节标题', 100);
     $content = app_api_author_string($body['content'] ?? null, '章节正文', 50000, true, true);
     $say = app_api_author_string($body['author_say'] ?? app_api_author_display_text($chapter['author_say'] ?? ''), '作者的话', 500, false, true);
@@ -727,6 +844,16 @@ function app_api_author_save_chapter($uid)
             app_api_author_error(409, '草稿已在其他设备更新，请同步后再提交');
         }
     }
+    $bookLabel = app_api_author_display_text($book['title'] ?? '');
+    app_api_author_audit_queue(array(
+        'action' => $isNewChapter ? 'author.chapter.create' : 'author.chapter.update',
+        'object_type' => 'chapter', 'object_id' => (string) $xid,
+        'object_label' => app_api_author_display_text($saved['xtitle'] ?? $title),
+        'book_id' => (string) $id, 'book_label' => $bookLabel,
+        'description' => $isNewChapter ? '作者通过旧版 App 创建章节。' : '作者通过旧版 App 更新章节。',
+        'before' => $chapterBefore,
+        'after' => app_api_author_audit_chapter_snapshot($saved),
+    ));
     return app_api_author_chapter_detail($saved);
 }
 function app_api_author_chapter_delete()
@@ -745,10 +872,14 @@ function app_api_author_chapter_delete()
         $idSql = implode(',', $ids);
         app_api_author_can_write($uid);
         $book = app_api_author_owned_book($uid, $id, true);
-        $rows = app_api_author_query("select a.xid,a.content,a.status from ay_article a inner join ay_content c on c.id=a.id where a.id=$id and a.xid in($idSql) and c.uid=$uid for update");
+        $rows = app_api_author_query("select a.xid,a.id,a.xtitle,a.content,a.author_say,a.status from ay_article a inner join ay_content c on c.id=a.id where a.id=$id and a.xid in($idSql) and c.uid=$uid for update");
         if ($rows->num_rows !== count($ids)) { $rows->free(); app_api_author_error(404, '章节不存在或无权访问'); }
         $removedWords = 0;
-        while ($row = $rows->fetch_assoc()) if ((int) $row['status'] !== 4) $removedWords += app_api_author_chapter_words($row['content']) ?? 0;
+        $chapterSnapshots = array();
+        while ($row = $rows->fetch_assoc()) {
+            $chapterSnapshots[] = $row;
+            if ((int) $row['status'] !== 4) $removedWords += app_api_author_chapter_words($row['content']) ?? 0;
+        }
         $rows->free();
         $deleted = $dsql->amd("delete a from ay_article a inner join ay_content c on c.id=a.id where a.id=$id and a.xid in($idSql) and c.uid=$uid", null, true);
         if ($deleted !== count($ids)) app_api_author_error(409, '章节状态已变化，请刷新后重试');
@@ -756,6 +887,17 @@ function app_api_author_chapter_delete()
         $bookWords = app_api_author_book_words($uid, $id, (int) ($book['subscode'] ?? 0) - $removedWords);
         $now = get_datetime();
         $dsql->amd("update ay_content set subscode=$bookWords,update_time='$now' where id=$id and uid=$uid limit 1", null, true);
+        $bookLabel = app_api_author_display_text($book['title'] ?? '');
+        foreach ($chapterSnapshots as $chapterSnapshot) {
+            $chapterLabel = app_api_author_display_text($chapterSnapshot['xtitle'] ?? '');
+            app_api_author_audit_queue(array(
+                'action' => 'author.chapter.delete', 'object_type' => 'chapter',
+                'object_id' => (string) $chapterSnapshot['xid'], 'object_label' => $chapterLabel,
+                'book_id' => (string) $id, 'book_label' => $bookLabel,
+                'description' => '作者通过旧版 App 删除章节。',
+                'before' => app_api_author_audit_chapter_snapshot($chapterSnapshot), 'after' => null,
+            ));
+        }
         return array('deleted' => $deleted, 'book_id' => $id);
     }, true);
 }

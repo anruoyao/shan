@@ -45,7 +45,7 @@ function app_api_member_profile(): void
             if ($nickname === null && $avatar === null) {
                 app_api_fail(422, '请填写昵称或选择头像。');
             }
-            $profile = sh_member_profile_update($id, $ucode, $nickname, $avatar);
+            $profile = sh_member_profile_update($id, $ucode, $nickname, $avatar, 'legacy_member_app');
         }
     } catch (ShMemberProfileException $error) {
         app_api_fail($error->getCode(), $error->getMessage());

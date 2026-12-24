@@ -1,6 +1,7 @@
 <?php
 global $uid,$my,$page,$QUERY_STRING_ARR,$is4wap;
 require_once dirname(__DIR__,2).'/book-contract-state.fun.php';
+require_once __DIR__.'/author-audit.fun.php';
 $x=$_SERVER['QUERY_STRING'] ?? '';
 $memberPath=ltrim(defined('P') && P ? P : explode('&',$x,2)[0],'/');
 if(strpos($memberPath,'member/')!==0){
@@ -260,6 +261,17 @@ function author_draft_find($uid,$draftId){
     return $dsql->one("select $fields from $table where uid=$uid and id=$draftId limit 1",1);
 }
 
+function author_draft_audit_summary($draft){
+    if(!is_array($draft) || !$draft) return null;
+    $content=(string)($draft['content'] ?? '');
+    return array(
+        'id'=>(int)($draft['id'] ?? 0),'book_id'=>(int)($draft['book_id'] ?? 0),
+        'xid'=>(int)($draft['xid'] ?? 0),'title'=>(string)($draft['title'] ?? ''),
+        'revision'=>(int)($draft['revision'] ?? 0),'content_bytes'=>strlen($content),
+        'content_sha256'=>hash('sha256',$content)
+    );
+}
+
 function author_draft_set_muted($uid,$bookId,$draftId,$muted){
     global $dsql;
     $uid=author_object_id($uid); $bookId=author_object_id($bookId); $draftId=author_object_id($draftId);
@@ -278,7 +290,37 @@ function author_draft_delete($uid,$draftId){
     global $dsql;
     $uid=author_object_id($uid); $draftId=author_object_id($draftId);
     $table=$draftId?author_draft_table($draftId):null;
-    return $uid && $table?$dsql->amd("delete from $table where uid=$uid and id=$draftId limit 1"):false;
+    if(!$uid || !$table) return false;
+    $before=null;
+    try{
+        $before=author_draft_find($uid,$draftId);
+    }catch(Throwable $exception){
+        error_log('作者草稿删除前审计快照读取失败：'.$exception->getMessage());
+    }
+    $deleted=$dsql->amd("delete from $table where uid=$uid and id=$draftId limit 1");
+    if($deleted && $before){
+        sh_author_audit_append(array(
+            'action'=>'author.draft.delete','object_type'=>'draft','object_id'=>(string)$before['id'],
+            'object_label'=>(string)$before['title'],'book_id'=>(string)$before['book_id'],
+            'description'=>'作者删除写作草稿。','before'=>author_draft_audit_summary($before),'after'=>null
+        ));
+    }
+    return $deleted;
+}
+
+function author_draft_submitted_snapshot($uid,$bookId,$draftId,$createKey=''){
+    global $dsql;
+    $uid=author_object_id($uid); $bookId=author_object_id($bookId); $draftId=author_object_id($draftId);
+    if(!$uid || !$bookId) return null;
+    try{
+        if($draftId) return author_draft_find($uid,$draftId);
+        if(!author_draft_create_key_valid($createKey) || !author_draft_picker_ready()) return null;
+        $sqlKey=author_sql_text($createKey);
+        return $dsql->one("select id,book_id,0 as xid,title,content,author_say,revision,picker_muted from ay_author_chapter_draft where uid=$uid and book_id=$bookId and create_key=$sqlKey limit 1",1);
+    }catch(Throwable $exception){
+        error_log('作者草稿提交前审计快照读取失败：'.$exception->getMessage());
+        return null;
+    }
 }
 
 function author_draft_delete_for_chapter($uid,$bookId,$xid){
@@ -2221,12 +2263,26 @@ function author_delete_works($uid,$id,$all){
 		http_response_code(404);
 		return false;
 	}
-	$books=$dsql->query("select id from ay_content where $scope for update");
+		$books=$dsql->query("select id,title,mcode,scode,status,subtitle,tags,author,left(content,200) as content_preview,length(content) as content_bytes,sha2(content,256) as content_sha256,left(description,200) as description_preview,length(description) as description_bytes,sha2(description,256) as description_sha256 from ay_content where $scope for update");
 	$bookIds=array();
+	$bookSnapshots=array();
 	if(is_object($books) && method_exists($books,'fetch_assoc')){
 		while($book=$books->fetch_assoc()){
 			$bookId=author_object_id($book['id'] ?? 0);
-			if($bookId) $bookIds[$bookId]=$bookId;
+			if($bookId){
+				$bookIds[$bookId]=$bookId;
+				$bookSnapshots[$bookId]=array(
+					'id'=>$bookId,'title'=>(string)($book['title'] ?? ''),'mcode'=>(int)($book['mcode'] ?? 0),
+					'scode'=>(int)($book['scode'] ?? 0),'status'=>(int)($book['status'] ?? 0),
+					'subtitle'=>(string)($book['subtitle'] ?? ''),'tags'=>(string)($book['tags'] ?? ''),
+					'author'=>(string)($book['author'] ?? ''),'content_preview'=>(string)($book['content_preview'] ?? ''),
+					'content_bytes'=>(int)($book['content_bytes'] ?? 0),
+					'content_sha256'=>(string)($book['content_sha256'] ?? ''),
+					'description_preview'=>(string)($book['description_preview'] ?? ''),
+					'description_bytes'=>(int)($book['description_bytes'] ?? 0),
+					'description_sha256'=>(string)($book['description_sha256'] ?? '')
+				);
+			}
 		}
 	}
 	$expected=count($bookIds);
@@ -2237,6 +2293,34 @@ function author_delete_works($uid,$id,$all){
 		return false;
 	}
 	$idSql=implode(',',array_values($bookIds));
+	$chapterSnapshotOk=true;
+	try{
+		$articles=$dsql->query("SHOW TABLES LIKE 'ay_article'");
+		if($articles->num_rows){
+			$chapterRows=$dsql->query("select a.id,a.xid,a.xtitle,a.status,a.author_say,length(a.content) as content_bytes,sha2(a.content,256) as content_sha256 from ay_article a inner join ay_content c on c.id=a.id where c.uid=$uid and a.id in ($idSql) order by a.id,a.xid");
+			while($chapter=$chapterRows->fetch_assoc()){
+				$bookId=(int)$chapter['id'];
+				if(isset($bookSnapshots[$bookId])){
+					if(!isset($bookSnapshots[$bookId]['chapters'])) $bookSnapshots[$bookId]['chapters']=array();
+					$bookSnapshots[$bookId]['chapters'][]=array(
+						'xid'=>(int)$chapter['xid'],'title'=>(string)$chapter['xtitle'],'status'=>(int)($chapter['status'] ?? 0),
+						'author_say'=>(string)($chapter['author_say'] ?? ''),'content_bytes'=>(int)($chapter['content_bytes'] ?? 0),
+						'content_sha256'=>(string)($chapter['content_sha256'] ?? '')
+					);
+				}
+			}
+			$chapterRows->free();
+		}
+		$articles->free();
+	}catch(Throwable $exception){
+		$chapterSnapshotOk=false;
+		error_log('作者作品删除前章节审计快照读取失败：'.$exception->getMessage());
+	}
+	if(!$chapterSnapshotOk){
+		$dsql->query('ROLLBACK');
+		http_response_code(503);
+		return false;
+	}
 	// 与签约申请共用会员锁顺序，并在同一 master 事务内核验全部历史合同。
 	$contractStates=author_work_contract_states($uid,$bookIds,(int)($memberRow['sign'] ?? 0),true);
 	$protected=array();
@@ -2261,6 +2345,13 @@ function author_delete_works($uid,$id,$all){
 		return false;
 	}
 	$dsql->query('COMMIT');
+	foreach($bookSnapshots as $bookId=>$snapshot){
+		sh_author_audit_append(array(
+			'action'=>'author.work.delete','object_type'=>'work','object_id'=>(string)$bookId,
+			'object_label'=>$snapshot['title'],'book_id'=>(string)$bookId,'book_label'=>(string)$snapshot['title'],
+			'description'=>'作者删除作品。','before'=>$snapshot,'after'=>null
+		));
+	}
 	return $deleted;
 }
 
@@ -2928,6 +3019,9 @@ function yc_fun(){
 function yc_add_fun($uid,$book){
     global $dsql;
     require_once dirname(__DIR__,2).'/site-notice.fun.php';
+    $auditWrite=null;
+    $draftDeleteSnapshot=null;
+    $draftDeleted=false;
     $title=trim(strip_tags(author_post_text('yctitle')));
     $content=str_replace(array('script','iframe','href','src'),'',author_post_text('yccontent'));
     $coverFile=$_FILES['ycico'] ?? null;
@@ -2965,7 +3059,8 @@ function yc_add_fun($uid,$book){
             $publishAt=$scheduled->format('Y-m-d H:i:s');
         }
         // MyISAM 不支持事务回滚。预约入队前，章节不可审核或公开。
-		$status=$publishAt!==''?4:($bookSigned?1:2);
+        $status=$publishAt!==''?4:($bookSigned?1:2);
+        $effectiveStatus=$status;
         $authorSay=trim(strip_tags(author_post_text('author_say')));
         $authorSay=str_replace(array("'",'"'),'',$authorSay);
         $sqlAuthorSay=author_sql_text(mb_substr($authorSay,0,500,'UTF-8'));
@@ -2999,6 +3094,7 @@ function yc_add_fun($uid,$book){
                 $dsql->query('ROLLBACK');
                 sh_site_notice_error('预约发布失败，请删除未完成的章节后重试！',-1,3);
             }
+            $effectiveStatus=$appointmentStatus;
         }
         $monthly=explode(',',(string)($book['num_zs_month'] ?? ''));
         $month=date('Y-m');
@@ -3007,7 +3103,18 @@ function yc_add_fun($uid,$book){
         $bookWords=author_locked_book_word_count($uid,$bookId,(int)($book['subscode'] ?? 0));
         $dsql->amd("update ay_content set subscode=$bookWords where id=$bookId and uid=$uid limit 1");
         $url=author_book_url('yc_chapter',$bookId);
-        author_draft_delete_submitted($uid,$bookId,author_object_id($_POST['draft_id'] ?? null),author_post_text('draft_create_key'));
+        $submittedDraftId=author_object_id($_POST['draft_id'] ?? null);
+        $submittedDraftKey=author_post_text('draft_create_key');
+        $draftDeleteSnapshot=author_draft_submitted_snapshot($uid,$bookId,$submittedDraftId,$submittedDraftKey);
+        $draftDeleted=author_draft_delete_submitted($uid,$bookId,$submittedDraftId,$submittedDraftKey);
+		$auditWrite=array(
+			'action'=>'author.chapter.create','object_type'=>'chapter','object_id'=>(string)$xid,
+			'object_label'=>$title,'book_id'=>(string)$bookId,'book_label'=>(string)($book['title'] ?? ''),
+			'description'=>'作者发布章节。','before'=>null,
+            'after'=>array('xid'=>(int)$xid,'title'=>$title,'status'=>(int)$effectiveStatus,
+				'content'=>sh_author_audit_content_summary($content),'author_say'=>sh_author_audit_content_summary($authorSay),
+				'scheduled_at'=>$publishAt!==''?$publishAt:null)
+        );
     }else{
         $category=$dsql->one("select scode from ay_content_sort where pcode=$scode order by sorting asc limit 1",1);
         $scode=(int)($category['scode'] ?? $scode);
@@ -3039,6 +3146,15 @@ function yc_add_fun($uid,$book){
             sh_site_notice_error('发布失败！',-1,3);
         }
         $newBookId=(int)$dsql->insertId();
+        $auditWrite=array(
+			'action'=>'author.work.create','object_type'=>'work','object_id'=>(string)$newBookId,
+			'object_label'=>$title,'book_id'=>(string)$newBookId,'book_label'=>$title,
+			'description'=>'作者发布作品。','before'=>null,
+			'after'=>array('id'=>$newBookId,'title'=>$title,'scode'=>$scode,'mcode'=>$mcode,'status'=>2,
+				'subtitle'=>author_post_text('ycsubtitle'),'tags'=>$tags,
+				'content'=>sh_author_audit_content_summary($mcode===18?'':$content),
+				'description'=>sh_author_audit_content_summary($description))
+        );
         if($mcode===18 && isset($_POST['character_editor'])){
             require_once ROOT_PATH.'/include/book-characters.fun.php';
             try {
@@ -3062,12 +3178,37 @@ function yc_add_fun($uid,$book){
     }
     $dsql->amd("update ay_member set sign=1 where ucode=$uid and sign=0 limit 1");
     $dsql->query('COMMIT');
+    if($auditWrite) sh_author_audit_append($auditWrite);
+    if($draftDeleted && $draftDeleteSnapshot){
+        sh_author_audit_append(array(
+            'action'=>'author.draft.consume','object_type'=>'draft','object_id'=>(string)$draftDeleteSnapshot['id'],
+            'object_label'=>(string)$draftDeleteSnapshot['title'],'book_id'=>(string)$draftDeleteSnapshot['book_id'],
+            'book_label'=>(string)($book['title'] ?? ''),'description'=>'发布章节后删除已提交草稿。',
+            'before'=>author_draft_audit_summary($draftDeleteSnapshot),'after'=>null
+        ));
+    }
+    if(isset($newBookId) && isset($mcode) && $mcode===18 && isset($_POST['character_editor'])){
+        try{
+            $characterRow=$dsql->one("select cards from ay_book_characters where book_id=$newBookId limit 1",1);
+            $characters=sh_book_characters_decode($characterRow['cards'] ?? '',$newBookId);
+            if($characters){
+                sh_author_audit_append(array(
+                    'action'=>'author.character_cards.create','object_type'=>'character_cards','object_id'=>(string)$newBookId,
+                    'object_label'=>$title,'book_id'=>(string)$newBookId,'book_label'=>$title,
+                    'description'=>'随新作品创建角色卡。','before'=>null,'after'=>$characters
+                ));
+            }
+        }catch(Throwable $exception){
+            error_log('作者新作品角色卡审计快照读取失败：'.$exception->getMessage());
+        }
+    }
     sh_site_notice_success('发布成功！',$url,3);
 }
 
 function yc_edit_fun($uid,$book,$chapter){
     global $dsql;
     require_once dirname(__DIR__,2).'/site-notice.fun.php';
+    $auditEvent=null;
     $bookId=(int)$book['id'];
     $title=trim(strip_tags(author_post_text('yctitle')));
     $content=str_replace(array('script','iframe','href','src'),'',author_post_text('yccontent'));
@@ -3148,12 +3289,43 @@ function yc_edit_fun($uid,$book,$chapter){
         $ok=sh_chapter_write_after_appointment_cleanup($dsql,$xid,"update $updateFrom
             set a.xtitle=$sqlTitle,a.content=$sqlContent,a.author_say=$sqlAuthorSay,{$publication}{$updated}a.status=$status,a.pmk=0,a.wmk=0,a.ts=0,a.errid=0,a.cjid=0$scheduleSet
             where $target");
-        if(!$ok && !$dsql->query("select a.xid from $updateFrom where $target")->fetch_assoc()){
-            $dsql->query('ROLLBACK');
-            sh_site_notice_error('章节不能修改，请检查预约发布状态！',-1,3);
+        $writeVerified=(bool)$ok;
+        if(!$ok){
+            if(!$dsql->query("select a.xid from $updateFrom where $target")->fetch_assoc()){
+                $dsql->query('ROLLBACK');
+                sh_site_notice_error('章节不能修改，请检查预约发布状态！',-1,3);
+            }
+            try{
+                $writeVerified=(bool)$dsql->query("select a.xid from ay_article a inner join ay_content c on c.id=a.id
+                    where a.xid=$xid and a.id=$bookId and c.uid=$uid and a.xtitle=$sqlTitle and a.content=$sqlContent and a.author_say=$sqlAuthorSay limit 1")->fetch_assoc();
+            }catch(Throwable $exception){
+                error_log('作者章节保存成功性审计核验失败：'.$exception->getMessage());
+            }
         }
         $bookWords=author_locked_book_word_count($uid,$bookId,(int)($book['subscode'] ?? 0));
         $dsql->amd("update ay_content set subscode=$bookWords where id=$bookId and uid=$uid limit 1");
+        $chapterAfter=null;
+        try{
+            $chapterAfter=$dsql->one("select xid,xtitle,status from ay_article where xid=$xid and id=$bookId limit 1",1);
+        }catch(Throwable $exception){
+            error_log('作者章节保存后审计快照读取失败：'.$exception->getMessage());
+        }
+        if($writeVerified){
+            $auditEvent=array(
+                'action'=>'author.chapter.update','object_type'=>'chapter','object_id'=>(string)$xid,
+                'object_label'=>$title,'book_id'=>(string)$bookId,'book_label'=>(string)($book['title'] ?? ''),
+                'description'=>'作者修改章节。',
+				'before'=>array('xid'=>(int)$chapter['xid'],'title'=>(string)$chapter['xtitle'],'status'=>(int)$chapter['status'],
+					'content'=>sh_author_audit_content_summary($chapter['content'] ?? ''),
+					'author_say'=>sh_author_audit_content_summary($chapter['author_say'] ?? ''),
+					'scheduled_at'=>(string)($chapter['scheduled_at'] ?? '')),
+				'after'=>array('xid'=>(int)($chapterAfter['xid'] ?? $xid),'title'=>(string)($chapterAfter['xtitle'] ?? $title),
+					'status'=>isset($chapterAfter['status'])?(int)$chapterAfter['status']:null,
+					'content'=>sh_author_audit_content_summary($content),
+					'author_say'=>sh_author_audit_content_summary($authorSay),
+                    'scheduled_at'=>$scheduleSubmitted?(string)$newSchedule:(string)($chapter['scheduled_at'] ?? ''))
+            );
+        }
         $url=author_book_url('yc_chapter',$bookId);
     }else{
         $category=$dsql->one("select scode from ay_content_sort where pcode=$scode order by sorting asc limit 1",1);
@@ -3174,9 +3346,42 @@ function yc_edit_fun($uid,$book,$chapter){
         }
         $ok=$dsql->amd("update ay_content set scode=$scode,title=$sqlTitle,content=$sqlContent,status=2,subtitle=$sqlSubtitle,description=$sqlDescription,tags=$sqlTags,update_time='$time'
             where id=$bookId and uid=$uid limit 1");
+        $writeVerified=(bool)$ok;
+        if(!$ok){
+            try{
+                $writeVerified=(bool)$dsql->query("select id from ay_content where id=$bookId and uid=$uid and scode=$scode and title=$sqlTitle and content=$sqlContent
+                    and subtitle=$sqlSubtitle and description=$sqlDescription and tags=$sqlTags and status=2 limit 1")->fetch_assoc();
+            }catch(Throwable $exception){
+                error_log('作者作品保存成功性审计核验失败：'.$exception->getMessage());
+            }
+        }
+        $bookAfter=null;
+        try{
+			$bookAfter=$dsql->one("select id,title,scode,status,subtitle,tags,content,description from ay_content where id=$bookId and uid=$uid limit 1",1);
+        }catch(Throwable $exception){
+            error_log('作者作品保存后审计快照读取失败：'.$exception->getMessage());
+        }
+        if($writeVerified){
+            $auditEvent=array(
+				'action'=>'author.work.update','object_type'=>'work','object_id'=>(string)$bookId,
+				'object_label'=>(string)($bookAfter['title'] ?? $title),'book_id'=>(string)$bookId,
+				'book_label'=>(string)($bookAfter['title'] ?? $title),
+                'description'=>'作者修改作品信息。',
+				'before'=>array('id'=>$bookId,'title'=>(string)$book['title'],'scode'=>(int)$book['scode'],'status'=>(int)$book['status'],
+					'subtitle'=>(string)($book['subtitle'] ?? ''),'tags'=>(string)($book['tags'] ?? ''),
+					'content'=>sh_author_audit_content_summary($book['content'] ?? ''),
+					'description'=>sh_author_audit_content_summary($book['description'] ?? '')),
+				'after'=>array('id'=>(int)($bookAfter['id'] ?? $bookId),'title'=>(string)($bookAfter['title'] ?? $title),
+					'scode'=>(int)($bookAfter['scode'] ?? $scode),'status'=>isset($bookAfter['status'])?(int)$bookAfter['status']:2,
+					'subtitle'=>(string)($bookAfter['subtitle'] ?? author_post_text('ycsubtitle')),'tags'=>(string)($bookAfter['tags'] ?? $tags),
+					'content'=>sh_author_audit_content_summary($bookAfter['content'] ?? $content),
+					'description'=>sh_author_audit_content_summary($bookAfter['description'] ?? $description))
+            );
+        }
         $url=pbcode('member','yc');
     }
     $dsql->query('COMMIT');
+    if($auditEvent) sh_author_audit_append($auditEvent);
     sh_site_notice_success('修改成功！',$url,3);
 }
 function vip_fun(){

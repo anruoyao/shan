@@ -1,0 +1,52 @@
+name: shan-admin-v2-test
+
+services:
+  admin-v2-db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in admin-v2-api/.env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-shan_admin_v2_test}
+      MYSQL_USER: ${MYSQL_USER:?set MYSQL_USER in admin-v2-api/.env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in admin-v2-api/.env}
+      SHAN_ARCHIVE_PASSWORD: ${ADMIN_V2_ARCHIVE_DB_PASSWORD:?set a separate archive password}
+      SHAN_LEGACY_AUDIT_PASSWORD: ${ADMIN_V2_AUDIT_DB_PASSWORD:?set a separate legacy audit writer password}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${ADMIN_V2_DB_PORT:-13306}:3306"
+    volumes:
+      - shan_admin_v2_mysql_data:/var/lib/mysql
+      - ./database/001_admin_v2.sql:/docker-entrypoint-initdb.d/001_admin_v2.sql:ro
+      - ./database/002_test_grants.sh:/docker-entrypoint-initdb.d/002_test_grants.sh:ro
+      - ./database/003_legacy_fixture.sql:/docker-entrypoint-initdb.d/003_legacy_fixture.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  admin-v2-retention:
+    build:
+      context: .
+      dockerfile: Dockerfile.retention
+    restart: unless-stopped
+    depends_on:
+      admin-v2-db:
+        condition: service_healthy
+    user: "${ADMIN_V2_OPERATOR_UID:-0}:${ADMIN_V2_OPERATOR_GID:-0}"
+    environment:
+      ADMIN_V2_ARCHIVE_DSN: "mysql:host=admin-v2-db;dbname=${MYSQL_DATABASE:-shan_admin_v2_test};charset=utf8mb4"
+      ADMIN_V2_ARCHIVE_DB_USER: shan_v2_archivist
+      ADMIN_V2_ARCHIVE_DB_PASSWORD: ${ADMIN_V2_ARCHIVE_DB_PASSWORD:?set a separate archive password}
+      ADMIN_V2_ARCHIVE_DIR: /archives
+      ADMIN_V2_RETENTION_INTERVAL: ${ADMIN_V2_RETENTION_INTERVAL:-3600}
+      TZ: UTC
+    volumes:
+      - ./var/audit-archives:/archives
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+
+volumes:
+  shan_admin_v2_mysql_data:

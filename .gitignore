@@ -15,6 +15,7 @@
 /__dev_router.php
 .env
 .env.*
+!.env.example
 *.pem
 !core/cacert.pem
 *.key
@@ -31,6 +32,8 @@
 /baiduapi/lib/1b585f5dbf750c557dece959401a7b73
 /baiduapi/lib/ce806917ed5a9613d4ca1507ec25c343
 /node_modules/
+/.pnpm-store/
+/admin-v2-api/var/
 /.claude/
 *.log
 *.sql.gz

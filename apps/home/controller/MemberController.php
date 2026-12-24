@@ -470,7 +470,7 @@ class MemberController extends Controller
             }
             author_require_csrf();
             try {
-                $member=$primaryRow("select autologin from ay_member where id=$memberId and ucode=$uid limit 1");
+                $member=$primaryRow("select autologin,useremail,usermobile from ay_member where id=$memberId and ucode=$uid limit 1");
             } catch (\Throwable $exception) {
                 error_log('member security identity read failed: '.$exception->getMessage());
                 http_response_code(503);
@@ -575,6 +575,35 @@ class MemberController extends Controller
                 }
                 if (!$dsql->amd('update ay_member set '.implode(',',$set)." where id=$memberId and ucode=$uid limit 1")) {
                     sh_site_notice_error('安全设置保存失败，请稍后再试。',-1,3,pbcode('member','umodify'));
+                }
+                $auditChangedFields=array();
+                $auditBefore=array();
+                $auditAfter=array();
+                if ((string)($member['useremail']??'')!==$useremail) {
+                    $auditChangedFields[]='useremail';
+                    $auditBefore['useremail_configured']=(string)($member['useremail']??'')!=='';
+                    $auditAfter['useremail_configured']=$useremail!=='';
+                }
+                if ((string)($member['usermobile']??'')!==$usermobile) {
+                    $auditChangedFields[]='usermobile';
+                    $auditBefore['usermobile_configured']=(string)($member['usermobile']??'')!=='';
+                    $auditAfter['usermobile_configured']=$usermobile!=='';
+                }
+                if ($password!=='') {
+                    $auditChangedFields[]='password';
+                    $auditBefore['password_changed']=false;
+                    $auditAfter['password_changed']=true;
+                }
+                if ($auditChangedFields) {
+                    sh_member_profile_audit_append(
+                        $memberId,
+                        $uid,
+                        'legacy_member_web',
+                        'member.security.update',
+                        $auditBefore,
+                        $auditAfter,
+                        $auditChangedFields,
+                    );
                 }
                 sh_site_notice_success('安全设置已保存！',pbcode('member','umodify'),2);
             }
@@ -893,12 +922,39 @@ class MemberController extends Controller
             http_response_code(409);
             json(0,'草稿页面版本已过期，请刷新后继续写作');
         }
+        $draftBefore=null;
+        $draftBeforeKnown=false;
+        try{
+            if($draftId){
+                $draftBefore=author_draft_find($uid,$draftId);
+            }elseif($createKey!==''){
+                $draftRow=$dsql->one("select id from ay_author_chapter_draft where uid=$uid and book_id=$bookId and create_key=".author_sql_text($createKey)." limit 1",1);
+                if($draftRow) $draftBefore=author_draft_find($uid,(int)$draftRow['id']);
+            }else{
+                $draftRow=$dsql->one("select id from ay_author_draft where uid=$uid and book_id=$bookId and xid=$draftXid limit 1",1);
+                if($draftRow) $draftBefore=author_draft_find($uid,(int)$draftRow['id']);
+            }
+            $draftBeforeKnown=true;
+        }catch(\Throwable $exception){
+            error_log('作者草稿保存前审计快照读取失败：'.$exception->getMessage());
+        }
         $saved=author_draft_save($uid,$bookId,$draftXid,author_post_text('title'),author_post_text('content'),author_post_text('author_say'),$draftId,$createKey,$expectedRevision);
         if(!$saved){
             http_response_code($expectedRevision!==null && ($draftId || $createKey!=='')?409:400);
             json(0,$expectedRevision!==null && ($draftId || $createKey!=='')?'草稿已在其他设备更新，请重新打开后继续写作':($draftId?'草稿保存失败，请确认草稿仍存在并检查标题和正文':'草稿保存失败，请检查标题和正文'));
         }
         $savedDraft=author_draft_find($uid,$saved);
+        if($savedDraft){
+            sh_author_audit_append(array(
+                'action'=>$draftBeforeKnown?($draftBefore?'author.draft.update':'author.draft.create'):'author.draft.save',
+                'object_type'=>'draft','object_id'=>(string)$saved,
+                'object_label'=>(string)($savedDraft['title'] ?? ''),'book_id'=>(string)$bookId,'book_label'=>(string)($book['title'] ?? ''),
+                'description'=>$draftBeforeKnown?($draftBefore?'作者保存写作草稿。':'作者创建写作草稿。'):'作者保存写作草稿。',
+                'before'=>author_draft_audit_summary($draftBefore),'after'=>author_draft_audit_summary($savedDraft)
+            ));
+        }else{
+            error_log('作者草稿保存成功性审计核验失败：保存后未能读取草稿记录。');
+        }
         json(1,array('message'=>'草稿已保存','saved_at'=>get_datetime(),'id'=>$saved,'revision'=>(int)($savedDraft['revision'] ?? 0)));
     }
 
@@ -925,10 +981,29 @@ class MemberController extends Controller
             sh_site_notice_error('草稿提醒参数有误。',pbcode('member','drafts'),3);
         }
         author_require_book($uid,$bookId);
+        $draftBefore=null;
+        try{
+            $draftBefore=author_draft_find($uid,$draftId);
+        }catch(\Throwable $exception){
+            error_log('作者草稿提醒审计快照读取失败：'.$exception->getMessage());
+        }
         if(!author_draft_set_muted($uid,$bookId,$draftId,$muted==='1')){
             http_response_code(404);
             sh_site_notice_error('草稿不存在或无法更新提醒。',pbcode('member','drafts'),3);
         }
+        $draftAfter=null;
+        try{
+            $draftAfter=author_draft_find($uid,$draftId);
+        }catch(\Throwable $exception){
+            error_log('作者草稿提醒审计快照读取失败：'.$exception->getMessage());
+        }
+        sh_author_audit_append(array(
+            'action'=>'author.draft.reminder','object_type'=>'draft','object_id'=>(string)$draftId,
+            'object_label'=>(string)($draftAfter['title'] ?? ''),'book_id'=>(string)$bookId,
+            'description'=>'作者更新草稿提醒设置。',
+            'before'=>is_array($draftBefore)?array('id'=>$draftId,'picker_muted'=>(int)($draftBefore['picker_muted'] ?? 0)):null,
+            'after'=>array('id'=>$draftId,'picker_muted'=>$muted==='1'?1:0)
+        ));
         if(is_ajax()) json(1,array('muted'=>$muted==='1'));
         sh_site_notice_success($muted==='1'?'已关闭草稿提醒':'已恢复草稿提醒',pbcode('member','drafts'),1);
     }
@@ -1024,6 +1099,12 @@ class MemberController extends Controller
             sh_site_notice_error('角色卡暂不可用，请稍后重试。',$back,3);
         }
         $dsql->query('START TRANSACTION');
+        $charactersBefore=null;
+        try{
+            $charactersBefore=sh_book_characters_editor($dsql,$bookId);
+        }catch(\Throwable $exception){
+            error_log('作者角色卡保存前审计快照读取失败：'.$exception->getMessage());
+        }
         try {
             sh_book_characters_save($dsql,$bookId,$uid,$_POST,$_FILES['character_avatar'] ?? array());
         } catch (\ShBookCharacterEditException $exception) {
@@ -1032,6 +1113,40 @@ class MemberController extends Controller
         } catch (\Throwable $exception) {
             $dsql->query('ROLLBACK');
             sh_site_notice_error('角色卡保存失败，请稍后重试。',$back,3);
+        }
+        $charactersAfter=null;
+        try{
+            $charactersAfter=sh_book_characters_editor($dsql,$bookId);
+        }catch(\Throwable $exception){
+            error_log('作者角色卡保存后审计快照读取失败：'.$exception->getMessage());
+        }
+        if(is_array($charactersAfter)){
+            sh_author_audit_append(array(
+                'action'=>'author.character_cards.save','object_type'=>'character_cards','object_id'=>(string)$bookId,
+                'object_label'=>(string)($book['title'] ?? ''),'book_id'=>(string)$bookId,'book_label'=>(string)($book['title'] ?? ''),
+                'description'=>'作者保存作品角色卡。','before'=>is_array($charactersBefore)?$charactersBefore['cards']:null,'after'=>$charactersAfter['cards'],
+                'detail'=>array('revision_before'=>(int)($charactersBefore['revision'] ?? 0),'revision_after'=>(int)$charactersAfter['revision'])
+            ));
+            if(is_array($charactersBefore)){
+                $remainingNames=array();
+                foreach($charactersAfter['cards'] as $card){
+                    $name=(string)($card['name'] ?? '');
+                    if($name!=='') $remainingNames[$name]=($remainingNames[$name] ?? 0)+1;
+                }
+                foreach($charactersBefore['cards'] as $card){
+                    $name=(string)($card['name'] ?? '');
+                    if($name!=='' && !empty($remainingNames[$name])){
+                        $remainingNames[$name]--;
+                        continue;
+                    }
+                    sh_author_audit_append(array(
+                        'action'=>'author.character_card.delete','object_type'=>'character_card',
+                        'object_id'=>$bookId.':'.substr(hash('sha256',$name),0,24),'object_label'=>$name,
+                        'book_id'=>(string)$bookId,'book_label'=>(string)($book['title'] ?? ''),
+                        'description'=>'作者从角色卡列表删除角色。','before'=>$card,'after'=>null
+                    ));
+                }
+            }
         }
         sh_site_notice_success('角色卡已保存。',$back,1);
     }
@@ -1076,11 +1191,17 @@ class MemberController extends Controller
         $dsql->query('START TRANSACTION');
         $book=author_require_book($uid,$page,true);
         $bookId=(int)$book['id'];
-        $chapters=$dsql->query("select a.xid,a.content from ay_article a inner join ay_content c on c.id=a.id where a.id=$bookId and a.xid in ($xidSql) and c.uid=$uid for update");
+		$chapters=$dsql->query("select a.xid,a.xtitle,a.status,a.author_say,length(a.content) as content_bytes,sha2(a.content,256) as content_sha256 from ay_article a inner join ay_content c on c.id=a.id where a.id=$bookId and a.xid in ($xidSql) and c.uid=$uid for update");
         if((int)$chapters->num_rows!==count($xids)){
             $dsql->query('ROLLBACK');
             http_response_code(404);
             error('章节不存在或无权访问！',author_book_url('yc_chapter',$bookId),3);
+        }
+        $chapterSnapshots=array();
+        while($chapter=$chapters->fetch_assoc()){
+			$chapterSnapshots[]=array('xid'=>(int)$chapter['xid'],'title'=>(string)$chapter['xtitle'],
+				'status'=>(int)($chapter['status'] ?? 0),'author_say'=>(string)($chapter['author_say'] ?? ''),
+				'content_bytes'=>(int)($chapter['content_bytes'] ?? 0),'content_sha256'=>(string)($chapter['content_sha256'] ?? ''));
         }
         $chapters->free();
         $deleted=$dsql->amd("delete a from ay_article a inner join ay_content c on c.id=a.id where a.id=$bookId and a.xid in ($xidSql) and c.uid=$uid");
@@ -1091,6 +1212,13 @@ class MemberController extends Controller
         $bookWords=author_locked_book_word_count($uid,$bookId,(int)($book['subscode'] ?? 0));
         $dsql->amd("update ay_content set subscode=$bookWords where id=$bookId and uid=$uid limit 1");
         $dsql->query('COMMIT');
+        foreach($chapterSnapshots as $snapshot){
+            sh_author_audit_append(array(
+                'action'=>'author.chapter.delete','object_type'=>'chapter','object_id'=>(string)$snapshot['xid'],
+                'object_label'=>$snapshot['title'],'book_id'=>(string)$bookId,'book_label'=>(string)$book['title'],
+                'description'=>'作者删除章节。','before'=>$snapshot,'after'=>null
+            ));
+        }
         sh_site_notice_success('删除成功！',author_book_url('yc_chapter',$bookId),3);
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 use core\basic\Config;
 
 require_once __DIR__ . '/member-profile-avatar.fun.php';
+require_once __DIR__ . '/member/include/member-profile-audit.fun.php';
 
 /** A short, safe-to-display service error with an HTTP status in its code. */
 final class ShMemberProfileException extends RuntimeException
@@ -22,9 +23,15 @@ function sh_member_profile_get(int $id, int $ucode): array
  *
  * @return array{ucode:int,nickname:string,headpic:string}
  */
-function sh_member_profile_update(int $id, int $ucode, ?string $nickname, ?array $avatar): array
+function sh_member_profile_update(
+    int $id,
+    int $ucode,
+    ?string $nickname,
+    ?array $avatar,
+    string $source = 'legacy_member_web'
+): array
 {
-    return sh_member_profile_store()->update($id, $ucode, $nickname, $avatar);
+    return sh_member_profile_store()->update($id, $ucode, $nickname, $avatar, $source);
 }
 
 function sh_member_profile_store(): ShMemberProfileStore
@@ -90,7 +97,7 @@ final class ShMemberProfileStore
         }
     }
 
-    public function update(int $id, int $ucode, ?string $nickname, ?array $avatar): array
+    public function update(int $id, int $ucode, ?string $nickname, ?array $avatar, string $source): array
     {
         self::requireIdentity($id, $ucode);
         $lock = null;
@@ -108,7 +115,7 @@ final class ShMemberProfileStore
                 $lock = null;
                 throw new ShMemberProfileException('暂时无法保存资料，请稍后再试。', 503);
             }
-            return $this->updateLocked($id, $ucode, $nickname, $avatar);
+            return $this->updateLocked($id, $ucode, $nickname, $avatar, $source);
         } catch (PDOException $error) {
             throw self::unavailable($error);
         } finally {
@@ -122,7 +129,7 @@ final class ShMemberProfileStore
         }
     }
 
-    private function updateLocked(int $id, int $ucode, ?string $nickname, ?array $avatar): array
+    private function updateLocked(int $id, int $ucode, ?string $nickname, ?array $avatar, string $source): array
     {
         $member = $this->member($id, $ucode);
         if ($nickname !== null) {
@@ -141,9 +148,24 @@ final class ShMemberProfileStore
         // atomically before GD decode. Pure size/type failures do not burn cooldown.
         $this->reserveCooldowns($id, $nickname !== null, $image !== null);
         $headpic = null;
+        $auditBefore = [];
+        $auditAfter = [];
+        $auditChangedFields = [];
+        if ($nickname !== null) {
+            // Legacy private nicknames may equal an account identifier. Never copy those
+            // values into the audit chain; the new nickname has already passed validation.
+            $auditBefore['nickname'] = !empty($member['private_nickname']) ? '[已隐藏]' : (string) $member['nickname'];
+            $auditAfter['nickname'] = $nickname;
+            $auditChangedFields[] = 'nickname';
+        }
+        if ($image !== null) {
+            $auditBefore['avatar_changed'] = false;
+            $auditChangedFields[] = 'avatar';
+        }
         try {
             if ($image !== null) {
                 $headpic = ShMemberProfileAvatar::store($this->root, $image);
+                $auditAfter['avatar_changed'] = true;
             }
             $this->writeProfile($id, $ucode, $member, $nickname, $headpic);
         } catch (Throwable $error) {
@@ -153,14 +175,27 @@ final class ShMemberProfileStore
             throw $error;
         }
 
+        $bylineCount = null;
         if ($nickname !== null) {
             $member['nickname'] = $nickname;
             $member['private_nickname'] = 0;
-            $this->updateWorkBylines($id, $ucode, $nickname);
+            $bylineCount = $this->updateWorkBylines($id, $ucode, $nickname);
         }
         if ($headpic !== null) {
             $member['headpic'] = $headpic;
         }
+        sh_member_profile_audit_append(
+            $id,
+            $ucode,
+            $source,
+            'member.profile.update',
+            $auditBefore,
+            $auditAfter,
+            $auditChangedFields,
+            $nickname === null
+                ? []
+                : ($bylineCount === null ? ['byline_sync_failed' => true] : ['byline_count' => $bylineCount]),
+        );
         return self::publicFields($member);
     }
 
@@ -323,18 +358,19 @@ final class ShMemberProfileStore
         }
     }
 
-    private function updateWorkBylines(int $id, int $ucode, string $nickname): void
+    private function updateWorkBylines(int $id, int $ucode, string $nickname): ?int
     {
         try {
             // Preserve legacy behavior for this account's gtype=4 works only.
             // ay_content is MyISAM: the profile update is already committed, and
             // this optional follow-up must never masquerade as a cross-table transaction.
-            $this->run('UPDATE ay_content SET author=? WHERE uid=? AND gtype=4 AND EXISTS ('
+            return $this->run('UPDATE ay_content SET author=? WHERE uid=? AND gtype=4 AND EXISTS ('
                 . 'SELECT 1 FROM ay_member WHERE ' . self::ACTIVE_MEMBER
                 . ' AND CAST(CONVERT(nickname USING utf8mb4) AS BINARY)=CAST(? AS BINARY))',
-                [$nickname, (string) $ucode, $id, (string) $ucode, $nickname]);
+                [$nickname, (string) $ucode, $id, (string) $ucode, $nickname])->rowCount();
         } catch (PDOException $error) {
             error_log('member profile: optional byline sync failed (SQLSTATE ' . $error->getCode() . ')');
+            return null;
         }
     }
 

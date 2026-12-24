@@ -72,7 +72,7 @@ class AuthorWorkProtectionFixtureDb
             $row = $this->members[(int) $match[1]] ?? array();
             return new AuthorWorkProtectionFixtureResult($row ? array($row) : array());
         }
-        if (preg_match('/^\s*select\s+id\s+from\s+ay_content\s+where\s+(.+?)(?:\s+for\s+update)?\s*$/i', $sql, $match)) {
+        if (preg_match('/^\s*select\s+id,title,mcode,scode,status,subtitle,tags,author,left\(content,200\) as content_preview,length\(content\) as content_bytes,sha2\(content,256\) as content_sha256,left\(description,200\) as description_preview,length\(description\) as description_bytes,sha2\(description,256\) as description_sha256\s+from\s+ay_content\s+where\s+(.+?)(?:\s+for\s+update)?\s*$/i', $sql, $match)) {
             $where = $match[1];
             $uid = 0;
             $id = null;
@@ -87,7 +87,22 @@ class AuthorWorkProtectionFixtureDb
                 if ((int) ($work['uid'] ?? 0) !== $uid || ($id !== null && (int) $workId !== $id)) {
                     continue;
                 }
-                $rows[] = array('id' => (int) $workId);
+                $rows[] = array(
+                    'id' => (int) $workId,
+                    'title' => (string) ($work['title'] ?? ('work-' . $workId)),
+                    'mcode' => (int) ($work['mcode'] ?? 0),
+                    'scode' => (int) ($work['scode'] ?? 1),
+                    'status' => (int) ($work['status'] ?? 2),
+                    'subtitle' => (string) ($work['subtitle'] ?? ''),
+                    'tags' => (string) ($work['tags'] ?? ''),
+                    'author' => (string) ($work['author'] ?? ''),
+                    'content_preview' => substr((string) ($work['content'] ?? ''), 0, 200),
+                    'content_bytes' => strlen((string) ($work['content'] ?? '')),
+                    'content_sha256' => hash('sha256', (string) ($work['content'] ?? '')),
+                    'description_preview' => substr((string) ($work['description'] ?? ''), 0, 200),
+                    'description_bytes' => strlen((string) ($work['description'] ?? '')),
+                    'description_sha256' => hash('sha256', (string) ($work['description'] ?? ''))
+                );
             }
             if ($this->injectWorkAfterContentSelect !== null && !$this->injected) {
                 $newId = (int) $this->injectWorkAfterContentSelect;
@@ -110,6 +125,9 @@ class AuthorWorkProtectionFixtureDb
                 return $bookCompare !== 0 ? $bookCompare : $right['id'] <=> $left['id'];
             });
             return new AuthorWorkProtectionFixtureResult($rows);
+        }
+        if (preg_match('/^\s*select\s+a\.id,a\.xid,a\.xtitle(?:,.*?)?\s+from\s+ay_article\s+/i', $sql)) {
+            return new AuthorWorkProtectionFixtureResult(array());
         }
         if (stripos($sql, 'select 1 from information_schema.TABLES') === 0) {
             return new AuthorWorkProtectionFixtureResult(array(array('1' => 1)));

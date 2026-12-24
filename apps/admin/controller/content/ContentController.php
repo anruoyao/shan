@@ -14,6 +14,7 @@ use app\admin\model\content\ContentSortModel;
 
 require_once ROOT_PATH . '/include/site-notice.fun.php';
 require_once ROOT_PATH . '/include/app-channel.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-audit.fun.php';
 
 class ContentController extends Controller
 {
@@ -59,6 +60,106 @@ class ContentController extends Controller
         $row = $result->fetch_assoc();
         if (method_exists($result, 'free')) $result->free();
         return is_array($row) && !empty($row['id']);
+    }
+
+    // 从主库按当前后台站点范围读取精简审计快照，不读取正文或扩展字段。
+    private function auditContentSnapshot($id)
+    {
+        global $dsql;
+        if (!is_object($dsql) || !method_exists($dsql, 'query')) return null;
+        $acode = addslashes((string) session('acode'));
+        $sql = 'select id,mcode,uid,title,subtitle,author,filename,ico,tags,scode,subscode,status,istop,isrecommend,isheadline,date,sorting,SHA2(COALESCE(content,\'\'),256) as content_sha256 from ay_content where id=' . (int) $id . " and acode='" . $acode . "' limit 1";
+        try {
+            $result = $dsql->query($sql, 'master', null, true);
+            if (!is_object($result) || !method_exists($result, 'fetch_assoc')) return null;
+            $row = $result->fetch_assoc();
+            if (method_exists($result, 'free')) $result->free();
+        } catch (\Throwable $exception) {
+            return null;
+        }
+        if (!is_array($row)) return null;
+        return $this->auditContentRowSnapshot($row);
+    }
+
+    private function auditContentRowSnapshot($row)
+    {
+        return array(
+            'id' => (string) $row['id'],
+            'mcode' => (string) $row['mcode'],
+            'uid' => (string) $row['uid'],
+            'title' => (string) $row['title'],
+            'subtitle' => (string) $row['subtitle'],
+            'author' => (string) $row['author'],
+            'filename' => (string) $row['filename'],
+            'ico' => (string) $row['ico'],
+            'tags' => (string) $row['tags'],
+            'scode' => (string) $row['scode'],
+            'subscode' => (string) $row['subscode'],
+            'status' => (string) $row['status'],
+            'istop' => (string) $row['istop'],
+            'isrecommend' => (string) $row['isrecommend'],
+            'isheadline' => (string) $row['isheadline'],
+            'date' => (string) $row['date'],
+            'sorting' => (string) $row['sorting'],
+            'content_sha256' => (string) $row['content_sha256']
+        );
+    }
+
+    private function auditContentSnapshots($ids)
+    {
+        global $dsql;
+        if (!is_object($dsql) || !method_exists($dsql, 'query')) return null;
+        if (!is_array($ids)) {
+            if (!is_string($ids) && !is_int($ids)) return null;
+            $ids = preg_split('/\s*,\s*/', (string) $ids, -1, PREG_SPLIT_NO_EMPTY);
+        }
+        $validIds = array();
+        foreach ($ids as $id) {
+            if ((is_string($id) || is_int($id)) && ctype_digit((string) $id) && (int) $id > 0) {
+                $validIds[(int) $id] = (int) $id;
+            }
+        }
+        if (!$validIds) return array();
+        $acode = addslashes((string) session('acode'));
+        $sql = 'select id,mcode,uid,title,subtitle,author,filename,ico,tags,scode,subscode,status,istop,isrecommend,isheadline,date,sorting,SHA2(COALESCE(content,\'\'),256) as content_sha256 from ay_content where id in (' . implode(',', $validIds) . ") and acode='" . $acode . "'";
+        try {
+            $result = $dsql->query($sql, 'master', null, true);
+            if (!is_object($result) || !method_exists($result, 'fetch_assoc')) return null;
+            $rows = array();
+            while ($row = $result->fetch_assoc()) {
+                $snapshot = $this->auditContentRowSnapshot($row);
+                $rows[(int) $row['id']] = $snapshot;
+            }
+            if (method_exists($result, 'free')) $result->free();
+            return $rows;
+        } catch (\Throwable $exception) {
+            return null;
+        }
+    }
+
+    private function contentAuditEvent($action, $before, $after, $description, $detail = array())
+    {
+        $row = is_array($after) ? $after : $before;
+        if (!is_array($row) || empty($row['id'])) return null;
+        $isBook = isset($row['mcode']) && (int) $row['mcode'] === 18;
+        return array(
+            'action' => $action,
+            'object_type' => $isBook ? 'book' : 'content',
+            'object_id' => (string) $row['id'],
+            'object_label' => isset($row['title']) ? $row['title'] : '',
+            'author_id' => isset($row['uid']) && (int) $row['uid'] > 0 ? (string) $row['uid'] : '',
+            'book_id' => $isBook ? (string) $row['id'] : '',
+            'before' => $before,
+            'after' => $after,
+            'description' => $description,
+            'detail' => $detail
+        );
+    }
+
+    private function appendContentAudit($action, $before, $after, $description, $detail = array())
+    {
+        $event = $this->contentAuditEvent($action, $before, $after, $description, $detail);
+        if ($event !== null) \sh_admin_audit_append($event);
     }
 
     // 文章列表
@@ -274,6 +375,10 @@ class ContentController extends Controller
                         if (! isset($data2['contentid'])) {
                             $data2['contentid'] = $id;
                             if ($this->model->checkContentid($data2['contentid'])) {
+                                $afterAudit = $this->auditContentSnapshot($id);
+                                if ($afterAudit !== null) {
+                                    $this->appendContentAudit('content.created', null, $afterAudit, '后台新增了内容。');
+                                }
                                 $this->log('新增文章成功！');
                                 if (! ! $backurl = get('backurl')) {
                                     sh_site_notice_success('新增成功！', base64_decode($backurl));
@@ -308,6 +413,11 @@ class ContentController extends Controller
                         $this->log('新增文章失败！');
                         sh_site_notice_error('新增失败！', - 1);
                     }
+                }
+
+                $afterAudit = $this->auditContentSnapshot($id);
+                if ($afterAudit !== null) {
+                    $this->appendContentAudit('content.created', null, $afterAudit, '后台新增了内容。');
                 }
                 
                 $this->log('新增文章成功！');
@@ -414,6 +524,12 @@ class ContentController extends Controller
             
             // 执行添加
             if (! ! $id = $this->model->addContent($data)) {
+                if (count($data) === 1) {
+                    $afterAudit = $this->auditContentSnapshot($id);
+                    if ($afterAudit !== null) {
+                        $this->appendContentAudit('content.created', null, $afterAudit, '后台通过批量入口新增了内容。');
+                    }
+                }
                 $this->log('批量新增成功！');
                 if (! ! $backurl = get('backurl')) {
                     success('批量新增成功！', base64_decode($backurl));
@@ -483,8 +599,19 @@ class ContentController extends Controller
         // 执行批量删除
         if ($_POST) {
             if (! ! $list = post('list')) {
-                if ($this->model->delContentList($list)) {
+                $beforeAuditRows = $this->auditContentSnapshots($list);
+                $deletedCount = $this->model->delContentList($list);
+                if ($deletedCount) {
                     $this->model->delContentExtList($list);
+                    $afterAuditRows = $this->auditContentSnapshots($list);
+                    if (is_array($beforeAuditRows) && is_array($afterAuditRows)
+                        && count($beforeAuditRows) === (int) $deletedCount && !$afterAuditRows) {
+                        $events = array();
+                        foreach ($beforeAuditRows as $beforeAudit) {
+                            $events[] = $this->contentAuditEvent('content.deleted', $beforeAudit, null, '后台批量删除了内容。');
+                        }
+                        if ($events) \sh_admin_audit_append_batch($events);
+                    }
                     $this->log('批量删除文章成功！');
                     sh_site_notice_success('批量删除成功！', - 1);
                 } else {
@@ -499,9 +626,13 @@ class ContentController extends Controller
         if (! $id = get('id', 'int')) {
             error('传递的参数值错误！', - 1);
         }
-        
+
+        $beforeAudit = $this->auditContentSnapshot($id);
         if ($this->model->delContent($id)) {
             $this->model->delContentExt($id);
+            if ($beforeAudit !== null) {
+                $this->appendContentAudit('content.deleted', $beforeAudit, null, '后台删除了内容。');
+            }
             $this->log('删除文章' . $id . '成功！');
             success('删除成功！', - 1);
         } else {
@@ -519,11 +650,19 @@ class ContentController extends Controller
                     $listall = post('listall');
                     if ($listall) {
                         $sorting = post('sorting');
+                        $auditEvents = array();
                         foreach ($listall as $key => $value) {
                             if ($sorting[$key] === '' || ! is_numeric($sorting[$key]))
                                 $sorting[$key] = 255;
-                            $this->model->modContent($value, "sorting=" . $sorting[$key]);
+                            $beforeAudit = $this->auditContentSnapshot($value);
+                            if ($this->model->modContent($value, "sorting=" . $sorting[$key]) && $beforeAudit !== null) {
+                                $afterAudit = $this->auditContentSnapshot($value);
+                                if ($afterAudit !== null && $beforeAudit !== $afterAudit) {
+                                    $auditEvents[] = $this->contentAuditEvent('content.updated', $beforeAudit, $afterAudit, '后台修改了内容排序。', array('field' => 'sorting'));
+                                }
+                            }
                         }
+                        if ($auditEvents) \sh_admin_audit_append_batch($auditEvents);
                         $this->log('修改内容排序成功！');
                         sh_site_notice_success('修改成功！', - 1);
                     } else {
@@ -556,7 +695,22 @@ class ContentController extends Controller
                         sh_site_notice_alert_back('请选择目标栏目！');
                     }
                     
-                    if ($this->model->modContent($list, "scode='" . $scode . "'")) {
+                    $beforeAuditRows = $this->auditContentSnapshots($list);
+                    $movedCount = $this->model->modContent($list, "scode='" . $scode . "'");
+                    if ($movedCount) {
+                        $afterAuditRows = $this->auditContentSnapshots($list);
+                        if (is_array($beforeAuditRows) && is_array($afterAuditRows)
+                            && count($beforeAuditRows) === count($afterAuditRows)) {
+                            $auditEvents = array();
+                            foreach ($beforeAuditRows as $contentId => $beforeAudit) {
+                                if (isset($afterAuditRows[$contentId]) && $beforeAudit !== $afterAuditRows[$contentId]) {
+                                    $auditEvents[] = $this->contentAuditEvent('content.updated', $beforeAudit, $afterAuditRows[$contentId], '后台批量移动了内容栏目。', array('field' => 'scode'));
+                                }
+                            }
+                            if (count($auditEvents) === (int) $movedCount && $auditEvents) {
+                                \sh_admin_audit_append_batch($auditEvents);
+                            }
+                        }
                         $this->log('移动内容成功！');
                         sh_site_notice_success('移动内容成功！', - 1);
                     } else {
@@ -642,7 +796,15 @@ class ContentController extends Controller
                 sh_site_notice_alert_back('App 频道只能设置在小说作品上。');
             }
         } elseif ($field && !is_null($value = get('value', 'var'))) {
+            $auditableStateFields = array('status', 'istop', 'isrecommend', 'isheadline');
+            $beforeAudit = in_array($field, $auditableStateFields, true) ? $this->auditContentSnapshot($id) : null;
             if ($this->model->modContent($id, "$field='$value',update_user='" . session('username') . "'")) {
+                if ($beforeAudit !== null) {
+                    $afterAudit = $this->auditContentSnapshot($id);
+                    if ($afterAudit !== null && isset($beforeAudit[$field], $afterAudit[$field]) && $beforeAudit[$field] !== $afterAudit[$field]) {
+                        $this->appendContentAudit('content.state_changed', $beforeAudit, $afterAudit, '后台修改了内容状态或展示标志。', array('field' => $field));
+                    }
+                }
                 $x=$_SERVER['HTTP_REFERER'];
                 if(strstr($x,'f=inner')){
                     $x='';
@@ -786,6 +948,7 @@ class ContentController extends Controller
             }
             
             // 执行添加
+            $beforeAudit = $this->auditContentSnapshot($id);
             if ($this->model->modContent($id, $data)) {
                 // 扩展内容修改
                 foreach ($_POST as $key => $value) {
@@ -817,6 +980,11 @@ class ContentController extends Controller
                         $data2['contentid'] = $id;
                         $this->model->addContentExt($data2);
                     }
+                }
+
+                $afterAudit = $this->auditContentSnapshot($id);
+                if ($beforeAudit !== null && $afterAudit !== null && $beforeAudit !== $afterAudit) {
+                    $this->appendContentAudit('content.updated', $beforeAudit, $afterAudit, '后台修改了内容。');
                 }
                 
                 $this->log('修改文章' . $id . '成功！');
