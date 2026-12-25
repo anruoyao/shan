@@ -133,7 +133,8 @@ php bin/admin-v2.php cleanup-auth # 仅清理 30 天前登录尝试/失效 token
 - API 账号可对审计链状态行 `SELECT/UPDATE`，对在线审计表 `SELECT/INSERT`，**不给 `UPDATE/DELETE`**；需按实际表授予用户/角色/token 业务所需的最小权限。
 - 旧 PHP 作者/编辑进程使用只允许 `INSERT ay_v2_audit_events` 及读取/更新 `ay_v2_audit_chain(last_event_id,last_hash,updated_at)` 的 `shan_legacy_audit` 等独立身份；进程环境只设置 `ADMIN_V2_AUDIT_DSN/DB_USER/DB_PASSWORD`，不共享 API 或归档口令。
 - `ADMIN_V2_ARCHIVE_DB_USER` 对审计链及待归档事件仅需读取/锁定能力，对 `ay_v2_audit_events` 有 `SELECT/DELETE`，对 `ay_v2_audit_archives` 有 `SELECT/INSERT`。它是保留策略执行账号，密码只交给受限定时作业，不交给后台用户。
-- Archive CLI 将 NDJSON gzip 写入 `ADMIN_V2_ARCHIVE_DIR`（默认 `admin-v2-api/var/audit-archives`），文件权限 0600；Web 下载 `/api/v2/admin/archives/{id}/download` 前重新验证压缩文件 SHA-256、gzip 完整性、内部与跨归档事件哈希链、首末事件及时间边界，并以已校验的同一文件句柄输出。应将归档目录备份到受控、不可被应用账号修改的存储。
+- Archive CLI 将 NDJSON gzip 写入 `ADMIN_V2_ARCHIVE_DIR`（默认 `admin-v2-api/var/audit-archives`），默认文件权限 0600。生产可将归档进程与 Web 进程设为独立系统用户，在两端设置 `ADMIN_V2_ARCHIVE_GROUP_READ=1`：预建归档服务所有、Web 组可读的 `2750`（setgid）目录，文件继承组并设为 `0640`；Web 账号不得拥有目录或有写权限，目录不得通过站点直接访问。旧 0600 文件需另行按受控流程调整组读权限。
+- Web 下载 `/api/v2/admin/archives/{id}/download` 前重新验证压缩文件 SHA-256、gzip 完整性、内部与跨归档事件哈希链、首末事件及时间边界，并以已校验的同一文件句柄输出。应将归档目录备份到受控、不可被应用账号修改的存储。
 - `/admin/archives` 页面按时间显示最近 100 份归档的元数据、事件数和文件摘要。文件与事件链校验在服务端下载及 CLI `verify` 时执行。
 - 保留策略本身会由归档进程删除已压缩且校验成功的在线行；任何用户都没有 UI/API 删除权限。文件系统/数据库超级用户仍属于基础设施信任边界，哈希链不等同于外部 WORM 存储。
 - Compose 提供 `admin-v2-retention` 容器，每小时持续重试 `archive`；生产环境仍应由受监控的 scheduler/服务管理器运行同一 CLI，并将归档目录卷挂载为非应用写入面。

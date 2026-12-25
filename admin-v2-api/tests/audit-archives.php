@@ -267,6 +267,7 @@ try {
         'Private archive directory realpath or permissions are unsafe.'
     );
     putenv('ADMIN_V2_ARCHIVE_DIR=' . $archiveDirectoryReal);
+    putenv('ADMIN_V2_ARCHIVE_GROUP_READ');
 
     $expiredBase = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->modify('-4 months');
     [$firstExpiredId, $lastExpiredId] = auditArchiveSeedExpired($db, 501, $expiredBase);
@@ -322,17 +323,43 @@ try {
         'Archive download handle did not return the verified gzip bytes.'
     );
 
+    putenv('ADMIN_V2_ARCHIVE_GROUP_READ=1');
+    auditArchiveCheck(chmod($archiveDirectoryReal, 0750), 'Could not set the fixture directory group mode.');
+    try {
+        $archive->archiveExpired();
+        throw new RuntimeException('Shared writer unexpectedly used a directory without inherited group.');
+    } catch (RuntimeException $error) {
+        auditArchiveCheck(str_contains($error->getMessage(), 'inherited group'), 'Shared writer must require setgid before archiving.');
+    }
+    auditArchiveCheck(chmod($archiveDirectoryReal, 02750), 'Could not set the fixture archive group inheritance.');
     $secondArchive = $archive->archiveExpired();
     auditArchiveCheck(is_array($secondArchive) && (int) $secondArchive['events'] === 1, 'Second archive call did not process the remaining single expired event.');
     $secondArchivePath = $archiveDirectoryReal . DIRECTORY_SEPARATOR . $secondArchive['file'];
     $secondMode = fileperms($secondArchivePath);
-    auditArchiveCheck(is_int($secondMode) && ($secondMode & 0777) === 0600, 'Second gzip file mode is not exactly 0600.');
+    auditArchiveCheck(is_int($secondMode) && ($secondMode & 0777) === 0640, 'Shared gzip file mode is not exactly 0640.');
     $secondEvents = auditArchiveReadGzip($secondArchivePath, 1, 'archive_generated_column_must_not_export');
     auditArchiveCheck((int) $secondEvents[0]['id'] === $lastExpiredId, 'Second archive did not contain only the 501st expired event.');
     auditArchiveCheck($archive->archiveExpired() === null, 'Archive did not stop after expired rows were exhausted.');
 
     $verified = $archive->verify();
     auditArchiveCheck(count($verified) === 2 && $verified[0]['verified'] === true && $verified[1]['verified'] === true, 'Both archive metadata records did not verify.');
+    auditArchiveCheck(chmod($archiveDirectoryReal, 02550), 'Could not emulate a read-only archive directory.');
+    try {
+        $readOnlyDownload = $archive->fileForDownload((int) $secondArchive['id']);
+        auditArchiveCheck(is_resource($readOnlyDownload['handle']), 'Read-only archive directory did not allow verified downloads.');
+        fclose($readOnlyDownload['handle']);
+    } finally {
+        chmod($archiveDirectoryReal, 02750);
+    }
+    auditArchiveCheck(chmod($secondArchivePath, 0660), 'Could not prepare an unsafe group-writable archive fixture.');
+    try {
+        $archive->verify();
+        throw new RuntimeException('Expected verification to reject a group-writable gzip.');
+    } catch (RuntimeException $error) {
+        auditArchiveCheck(str_contains($error->getMessage(), 'unsafe permissions'), 'Archive verification accepted group-writable storage.');
+    } finally {
+        chmod($secondArchivePath, 0640);
+    }
     $remaining = $db->query('SELECT id, action FROM ay_v2_audit_events')->fetchAll();
     auditArchiveCheck(count($remaining) === 1 && (int) $remaining[0]['id'] === $activeId, 'The single active event was not retained after both archive batches.');
     auditArchiveCheck((string) $remaining[0]['action'] === 'archive.fixture.active_sentinel', 'The retained active sentinel event changed unexpectedly.');
@@ -351,7 +378,7 @@ try {
     auditArchiveCheck($tamperRejected, 'Archive verification did not reject modified gzip bytes.');
     auditArchiveCheck(count($archive->verify()) === 2, 'Archive verification did not recover after restoring the original gzip file.');
 
-    fwrite(STDOUT, "PASS audit archive failure recovery, 500+1 batches, active retention, NDJSON projection, verify/download/tamper schema={$schemaName}\n");
+    fwrite(STDOUT, "PASS audit archive failure recovery, 500+1 batches, shared read-only download, active retention, NDJSON projection, verify/tamper schema={$schemaName}\n");
 } catch (Throwable $error) {
     $class = get_class($error);
     $message = $error instanceof PDOException ? 'database operation failed' : $error->getMessage();

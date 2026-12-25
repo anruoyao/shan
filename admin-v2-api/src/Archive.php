@@ -22,7 +22,7 @@ final class Archive
     /** Archive at most 500 aged events per invocation to bound memory and lock time. */
     public function archiveExpired(): ?array
     {
-        $directory = $this->directory();
+        $directory = $this->directory(forWrite: true);
         $temporary = null;
         $finalPath = null;
         $fileName = null;
@@ -70,9 +70,10 @@ final class Archive
             if (!gzclose($gzip)) {
                 throw new RuntimeException('Could not finalize the compressed audit archive.');
             }
-            $permissions = chmod($temporary, 0600) ? fileperms($temporary) : false;
-            if (!is_int($permissions) || ($permissions & 0077) !== 0) {
-                throw new RuntimeException('Could not restrict audit archive permissions to the service account.');
+            $mode = $this->groupReadable() ? 0640 : 0600;
+            $permissions = chmod($temporary, $mode) ? fileperms($temporary) : false;
+            if (!is_int($permissions) || ($permissions & 0777) !== $mode) {
+                throw new RuntimeException('Could not set the restricted audit archive permissions.');
             }
             $verified = $this->inspectGzip($temporary);
             if ($verified['count'] !== count($events)
@@ -312,16 +313,27 @@ final class Archive
         return isset($event['event_hash']) && hash_equals((string) $event['event_hash'], $expected);
     }
 
-    private function directory(): string
+    private function groupReadable(): bool
+    {
+        return getenv('ADMIN_V2_ARCHIVE_GROUP_READ') === '1';
+    }
+
+    private function directory(bool $forWrite = false): string
     {
         $directory = getenv('ADMIN_V2_ARCHIVE_DIR') ?: dirname(__DIR__) . '/var/audit-archives';
-        if (!is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
+        $shared = $this->groupReadable();
+        if ($forWrite && !$shared && !is_dir($directory) && !mkdir($directory, 0700, true) && !is_dir($directory)) {
             throw new RuntimeException('Cannot create audit archive directory.');
         }
         $real = realpath($directory);
         $mode = $real === false ? false : fileperms($real);
-        if ($real === false || !is_writable($real) || $mode === false || ($mode & 0077) !== 0) {
-            throw new RuntimeException('Audit archive directory is not writable.');
+        $forbidden = $shared ? 0027 : 0077; // Never allow group writes or world access.
+        if ($real === false || !is_dir($real) || $mode === false || ($mode & $forbidden) !== 0
+            || !is_readable($real) || !is_executable($real)) {
+            throw new RuntimeException('Audit archive directory is missing or has unsafe read permissions.');
+        }
+        if ($forWrite && (!is_writable($real) || ($shared && ($mode & 02000) === 0))) {
+            throw new RuntimeException('Audit archive writer needs a writable directory and, for shared reads, an inherited group.');
         }
         return $real;
     }
@@ -332,13 +344,10 @@ final class Archive
             throw new RuntimeException('Invalid archive file name in metadata.');
         }
         $path = $this->directory() . DIRECTORY_SEPARATOR . $fileName;
-        $directory = realpath(dirname($path));
-        if ($directory === false || $directory !== $this->directory()) {
-            throw new RuntimeException('Archive path is outside the configured archive directory.');
-        }
         $stat = @lstat($path);
-        if ($stat === false || ($stat['mode'] & 0170000) !== 0100000) {
-            throw new RuntimeException('Archive path is missing or is not a regular file.');
+        $forbidden = $this->groupReadable() ? 0037 : 0077;
+        if ($stat === false || ($stat['mode'] & 0170000) !== 0100000 || ($stat['mode'] & $forbidden) !== 0) {
+            throw new RuntimeException('Archive path is missing, is not a regular file, or has unsafe permissions.');
         }
         return $path;
     }
