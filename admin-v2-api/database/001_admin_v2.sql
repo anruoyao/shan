@@ -131,6 +131,25 @@ CREATE TABLE IF NOT EXISTS ay_v2_audit_events (
     request_id CHAR(32) NOT NULL,
     previous_hash CHAR(64) NOT NULL,
     event_hash CHAR(64) NOT NULL,
+    channel_class TINYINT GENERATED ALWAYS AS (
+        CASE
+            WHEN action = 'channel.api.request' AND source = 'channel_api' AND object_type = 'channel_api' THEN 1
+            WHEN action = 'channel.api.request' OR source = 'channel_api' OR object_type = 'channel_api' THEN 2
+            ELSE 0
+        END
+    ) VIRTUAL,
+    channel_response_kind VARCHAR(10) CHARACTER SET ascii COLLATE ascii_bin GENERATED ALWAYS AS (
+        CASE
+            WHEN action = 'channel.api.request' AND source = 'channel_api' AND object_type = 'channel_api' THEN
+                CASE WHEN JSON_VALID(detail_json) THEN
+                    CASE WHEN CAST(RTRIM(JSON_UNQUOTE(JSON_EXTRACT(CASE WHEN JSON_VALID(detail_json) THEN detail_json ELSE 'null' END, '$.response_kind'))) AS BINARY) IN
+                        (CAST('success' AS BINARY), CAST('empty' AS BINARY), CAST('error' AS BINARY), CAST('non_json' AS BINARY), CAST('unknown' AS BINARY))
+                        THEN CONVERT(RTRIM(JSON_UNQUOTE(JSON_EXTRACT(CASE WHEN JSON_VALID(detail_json) THEN detail_json ELSE 'null' END, '$.response_kind'))) USING ascii)
+                        ELSE NULL END
+                    ELSE NULL END
+            ELSE NULL
+        END
+    ) VIRTUAL,
     PRIMARY KEY (id),
     UNIQUE KEY uq_v2_audit_event_id (event_id),
     UNIQUE KEY uq_v2_audit_event_hash (event_hash),
@@ -140,7 +159,9 @@ CREATE TABLE IF NOT EXISTS ay_v2_audit_events (
     KEY ix_v2_audit_source_time (source, occurred_at, id),
     KEY ix_v2_audit_object_time (object_type, object_id, occurred_at, id),
     KEY ix_v2_audit_author_time (author_id, occurred_at, id),
-    KEY ix_v2_audit_book_time (book_id, occurred_at, id)
+    KEY ix_v2_audit_book_time (book_id, occurred_at, id),
+    KEY ix_v2_audit_channel_class_time (channel_class, occurred_at, id, result),
+    KEY ix_v2_audit_channel_kind_time (channel_class, channel_response_kind, object_id, actor_id, occurred_at, id, result)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS ay_v2_audit_archives (
@@ -160,12 +181,58 @@ CREATE TABLE IF NOT EXISTS ay_v2_audit_archives (
     KEY ix_v2_archive_end (period_end)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS ay_v2_author_status_operations (
+    operation_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    actor_id BIGINT UNSIGNED NOT NULL,
+    author_ucode VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    legacy_member_id BIGINT UNSIGNED NOT NULL,
+    expected_status TINYINT UNSIGNED NOT NULL,
+    target_status TINYINT UNSIGNED NOT NULL,
+    state ENUM('pending', 'applied', 'conflict', 'uncertain', 'reconciled') NOT NULL,
+    observed_status TINYINT UNSIGNED NULL,
+    intent_event_id BIGINT UNSIGNED NULL,
+    outcome_event_id BIGINT UNSIGNED NULL,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (operation_id),
+    KEY ix_v2_author_status_actor (actor_id, created_at),
+    KEY ix_v2_author_status_pending (state, updated_at),
+    KEY ix_v2_author_status_author (author_ucode, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ay_v2_book_display_operations (
+    operation_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    actor_id BIGINT UNSIGNED NOT NULL,
+    book_id BIGINT UNSIGNED NOT NULL,
+    owner_id BIGINT UNSIGNED NOT NULL,
+    display_flag ENUM('pinned', 'recommended', 'headline') NOT NULL,
+    expected_value TINYINT UNSIGNED NOT NULL,
+    target_value TINYINT UNSIGNED NOT NULL,
+    state ENUM('pending', 'applied', 'conflict', 'uncertain', 'reconciled') NOT NULL,
+    observed_value TINYINT UNSIGNED NULL,
+    intent_event_id BIGINT UNSIGNED NULL,
+    outcome_event_id BIGINT UNSIGNED NULL,
+    created_at DATETIME(6) NOT NULL,
+    updated_at DATETIME(6) NOT NULL,
+    PRIMARY KEY (operation_id),
+    KEY ix_v2_book_display_actor (actor_id, created_at),
+    KEY ix_v2_book_display_pending (state, updated_at),
+    KEY ix_v2_book_display_book (book_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 INSERT IGNORE INTO ay_v2_permissions (code, label, resource, action) VALUES
 ('dashboard.read', '查看管理总览', 'dashboard', 'read'),
 ('audit.read', '查询最近三个月审计记录', 'audit', 'read'),
+('audit.channel.read', '查询渠道接口审计摘要', 'audit.channel', 'read'),
 ('audit.archive.read', '查看历史审计归档', 'audit.archive', 'read'),
 ('authors.read', '查看作者资料', 'authors', 'read'),
+('authors.status.manage', '启用和停用作者的会员账号', 'authors', 'status.manage'),
 ('books.read', '查看作品信息', 'books', 'read'),
+('books.display.manage', '管理作品置顶、推荐及头条', 'books', 'display.manage'),
+('chapters.read', '查看权限范围内的章节目录', 'chapters', 'read'),
+('chapters.review.read', '预览权限范围内的章节审核结果', 'chapters', 'review.read'),
+('accounts.read', '查看新后台账号', 'accounts', 'read'),
+('accounts.manage', '创建和维护新后台账号', 'accounts', 'manage'),
 ('roles.read', '查看角色权限', 'roles', 'read'),
 ('roles.manage', '维护角色权限', 'roles', 'manage');
 

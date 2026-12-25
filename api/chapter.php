@@ -1,4 +1,6 @@
 <?php
+require_once(dirname(__DIR__) . '/include/channel-audit.php');
+ChannelAudit::begin('api/chapter.php');
 if(!isset($dsql)){
 	define('IS_INDEX',true);
 	define('URL_BIND','pbcode');
@@ -21,6 +23,7 @@ if(!$bookId || !is_numeric($bookId)){
 }else if($sign!=$secret_){
 	$xxx='{"code": 303,"content": "","msg": "签名错误"}';
 }else{
+	ChannelAudit::resolvedChannel($qudao);
 	$x=$dsql->one("select update_time from ay_content where id=$bookId limit 1",1);
 	$update_time=is_array($x) ? ($x['update_time'] ?? '') : '';
 	$dd=$dsql->all("select xid from ay_article force index(669977_net_six) where status=1 and id=$bookId order by xid asc",1);
@@ -34,6 +37,7 @@ if(!$bookId || !is_numeric($bookId)){
 		$xtitle=is_array($xx) ? ($xx['xtitle'] ?? '') : '';
 		$url=$pcbaseall.'api/article.php?bookId='.$bookId.'&chapterId='.$xid.'&uid='.$uid.'&sign='.$sign;
 		$xxx.='{"bookId": '.$bookId.',"chapterId": '.$xid.',"chapterIndex": '.$ii.',"chapterName": "'.$xtitle.'","updateDate": "'.$update_time.'","articleUrl": "'.$url.'"},';
+		ChannelAudit::returnedItem($xid, $bookId);
 	}
 	if(!$xxx){
 		$xxx='{"code": 200,"content": "","msg": "内容为空"}';

@@ -10,6 +10,7 @@ function app_api_auth_login()
     global $dsql;
     app_api_require_post();
     if (!app_api_login_open()) {
+        sh_member_auth_audit_append('legacy_member_app', 'auth.login.denied', 'denied', 0, 0, array('reason' => 'login_disabled'));
         app_api_fail(403, '登录功能已关闭');
     }
 
@@ -19,18 +20,22 @@ function app_api_auth_login()
     }
     $password = app_api_str('password');
     if ($account === '' || $password === '') {
+        sh_member_auth_audit_append('legacy_member_app', 'auth.login.denied', 'denied', 0, 0, array('reason' => $account === '' ? 'username_missing' : 'password_missing'));
         app_api_fail(400, '请输入账号和密码');
     }
 
     $account = addslashes($account);
-    $member = $dsql->one("select * from ay_member where (username='$account' or useremail='$account' or usermobile='$account') limit 1", 1);
+    $member = app_api_auth_master_row("select * from ay_member where (username='$account' or useremail='$account' or usermobile='$account') limit 1");
     if (!$member) {
+        sh_member_auth_audit_append('legacy_member_app', 'auth.login.denied', 'denied', 0, 0, array('reason' => 'account_missing'));
         app_api_fail(1001, '账号不存在');
     }
     if (!hash_equals((string) $member['password'], md5(md5($password)))) {
+        sh_member_auth_audit_append('legacy_member_app', 'auth.login.denied', 'denied', 0, 0, array('reason' => 'bad_password'));
         app_api_fail(1002, '账号或密码错误');
     }
     if (intval($member['status']) !== 1) {
+        sh_member_auth_audit_append('legacy_member_app', 'auth.login.denied', 'denied', 0, 0, array('reason' => 'inactive'));
         app_api_fail(1003, '账号待审核或已被禁用');
     }
 
@@ -43,11 +48,19 @@ function app_api_auth_login()
         sh_score_ticket_login_claim($dsql, $member['ucode'], $member['id'], $score);
     }
 
-    $member = $dsql->one("select * from ay_member where id=" . intval($member['id']) . " limit 1", 1);
-    app_api_bind_session($member);
+    $member = app_api_auth_master_row("select * from ay_member where id=" . intval($member['id']) . " limit 1");
+    if (!is_array($member) || (int) ($member['id'] ?? 0) <= 0) {
+        app_api_fail(500, '登录状态读取失败，请稍后重试');
+    }
     $token = app_api_token_create($member, app_api_str('device'));
+    if (!is_string($token) || $token === '') {
+        sh_member_auth_audit_append('legacy_member_app', 'auth.login.denied', 'failed', (int) $member['id'], (int) $member['ucode'], array('reason' => 'write_failed'));
+        app_api_fail(500, '登录状态保存失败，请稍后重试');
+    }
+    app_api_bind_session($member);
     $payload = app_api_user_payload($member);
     $payload['token'] = $token;
+    sh_member_auth_audit_append('legacy_member_app', 'auth.login.succeeded', 'success', (int) $member['id'], (int) $member['ucode']);
     app_api_ok($payload, '登录成功');
 }
 
@@ -163,14 +176,66 @@ function app_api_auth_register()
     }
 
     if ($status !== 1) {
+        $insertedId = 0;
+        try {
+            if (method_exists($dsql, 'insertId')) {
+                $insertedId = (int) $dsql->insertId();
+            }
+            if ($insertedId > 0) {
+                $auditMember = app_api_auth_master_row(
+                    'select id,ucode,status from ay_member where id=' . $insertedId . ' limit 1'
+                );
+                if (is_array($auditMember) && (int) ($auditMember['id'] ?? 0) === $insertedId
+                    && (int) ($auditMember['ucode'] ?? 0) > 0 && is_numeric($auditMember['status'] ?? null)) {
+                    sh_member_auth_audit_append(
+                        'legacy_member_app',
+                        'member.registered',
+                        'success',
+                        $insertedId,
+                        (int) $auditMember['ucode'],
+                        array('approval_pending' => (int) $auditMember['status'] !== 1)
+                    );
+                } else {
+                    error_log('App member registration audit identity lookup failed.');
+                }
+            } else {
+                error_log('App member registration audit identity lookup failed.');
+            }
+        } catch (Throwable $error) {
+            error_log('App member registration audit identity lookup failed.');
+        }
         app_api_ok(array('need_verify' => true), '注册成功，请等待管理员审核');
     }
 
-    $member = $dsql->one("select * from ay_member where ucode=$ucode limit 1", 1);
-    app_api_bind_session($member);
+    $insertedId = method_exists($dsql, 'insertId') ? (int) $dsql->insertId() : 0;
+    if ($insertedId <= 0) {
+        app_api_fail(500, '注册状态保存失败，请稍后重试');
+    }
+    $member = app_api_auth_master_row('select * from ay_member where id=' . $insertedId . ' limit 1');
+    if (!is_array($member) || (int) ($member['id'] ?? 0) !== $insertedId) {
+        app_api_fail(500, '注册状态保存失败，请稍后重试');
+    }
+    if ((int) ($member['ucode'] ?? 0) > 0 && is_numeric($member['status'] ?? null)) {
+        sh_member_auth_audit_append(
+            'legacy_member_app',
+            'member.registered',
+            'success',
+            $insertedId,
+            (int) $member['ucode'],
+            array('approval_pending' => (int) $member['status'] !== 1)
+        );
+    } else {
+        error_log('App member registration audit identity lookup failed.');
+    }
+
     $token = app_api_token_create($member, app_api_str('device'));
+    if (!is_string($token) || $token === '') {
+        app_api_fail(500, '注册成功，但登录状态保存失败，请稍后重试');
+    }
+    app_api_bind_session($member);
     $payload = app_api_user_payload($member);
     $payload['token'] = $token;
+    sh_member_auth_audit_append('legacy_member_app', 'auth.login.succeeded', 'success', (int) $member['id'], (int) $member['ucode']);
     app_api_ok($payload, '注册成功');
 }
 
@@ -180,7 +245,41 @@ function app_api_auth_logout()
     $token = app_api_token();
     if ($token !== '') {
         $hash = app_api_token_hash($token);
-        $dsql->amd("delete from ay_app_token where token_hash='$hash' limit 1");
+        $row = null;
+        try {
+            $row = app_api_auth_master_row("select uid,ucode from ay_app_token where token_hash='$hash' limit 1");
+        } catch (Throwable $error) {
+            error_log('App logout audit identity lookup failed.');
+        }
+        $deleted = $dsql->amd("delete from ay_app_token where token_hash='$hash' limit 1");
+        if ($deleted > 0 && is_array($row) && (int) ($row['uid'] ?? 0) > 0 && (int) ($row['ucode'] ?? 0) > 0) {
+            sh_member_auth_audit_append('legacy_member_app', 'auth.logout.succeeded', 'success', (int) $row['uid'], (int) $row['ucode']);
+        }
     }
     app_api_ok(null, '已退出登录');
+}
+
+function app_api_auth_master_row($sql)
+{
+    global $dsql;
+    $result = $dsql->query($sql, 'master', null, true);
+    try {
+        if (is_object($result) && method_exists($result, 'fetch_assoc')) {
+            $row = $result->fetch_assoc();
+        } elseif (is_object($result) && method_exists($result, 'fetch')) {
+            $row = $result->fetch(PDO::FETCH_ASSOC);
+        } elseif (is_object($result) && method_exists($result, 'fetchObject')) {
+            $row = $result->fetchObject();
+            $row = $row ? get_object_vars($row) : null;
+        } else {
+            $row = null;
+        }
+    } finally {
+        if (is_object($result) && method_exists($result, 'free')) {
+            $result->free();
+        } elseif (is_object($result) && method_exists($result, 'closeCursor')) {
+            $result->closeCursor();
+        }
+    }
+    return is_array($row) ? $row : null;
 }

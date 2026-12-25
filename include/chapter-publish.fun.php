@@ -73,6 +73,18 @@ function sh_chapter_reviewable_sql($article = 'ay_article')
     ))";
 }
 
+/** Use only trusted SQL expressions here, never a request parameter. */
+function sh_chapter_approval_sql(string $article, string $chapterIdSql, string $nowSql): array
+{
+    $reviewable = sh_chapter_reviewable_sql($article);
+    $future = "exists (select 1 from ay_member_add_update q where q.xid=$chapterIdSql and q.update_time>$nowSql)";
+    return [
+        'eligible' => "($article.status in(0,2,3) and $reviewable)",
+        'future' => $future,
+        'nextStatus' => "case when $future then 3 else 1 end",
+    ];
+}
+
 function sh_chapter_approve($dsql, $xid)
 {
     if (!ctype_digit((string) $xid) || (int) $xid < 1) {
@@ -80,16 +92,16 @@ function sh_chapter_approve($dsql, $xid)
     }
     $xid = (int) $xid;
     $now = get_datetime();
-    $reviewable = sh_chapter_reviewable_sql();
-    $future = "exists (select 1 from ay_member_add_update q where q.xid=$xid and q.update_time>'$now')";
+    $decision = sh_chapter_approval_sql('ay_article', (string) $xid, "'$now'");
+    $future = $decision['future'];
     $publication = sh_chapter_publication_ready($dsql)
         ? "first_published_at=case when $future then first_published_at else coalesce(first_published_at,'$now') end,"
         : '';
     $updated = sh_article_updated_at_ready($dsql)
         ? "updated_at=case when $future then updated_at else '$now' end,"
         : '';
-    return $dsql->amd("update ay_article set {$publication}{$updated}status=case when $future then 3 else 1 end
-        where xid=$xid and status in(0,2,3) and $reviewable limit 1");
+    return $dsql->amd("update ay_article set {$publication}{$updated}status={$decision['nextStatus']}
+        where xid=$xid and {$decision['eligible']} limit 1");
 }
 
 function sh_chapter_clear_finished_appointments($dsql, int $xid)

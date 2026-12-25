@@ -5,6 +5,8 @@ use app\home\model\ClubException;
 use app\home\model\ClubModel;
 use core\basic\Config;
 
+require_once __DIR__ . '/club-audit.php';
+
 function sh_club_config(): array
 {
     static $settings;
@@ -68,7 +70,9 @@ function sh_club_model(): ClubModel
             ]
         );
         $db->exec("SET time_zone = '+08:00'");
-        return $model = new ClubModel($db);
+        $model = new ClubModel($db);
+        $model->setAuditObserver(sh_club_audit_observer('legacy_member_web'));
+        return $model;
     } catch (PDOException $error) {
         error_log('club: database unavailable (SQLSTATE ' . $error->getCode() . ')');
         throw new ClubException('书友圈暂时不可用，请稍后再试。', 503);

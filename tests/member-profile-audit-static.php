@@ -32,6 +32,37 @@ $check(str_contains($profileJson, '春山书友') && str_contains($profileJson, 
 $check(!str_contains($profileJson, 'reader@example.test') && !str_contains($profileJson, '13800138000')
     && !str_contains($profileJson, 'never-log-this'), 'email, mobile, password, token, and captcha values are omitted');
 
+$legacyProfileJson = sh_member_profile_audit_json([
+    'identity_card_configured' => true,
+    'legal_name_configured' => true,
+    'payout_card_configured' => true,
+    'payout_name_configured' => true,
+    'bank_configured' => true,
+    'phone_configured' => true,
+    'email_configured' => true,
+    'wechat_code_configured' => true,
+    'bio_configured' => true,
+    'qq_configured' => true,
+    'idcard' => 'ID-CARD-MUST-NOT-APPEAR',
+    'xingming' => 'LEGAL-NAME-MUST-NOT-APPEAR',
+    'yh_ka' => 'PAYOUT-CARD-MUST-NOT-APPEAR',
+    'yh_ming' => 'PAYOUT-NAME-MUST-NOT-APPEAR',
+    'yh_hang' => 'BANK-MUST-NOT-APPEAR',
+    'usermobile' => 'PHONE-MUST-NOT-APPEAR',
+    'email' => 'EMAIL-MUST-NOT-APPEAR',
+    'wximg' => '/sensitive/image/path-must-not-appear.png',
+    'author_bio' => 'BIO-MUST-NOT-APPEAR',
+    'qq' => 'QQ-MUST-NOT-APPEAR',
+]);
+$check(str_contains($legacyProfileJson, 'identity_card_configured')
+    && str_contains($legacyProfileJson, 'wechat_code_configured')
+    && str_contains($legacyProfileJson, 'qq_configured'),
+    'legacy author profile audit keeps configured-state booleans');
+$check(!preg_match('/ID-CARD-MUST-NOT-APPEAR|LEGAL-NAME-MUST-NOT-APPEAR|PAYOUT-CARD-MUST-NOT-APPEAR'
+    . '|PAYOUT-NAME-MUST-NOT-APPEAR|BANK-MUST-NOT-APPEAR|PHONE-MUST-NOT-APPEAR|EMAIL-MUST-NOT-APPEAR|image\/path-must-not-appear'
+    . '|BIO-MUST-NOT-APPEAR|QQ-MUST-NOT-APPEAR/', $legacyProfileJson),
+    'identity, payout, contact, image path, bio, and QQ values never enter profile snapshots');
+
 $securityJson = sh_member_profile_audit_json([
     'useremail_configured' => true,
     'usermobile_configured' => false,
@@ -62,5 +93,30 @@ $check($writePosition !== false && $auditPosition !== false && $auditPosition > 
 $check(strpos($securityBlock, "'legacy_member_web'") !== false
     && strpos($securityBlock, "\$auditChangedFields[]='password';") !== false,
     'security audit is tied to server identity and changed fields only');
+
+$infoStart = strpos($controller, 'public function info()');
+$infoEnd = strpos($controller, 'public function tpl(', $infoStart === false ? 0 : $infoStart);
+$infoBlock = $infoStart !== false && $infoEnd !== false
+    ? substr($controller, $infoStart, $infoEnd - $infoStart)
+    : '';
+$legacyWritePosition = strpos($infoBlock, '$profileWriteResult=$dsql->amd(');
+$legacyAuditPosition = strpos($infoBlock, 'sh_member_profile_audit_append(');
+$check($legacyWritePosition !== false && $legacyAuditPosition !== false
+    && $legacyAuditPosition > $legacyWritePosition,
+    'legacy author identity/payout audit follows the successful profile write');
+$legacyAuditCallEnd = $legacyAuditPosition === false ? false : strpos($infoBlock, ');', $legacyAuditPosition);
+$legacyAuditCall = $legacyAuditPosition === false || $legacyAuditCallEnd === false
+    ? ''
+    : substr($infoBlock, $legacyAuditPosition, $legacyAuditCallEnd - $legacyAuditPosition + 2);
+$check(strpos($legacyAuditCall, "'legacy_member_web'") !== false
+    && strpos($legacyAuditCall, "'member.profile.update'") !== false
+    && strpos($legacyAuditCall, '$memberId') !== false && strpos($legacyAuditCall, '$uid') !== false
+    && !preg_match('/\$(?:data|idcard|xingming|yh_ka|yh_hang|usermobile|email|wximg|author_bio|qq)\b/', $legacyAuditCall),
+    'legacy audit passes server-derived IDs and sanitized snapshots, never submitted profile values');
+$check(strpos($infoBlock, "'idcard' => 'identity_card'") !== false
+    && strpos($infoBlock, "'yh_ka' => 'payout_card'") !== false
+    && strpos($infoBlock, "'yh_ming' => 'payout_name'") !== false
+    && strpos($infoBlock, "\$auditChangedFields[] = 'wechat_code';") !== false,
+    'legacy changed-field audit uses safe semantic field names');
 
 fwrite(STDOUT, "PASS: member profile audit static checks\n");

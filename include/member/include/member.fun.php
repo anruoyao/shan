@@ -2,6 +2,7 @@
 global $uid,$my,$page,$QUERY_STRING_ARR,$is4wap;
 require_once dirname(__DIR__,2).'/book-contract-state.fun.php';
 require_once __DIR__.'/author-audit.fun.php';
+require_once __DIR__.'/member-payment-audit.fun.php';
 $x=$_SERVER['QUERY_STRING'] ?? '';
 $memberPath=ltrim(defined('P') && P ? P : explode('&',$x,2)[0],'/');
 if(strpos($memberPath,'member/')!==0){
@@ -3729,6 +3730,13 @@ function pay_fun(){
             $jifen=$arr[2];
             $jinbi=$arr[3];
             $time=$arr[4];
+            sh_member_payment_audit_record_content_purchase(
+                'legacy_member_web',
+                (int) $uid,
+                (int) $id,
+                (int) $xid,
+                $dy === 'jf' ? 'score' : 'coins'
+            );
             if($dy=='jf'){
                 $kc='<li>扣除积分：'.$jifen.'个</li>';
             }else{

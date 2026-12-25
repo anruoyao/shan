@@ -11,7 +11,7 @@ $_SERVER['SCRIPT_NAME'] = '/admin.php';
 $_SERVER['DOCUMENT_ROOT'] = dirname(__DIR__);
 $_SERVER['HTTP_HOST'] = 'localhost';
 require dirname(__DIR__) . '/core/init.php';
-require_once ROOT_PATH . '/include/gf/monthly.php';
+require_once ROOT_PATH . '/include/gf/monthly-job.php';
 
 global $dsql, $rmb2jinbi;
 if (!isset($dsql) || !$dsql) {
@@ -28,7 +28,7 @@ foreach (array_slice($argv, 1) as $argument) {
 }
 
 try {
-    $count = gf_monthly_generate($dsql, $period, $rmb2jinbi);
+    $count = gf_monthly_run_job($dsql, $period, $rmb2jinbi);
     fwrite(STDOUT, '稿费统计完成，月份 ' . $period . '，作品数 ' . $count . "\n");
 } catch (Throwable $exception) {
     fwrite(STDERR, '稿费统计失败：' . $exception->getMessage() . "\n");

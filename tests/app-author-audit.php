@@ -75,8 +75,9 @@ assert_app_author_audit($GLOBALS['app_api_author_audit_events'] === array(), 'Au
 $authorSource = file_get_contents(ROOT_PATH . '/api/v1/app/author.php');
 $helperSource = file_get_contents(ROOT_PATH . '/include/member/include/author-audit.fun.php');
 assert_app_author_audit(is_string($authorSource) && is_string($helperSource), 'Audit source files are readable');
-assert_app_author_audit(strpos($helperSource, "'source'=>'legacy_author'") !== false,
-    'The shared helper owns the fixed legacy_author source');
+assert_app_author_audit(strpos($helperSource, '$isTrustedApiActor=$trustedActorId!==null;') !== false
+    && strpos($helperSource, "'legacy_app'") !== false && strpos($helperSource, "'legacy_author'") !== false,
+    'The shared helper distinguishes trusted App actors from browser-session authors');
 foreach (array(
     'author.work.create', 'author.work.update', 'author.work.delete',
     'author.chapter.create', 'author.chapter.update', 'author.chapter.delete',

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use Shan\AdminV2\Archive;
 use Shan\AdminV2\Audit;
+use Shan\AdminV2\Auth;
 use Shan\AdminV2\Database;
 
 if (PHP_SAPI !== 'cli') {
@@ -78,11 +79,12 @@ function bootstrapAdmin(): void
     if ($displayName === '' || mb_strlen($displayName, 'UTF-8') > 120) {
         throw new RuntimeException('Display name must contain 1-120 characters.');
     }
-    $password = readHidden('设置密码（至少 14 字符）: ');
+    $password = readHidden('设置密码（14 至 72 字节）: ');
     $confirmation = readHidden('再次输入密码: ');
-    if ($password !== $confirmation || strlen($password) < 14 || strlen($password) > 1024) {
-        throw new RuntimeException('Passwords do not match or do not meet the 14-1024 byte requirement.');
+    if ($password !== $confirmation) {
+        throw new RuntimeException('Passwords do not match.');
     }
+    $passwordHash = Auth::hashPassword($password);
 
     $db->beginTransaction();
     try {
@@ -100,7 +102,7 @@ function bootstrapAdmin(): void
             'INSERT INTO ay_v2_users (username, display_name, email, password_hash, active, created_at, updated_at)
              VALUES (:username, :display_name, \'\', :password_hash, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
         );
-        $insert->execute(['username' => $username, 'display_name' => $displayName, 'password_hash' => password_hash($password, PASSWORD_DEFAULT)]);
+        $insert->execute(['username' => $username, 'display_name' => $displayName, 'password_hash' => $passwordHash]);
         $userId = (int) $db->lastInsertId();
         $assign = $db->prepare('INSERT INTO ay_v2_user_roles (user_id, role_id, created_at) VALUES (:user_id, :role_id, UTC_TIMESTAMP(6))');
         $assign->execute(['user_id' => $userId, 'role_id' => $roleId]);

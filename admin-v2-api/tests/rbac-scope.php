@@ -23,8 +23,11 @@ $dbPassword = getenv('ADMIN_V2_DB_PASSWORD') ?: '';
 $legacyDsn = getenv('ADMIN_V2_LEGACY_DSN');
 $legacyUser = getenv('ADMIN_V2_LEGACY_DB_USER') ?: $dbUser;
 $legacyPassword = getenv('ADMIN_V2_LEGACY_DB_PASSWORD') ?: $dbPassword;
-if (!$dsn || !$dbUser || !$legacyDsn) {
-    throw new RuntimeException('Set v2 and synthetic ADMIN_V2_LEGACY_* test connection variables first.');
+if (PHP_SAPI !== 'cli' || getenv('ADMIN_V2_ALLOW_ISOLATED_TEST') !== 'shan_admin_v2_test'
+    || $dsn !== 'mysql:host=127.0.0.1;port=13306;dbname=shan_admin_v2_test;charset=utf8mb4'
+    || $legacyDsn !== 'mysql:host=127.0.0.1;port=13306;dbname=shan_v2_legacy_fixture;charset=utf8mb4'
+    || !$dbUser) {
+    throw new RuntimeException('Refusing RBAC writes outside the isolated localhost:13306 fixture databases.');
 }
 
 $db = new PDO($dsn, $dbUser, $dbPassword, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);

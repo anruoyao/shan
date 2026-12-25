@@ -54,6 +54,32 @@ final class Rbac
         return false;
     }
 
+    /** Keep high-risk writes ordered with account deactivation and role removal. */
+    public function lockSuperAdmin(int $userId): void
+    {
+        if (!$this->db->inTransaction()) {
+            throw new \LogicException('超级管理员写入校验需要已开启的事务。');
+        }
+        $roleId = $this->db->query(
+            "SELECT id FROM ay_v2_roles WHERE code = 'super_admin' AND active = 1 FOR UPDATE"
+        )->fetchColumn();
+        if ($roleId === false) {
+            throw new HttpException(403, '只有有效超级管理员可以执行此操作。');
+        }
+        // Locking reads observe committed revocations even if the request passed
+        // its initial permission check before waiting for the shared role lock.
+        $statement = $this->db->prepare(
+            'SELECT u.id FROM ay_v2_users u
+             INNER JOIN ay_v2_user_roles ur ON ur.user_id = u.id
+             WHERE u.id = :user_id AND u.active = 1 AND ur.role_id = :role_id
+             LIMIT 1 FOR UPDATE'
+        );
+        $statement->execute(['user_id' => $userId, 'role_id' => (int) $roleId]);
+        if ($statement->fetchColumn() === false) {
+            throw new HttpException(403, '只有有效超级管理员可以执行此操作。');
+        }
+    }
+
     public function requirePermission(array $user, string $permission): void
     {
         if (!$this->allows((int) $user['id'], $permission)) {
@@ -61,14 +87,47 @@ final class Rbac
         }
     }
 
-    /** null means unrestricted; otherwise these are the explicit IDs for this resource. */
-    public function resourceValues(array $user, string $resource): ?array
+    /** Recheck the actor and token under the same authorization gate as account/role writes. */
+    public function lockActiveWriteActor(array $actor, string ...$permissions): array
     {
-        return $this->resourceScope($user, $resource)['ids'] ?? null;
+        if (!$this->db->inTransaction()) {
+            throw new \LogicException('后台业务写入校验需要已开启的事务。');
+        }
+        $gate = $this->db->query("SELECT id FROM ay_v2_roles WHERE code='super_admin' LOCK IN SHARE MODE")->fetchColumn();
+        if ($gate === false) {
+            throw new HttpException(503, '后台授权配置尚未就绪。');
+        }
+        $statement = $this->db->prepare('SELECT id, display_name, legacy_member_ucode FROM ay_v2_users WHERE id=:id AND active=1 LOCK IN SHARE MODE');
+        $statement->execute(['id' => (int) ($actor['id'] ?? 0)]);
+        $current = $statement->fetch();
+        if (!$current) {
+            throw new HttpException(403, '当前账号已停用或无权执行此操作。');
+        }
+        if (isset($actor['_token_hash'])) {
+            $token = $this->db->prepare(
+                'SELECT id FROM ay_v2_tokens WHERE token_hash=:hash AND user_id=:id AND revoked_at IS NULL
+                 AND expires_at > UTC_TIMESTAMP(6) LOCK IN SHARE MODE'
+            );
+            $token->execute(['hash' => $actor['_token_hash'], 'id' => $current['id']]);
+            if ($token->fetchColumn() === false) {
+                throw new HttpException(401, '登录已失效，请重新登录。');
+            }
+        }
+        foreach ($permissions as $permission) {
+            $this->requirePermission($current, $permission);
+        }
+        $current['roles'] = array_column($this->rolesFor((int) $current['id']), 'code');
+        return $current;
+    }
+
+    /** null means unrestricted; otherwise these are the explicit IDs for this resource. */
+    public function resourceValues(array $user, string $resource, ?string $permission = null): ?array
+    {
+        return $this->resourceScope($user, $resource, $permission)['ids'] ?? null;
     }
 
     /** A role contributes scope only when it also grants the requested resource permission. */
-    public function resourceScope(array $user, string $resource): ?array
+    public function resourceScope(array $user, string $resource, ?string $permission = null): ?array
     {
         if (!array_key_exists($resource, self::EMPTY_SCOPES)) {
             throw new \InvalidArgumentException('Unsupported content scope resource.');
@@ -81,7 +140,7 @@ final class Rbac
              LEFT JOIN ay_v2_role_scopes s ON s.role_id = r.id AND s.resource_type = :resource AND r.data_scope = 'assigned'
              WHERE ur.user_id = :user_id AND (rp.role_id IS NOT NULL OR r.code = 'super_admin')"
         );
-        $statement->execute(['user_id' => (int) $user['id'], 'permission' => $resource . '.read', 'resource' => $resource]);
+        $statement->execute(['user_id' => (int) $user['id'], 'permission' => $permission ?? $resource . '.read', 'resource' => $resource]);
         $ids = [];
         $bookOwners = [];
         $selfId = self::scopeId($user['legacy_member_ucode'] ?? null);
@@ -168,6 +227,7 @@ final class Rbac
             : self::EMPTY_SCOPES;
         $this->db->beginTransaction();
         try {
+            $this->lockSuperAdmin((int) $actor['id']);
             $insert = $this->db->prepare(
                 'INSERT INTO ay_v2_roles (code, name, description, data_scope, active, created_at, updated_at)
                  VALUES (:code, :name, :description, :scope, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
@@ -198,6 +258,7 @@ final class Rbac
         $this->requireSuperAdmin($actor);
         $this->db->beginTransaction();
         try {
+            $this->lockSuperAdmin((int) $actor['id']);
             $before = $this->roleById($roleId, true);
             if ($before['code'] === 'super_admin') {
                 throw new HttpException(403, '内置超级管理员角色不能编辑。');

@@ -26,7 +26,10 @@ function sh_member_profile_audit_append(
             throw new RuntimeException('未配置独立 ADMIN_V2_AUDIT_DSN / ADMIN_V2_AUDIT_DB_USER。');
         }
 
-        $allowedChangedFields = ['nickname', 'avatar', 'useremail', 'usermobile', 'password'];
+        $allowedChangedFields = [
+            'nickname', 'avatar', 'useremail', 'usermobile', 'password',
+            'identity_card', 'legal_name', 'payout_card', 'payout_name', 'bank', 'phone', 'email', 'wechat_code', 'bio', 'qq',
+        ];
         $changedFields = array_values(array_unique(array_filter(
             $changedFields,
             static fn ($field): bool => is_string($field) && in_array($field, $allowedChangedFields, true)
@@ -43,7 +46,7 @@ function sh_member_profile_audit_append(
         }
         $fields = [
             'event_id' => bin2hex(random_bytes(16)),
-            'occurred_at' => (new DateTime('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u'),
+            'occurred_at' => '',
             'actor_type' => 'member',
             'actor_id' => (string) $ucode,
             // Never use the member's username, email, or mobile as an audit label.
@@ -81,6 +84,7 @@ function sh_member_profile_audit_append(
             if (!$chain) {
                 throw new RuntimeException('审计链状态行缺失。');
             }
+            $fields['occurred_at'] = (new DateTime('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
             $previousHash = (string) $chain['last_hash'];
             $fields['previous_hash'] = $previousHash;
             $canonical = json_encode($fields, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -125,7 +129,11 @@ function sh_member_profile_audit_json(array $snapshot): string
             $safe[$field] = sh_member_profile_audit_text($snapshot[$field], 25);
         }
     }
-    foreach (['avatar_changed', 'useremail_configured', 'usermobile_configured', 'password_changed'] as $field) {
+    foreach ([
+        'avatar_changed', 'useremail_configured', 'usermobile_configured', 'password_changed',
+        'identity_card_configured', 'legal_name_configured', 'payout_card_configured', 'payout_name_configured', 'bank_configured',
+        'phone_configured', 'email_configured', 'wechat_code_configured', 'bio_configured', 'qq_configured',
+    ] as $field) {
         if (array_key_exists($field, $snapshot) && is_bool($snapshot[$field])) {
             $safe[$field] = $snapshot[$field];
         }

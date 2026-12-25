@@ -75,6 +75,14 @@ final class ClubModel
     {
     }
 
+    private ?Closure $auditObserver = null;
+    private array $auditEvents = [];
+
+    public function setAuditObserver(?Closure $observer): void
+    {
+        $this->auditObserver = $observer;
+    }
+
     public function ready(): bool
     {
         try {
@@ -447,7 +455,7 @@ final class ClubModel
         self::assertRequestKey($requestKey);
         return $this->transaction(function () use ($memberId, $type, $title, $body, $bookIds, $requestKey, $imagePaths): int {
             $this->lockRate($memberId, 'topic');
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             // 同一会员和动作由限频行串行化；不对不存在的去重键加间隙锁。
             $previous = $this->one('SELECT id FROM ay_club_topic WHERE author_id=? AND request_key=?', [$memberId, $requestKey]);
             if ($previous !== null) {
@@ -465,6 +473,7 @@ final class ClubModel
             $this->replaceBooks($id, $bookIds, false);
             $this->appendTopicImages($id, $imagePaths);
             $this->advanceRate($memberId, 'topic');
+            $this->queueAudit($actor, 'created', 'topic', $id, [], ['status' => 'visible', 'version' => 1], ['topic_id' => $id]);
             return $id;
         });
     }
@@ -484,7 +493,7 @@ final class ClubModel
         [$title, $body, $bookIds] = self::topicInput($type, $title, $body, $bookIds);
         $imagePaths = self::normalizeTopicImagePaths($imagePaths);
         $this->transaction(function () use ($memberId, $topicId, $version, $type, $title, $body, $bookIds, $imagePaths): void {
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             $topic = $this->lockTopic($topicId);
             self::requireVisible($topic, $topic);
             self::requireOwner($topic, $memberId, $version);
@@ -493,6 +502,8 @@ final class ClubModel
                 [$type, $title, $body, $topicId]);
             $this->replaceBooks($topicId, $bookIds, true);
             $this->appendTopicImages($topicId, $imagePaths);
+            $before = self::auditSnapshot($topic);
+            $this->queueAudit($actor, 'updated', 'topic', $topicId, $before, array_replace($before, ['version' => $version + 1]), ['topic_id' => $topicId]);
         });
     }
 
@@ -503,7 +514,7 @@ final class ClubModel
         $body = self::text($body, 1000, '回复正文', multiline: true);
         return $this->transaction(function () use ($memberId, $topicId, $body, $requestKey): int {
             $this->lockRate($memberId, 'reply');
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             $topic = $this->lockTopic($topicId);
             self::requireVisible($topic, $topic);
             $previous = $this->one('SELECT id,topic_id FROM ay_club_reply WHERE author_id=? AND request_key=?', [$memberId, $requestKey]);
@@ -530,6 +541,7 @@ final class ClubModel
                 $topicId,
             );
             $this->advanceRate($memberId, 'reply');
+            $this->queueAudit($actor, 'created', 'reply', $id, [], ['status' => 'visible', 'version' => 1], ['topic_id' => $topicId]);
             return $id;
         });
     }
@@ -541,7 +553,7 @@ final class ClubModel
         $body = self::text($body, 1000, '转发正文', multiline: true);
         return $this->transaction(function () use ($memberId, $topicId, $body, $requestKey): int {
             $this->lockRate($memberId, 'repost');
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             $topic = $this->lockTopic($topicId);
             self::requireVisible($topic, $topic);
             $previous = $this->one('SELECT id,source_topic_id FROM ay_club_repost WHERE author_id=? AND request_key=?',
@@ -569,6 +581,7 @@ final class ClubModel
                 $topicId,
             );
             $this->advanceRate($memberId, 'repost');
+            $this->queueAudit($actor, 'created', 'repost', $id, [], ['status' => 'visible', 'version' => 1], ['topic_id' => $topicId]);
             return $id;
         });
     }
@@ -580,7 +593,7 @@ final class ClubModel
         $body = self::text($body, 1000, '转发回复正文', multiline: true);
         return $this->transaction(function () use ($memberId, $repostId, $body, $requestKey): int {
             $this->lockRate($memberId, 'repost_reply');
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             [$topic, $repost] = $this->lockTarget('repost', $repostId);
             self::requireVisible($topic, $repost);
             $previous = $this->one('SELECT id,repost_id FROM ay_club_repost_reply WHERE author_id=? AND request_key=?',
@@ -608,6 +621,7 @@ final class ClubModel
                 $repostId,
             );
             $this->advanceRate($memberId, 'repost_reply');
+            $this->queueAudit($actor, 'created', 'repost_reply', $id, [], ['status' => 'visible', 'version' => 1], ['topic_id' => (int) $topic['id'], 'repost_id' => $repostId]);
             return $id;
         });
     }
@@ -618,11 +632,13 @@ final class ClubModel
         self::assertPositive($version, '内容版本');
         $body = self::text($body, 1000, '转发正文', multiline: true);
         return $this->transaction(function () use ($memberId, $id, $version, $body): int {
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             [$topic, $repost] = $this->lockTarget('repost', $id);
             self::requireVisible($topic, $repost);
             self::requireOwner($repost, $memberId, $version);
             $this->run('UPDATE ay_club_repost SET body=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=?', [$body, $id]);
+            $before = self::auditSnapshot($repost);
+            $this->queueAudit($actor, 'updated', 'repost', $id, $before, array_replace($before, ['version' => $version + 1]), ['topic_id' => (int) $topic['id']]);
             return (int) $topic['id'];
         });
     }
@@ -633,11 +649,13 @@ final class ClubModel
         self::assertPositive($version, '内容版本');
         $body = self::text($body, 1000, '转发回复正文', multiline: true);
         return $this->transaction(function () use ($memberId, $id, $version, $body): int {
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             [$topic, $reply] = $this->lockTarget('repost_reply', $id);
             self::requireVisible($topic, $reply);
             self::requireOwner($reply, $memberId, $version);
             $this->run('UPDATE ay_club_repost_reply SET body=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=?', [$body, $id]);
+            $before = self::auditSnapshot($reply);
+            $this->queueAudit($actor, 'updated', 'repost_reply', $id, $before, array_replace($before, ['version' => $version + 1]), ['topic_id' => (int) $topic['id'], 'repost_id' => (int) $reply['repost_id']]);
             return (int) $reply['repost_id'];
         });
     }
@@ -648,11 +666,13 @@ final class ClubModel
         self::assertPositive($version, '内容版本');
         $body = self::text($body, 1000, '回复正文', multiline: true);
         return $this->transaction(function () use ($memberId, $replyId, $version, $body): int {
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             [$topic, $reply] = $this->lockTarget('reply', $replyId);
             self::requireVisible($topic, $reply);
             self::requireOwner($reply, $memberId, $version);
             $this->run('UPDATE ay_club_reply SET body=?,version=version+1,updated_at=CURRENT_TIMESTAMP(6) WHERE id=?', [$body, $replyId]);
+            $before = self::auditSnapshot($reply);
+            $this->queueAudit($actor, 'updated', 'reply', $replyId, $before, array_replace($before, ['version' => $version + 1]), ['topic_id' => (int) $topic['id']]);
             return (int) $topic['id'];
         });
     }
@@ -663,11 +683,13 @@ final class ClubModel
         self::assertPositive($targetId, '内容编号');
         self::assertPositive($version, '内容版本');
         return $this->transaction(function () use ($memberId, $targetType, $targetId, $version, $table): int {
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             [$topic, $target] = $this->lockTarget($targetType, $targetId);
             self::requireVisible($topic, $target);
             self::requireOwner($target, $memberId, $version);
             $this->setContentStatus($table, $targetId, 'deleted');
+            $before = self::auditSnapshot($target);
+            $this->queueAudit($actor, 'deleted', $targetType, $targetId, $before, array_replace($before, ['status' => 'deleted', 'version' => $version + 1]), ['topic_id' => (int) $topic['id']]);
             return $targetType === 'repost_reply' ? (int) $target['repost_id'] : (int) $topic['id'];
         });
     }
@@ -691,7 +713,7 @@ final class ClubModel
         return $this->transaction(function () use ($memberId, $targetType, $targetId, $liked, $requestKey): array {
             // Keep the member action row first in the lock order, matching create/reply/report writes.
             $this->lockRate($memberId, 'like');
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             [$topic, $target] = $this->lockTarget($targetType, $targetId);
             self::requireVisible($topic, $target);
 
@@ -739,6 +761,9 @@ final class ClubModel
             if ($liked && !$current) {
                 $this->notifyForLockedTarget($memberId, 'like', $targetType, $targetId, $topic, $target);
             }
+            if ($current !== $liked) {
+                $this->queueAudit($actor, 'like_changed', $targetType, $targetId, ['liked' => $current], ['liked' => $liked], ['topic_id' => (int) $topic['id']]);
+            }
             return $this->likeResult($targetType, $targetId, $liked);
         });
     }
@@ -756,7 +781,7 @@ final class ClubModel
         return $this->transaction(function () use ($memberId, $targetType, $targetId, $requestKey): array {
             // Keep the member action row first in the lock order, matching create/reply/report writes.
             $this->lockRate($memberId, 'like');
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             [$topic, $target] = $this->lockTarget($targetType, $targetId);
             self::requireVisible($topic, $target);
 
@@ -802,6 +827,7 @@ final class ClubModel
             if ($liked) {
                 $this->notifyForLockedTarget($memberId, 'like', $targetType, $targetId, $topic, $target);
             }
+            $this->queueAudit($actor, 'like_changed', $targetType, $targetId, ['liked' => !$liked], ['liked' => $liked], ['topic_id' => (int) $topic['id']]);
             return $this->likeResult($targetType, $targetId, $liked);
         });
     }
@@ -1033,7 +1059,7 @@ final class ClubModel
         $note = self::text($note, 200, '举报备注', optional: true, multiline: true);
         return $this->transaction(function () use ($memberId, $targetType, $targetId, $reason, $note): bool {
             $this->lockRate($memberId, 'report');
-            $this->requireActive($memberId);
+            $actor = $this->requireActive($memberId);
             [$topic, $target] = $this->lockTarget($targetType, $targetId);
             self::requireVisible($topic, $target);
             if ((int) $target['author_id'] === $memberId) {
@@ -1048,6 +1074,7 @@ final class ClubModel
                 . " VALUES (?,?,?,?,?,?,'open',CURRENT_TIMESTAMP(6))",
                 [$memberId, $targetType, $targetId, (int) $target['version'], $reason, $note === '' ? null : $note]);
             $this->advanceRate($memberId, 'report');
+            $this->queueAudit($actor, 'reported', $targetType, $targetId, [], ['report_status' => 'open'], ['topic_id' => (int) $topic['id']]);
             return true;
         });
     }
@@ -1149,7 +1176,7 @@ final class ClubModel
         }
 
         $this->transaction(function () use ($adminId, $action, $targetType, $targetId, $version, $reportId, $reason, $table, $changesContent, $changesFlag): void {
-            $this->requireActive($adminId, admin: true);
+            $actor = $this->requireActive($adminId, admin: true);
             [$topic, $target] = $this->lockTarget($targetType, $targetId);
             if ($target === null) {
                 throw self::notFound();
@@ -1200,6 +1227,21 @@ final class ClubModel
                 . 'content_status_before,content_status_after,report_status_before,report_status_after,flag_before,flag_after,reason,created_at)'
                 . ' VALUES (?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP(6))',
                 [$adminId, $targetType, $targetId, $reportId, $action, $contentBefore, $contentAfter, $reportBefore, $reportAfter, $flagBefore, $flagAfter, $reason]);
+            $before = self::auditSnapshot($target);
+            $after = array_replace($before, ['status' => $contentAfter]);
+            if ($changesContent || $changesFlag) {
+                $after['version']++;
+            }
+            if ($changesFlag) {
+                $after[$field] = $flagAfter;
+            }
+            if ($reportBefore !== null) {
+                $before['report_status'] = $reportBefore;
+                $after['report_status'] = $reportAfter;
+            }
+            $this->queueAudit($actor, 'moderated', $targetType, $targetId, $before, $after, [
+                'topic_id' => (int) ($topic['id'] ?? 0), 'report_id' => $reportId, 'moderation_action' => $action,
+            ], admin: true);
         });
     }
 
@@ -1454,14 +1496,15 @@ final class ClubModel
         }
     }
 
-    private function requireActive(int $id, bool $admin = false): void
+    private function requireActive(int $id, bool $admin = false): array
     {
         $table = $admin ? 'ay_user' : 'ay_member';
         $registered = $admin ? '' : self::REGISTERED_MEMBER;
         if ($id < 1 || $id > self::UINT32_MAX
-            || $this->one("SELECT id FROM $table WHERE id=? AND status=1$registered FOR SHARE", [$id]) === null) {
+            || ($actor = $this->one("SELECT id,ucode FROM $table WHERE id=? AND status=1$registered FOR SHARE", [$id])) === null) {
             throw new ClubException($admin ? '后台账号已停用或不存在。' : '会员账号已停用或不存在。', 403);
         }
+        return self::integers($actor, ['id', 'ucode']);
     }
 
     private function lockRate(int $memberId, string $action): void
@@ -1731,18 +1774,23 @@ final class ClubModel
     private function transaction(Closure $operation): mixed
     {
         $started = false;
+        $events = [];
+        $observer = $this->auditObserver;
         try {
             if ($this->db->inTransaction() || !$this->db->beginTransaction()) {
                 throw self::unavailable();
             }
             $started = true;
+            $this->auditEvents = [];
             $result = $operation();
             if (!$this->db->commit()) {
                 throw self::unavailable();
             }
-            return $result;
+            $events = $this->auditEvents;
+            $this->auditEvents = [];
         } catch (Throwable $error) {
             if ($started) {
+                $this->auditEvents = [];
                 try {
                     if ($this->db->inTransaction() && !$this->db->rollBack()) {
                         throw self::unavailable();
@@ -1753,6 +1801,55 @@ final class ClubModel
             }
             throw $error instanceof PDOException ? self::unavailable() : $error;
         }
+        if ($observer !== null) {
+            foreach ($events as $event) {
+                try {
+                    $observer($event);
+                } catch (Throwable) {
+                    error_log('社团审计回调失败。');
+                }
+            }
+        }
+        return $result;
+    }
+
+    private function queueAudit(
+        array $actor,
+        string $action,
+        string $targetType,
+        int $targetId,
+        array $before,
+        array $after,
+        array $detail,
+        bool $admin = false,
+    ): void {
+        if ($this->auditObserver === null) {
+            return;
+        }
+        if (!$admin) {
+            $detail['actor_member_id'] = (int) $actor['id'];
+        }
+        $this->auditEvents[] = [
+            'actor_type' => $admin ? 'legacy_admin' : 'member',
+            'actor_id' => (string) ($admin ? $actor['id'] : $actor['ucode']),
+            'action' => 'club.content.' . $action,
+            'object_type' => $targetType,
+            'object_id' => (string) $targetId,
+            'before' => $before,
+            'after' => $after,
+            'detail' => $detail,
+        ];
+    }
+
+    private static function auditSnapshot(array $row): array
+    {
+        $safe = ['status' => (string) $row['status'], 'version' => (int) $row['version']];
+        foreach (['is_pinned', 'is_featured'] as $field) {
+            if (array_key_exists($field, $row)) {
+                $safe[$field] = (int) $row[$field];
+            }
+        }
+        return $safe;
     }
 
     private function one(string $sql, array $params): ?array

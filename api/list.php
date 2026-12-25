@@ -1,4 +1,6 @@
 <?php
+require_once(dirname(__DIR__) . '/include/channel-audit.php');
+ChannelAudit::begin('api/list.php');
 if(!isset($dsql)){
 	define('IS_INDEX',true);
 	define('URL_BIND','pbcode');
@@ -18,6 +20,7 @@ $xxx='';
 if($sign!=$secret_){
 	$xxx='{"code": 303,"content": "","msg": "签名错误"}';
 }else{
+	ChannelAudit::resolvedChannel($qudao);
 	$sq='sq_'.$qudao;
 	if($page && is_numeric($page)){
 		$x=$dsql->one("select count(*) from ay_content force index(15fox_com_ss) where status=1 and $sq=1",1);
@@ -42,6 +45,7 @@ if($sign!=$secret_){
 		$update_time=is_array($xx) ? ($xx['update_time'] ?? '') : '';
 		$url=$pcbaseall.'api/book.php?bookId='.$id.'&uid='.$uid.'&sign='.$sign;
 		$xxx.='{"bookId": '.$id.',"bookName": "'.$title.'","bookUrl": "'.$url.'"},';
+		ChannelAudit::returnedItem($id);
 	}
 	if(!$xxx){
 		$xxx='{"code": 200,"content": "","msg": "内容为空"}';

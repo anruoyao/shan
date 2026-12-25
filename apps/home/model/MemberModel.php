@@ -56,9 +56,14 @@ class MemberModel extends Model
     }
 
     // 会员注册
-    public function register($data)
+    public function register($data, &$createdMemberId = 0)
     {
-        return parent::table('ay_member')->insert($data);
+        $createdMemberId = 0;
+        $insertId = parent::table('ay_member')->insertGetId($data);
+        if ($insertId !== false && is_numeric($insertId) && (int) $insertId > 0) {
+            $createdMemberId = (int) $insertId;
+        }
+        return $insertId !== false;
     }
 
     // 检查会员名称

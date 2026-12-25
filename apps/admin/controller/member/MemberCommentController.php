@@ -12,6 +12,7 @@ use core\basic\Controller;
 use app\admin\model\member\MemberCommentModel;
 
 require_once ROOT_PATH . '/include/site-notice.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-audit.fun.php';
 
 class MemberCommentController extends Controller
 {
@@ -21,6 +22,201 @@ class MemberCommentController extends Controller
     public function __construct()
     {
         $this->model = new MemberCommentModel();
+    }
+
+    private function commentAuditSnapshots($ids)
+    {
+        global $dsql;
+        if (!is_object($dsql) || !method_exists($dsql, 'query') || !is_array($ids)) return null;
+        $validIds = array();
+        foreach ($ids as $id) {
+            if ((is_string($id) || is_int($id)) && ctype_digit((string) $id) && (int) $id > 0) {
+                $validIds[(int) $id] = (int) $id;
+            }
+        }
+        if (!$validIds) return array();
+        try {
+            $result = $dsql->query(
+                'select id,contentid,status from ay_member_comment where id in (' . implode(',', $validIds) . ')',
+                'master',
+                null,
+                true
+            );
+            if (!is_object($result) || !method_exists($result, 'fetch_assoc')) return null;
+            $snapshots = array();
+            while ($row = $result->fetch_assoc()) {
+                if (!is_array($row) || empty($row['id'])) continue;
+                $id = (int) $row['id'];
+                $snapshots[$id] = array(
+                    'id' => (string) $id,
+                    'content_id' => (string) ((int) ($row['contentid'] ?? 0)),
+                    'status' => !array_key_exists('status', $row) || $row['status'] === null
+                        ? null
+                        : (string) $row['status']
+                );
+            }
+            if (method_exists($result, 'free')) $result->free();
+            return $snapshots;
+        } catch (\Throwable $exception) {
+            return null;
+        }
+    }
+
+    private function commentStatusAuditEvents($beforeRows, $afterRows, $description)
+    {
+        if (!is_array($beforeRows) || !is_array($afterRows)) return array();
+        $events = array();
+        foreach ($beforeRows as $id => $before) {
+            if (!isset($afterRows[$id]) || $before['status'] === $afterRows[$id]['status']) continue;
+            $events[] = array(
+                'action' => 'comment.status_changed',
+                'object_type' => 'comment',
+                'object_id' => (string) $id,
+                'object_label' => '评论审核状态',
+                'description' => $description,
+                'before' => array('status' => $before['status']),
+                'after' => array('status' => $afterRows[$id]['status']),
+                'detail' => array('content_id' => $afterRows[$id]['content_id'])
+            );
+        }
+        return $events;
+    }
+
+    private function moderateCommentStatuses($ids, $targetStatus, $description)
+    {
+        global $dsql;
+        $targetStatus = (string) $targetStatus;
+        if (!in_array($targetStatus, array('0', '1'), true) || !is_object($dsql) || !method_exists($dsql, 'amd')) {
+            return array('ok' => false, 'updated' => 0, 'events' => array());
+        }
+        $beforeRows = $this->commentAuditSnapshots($ids);
+        if (!is_array($beforeRows)) return array('ok' => false, 'updated' => 0, 'events' => array());
+        $events = array();
+        $updatedCount = 0;
+        foreach ($beforeRows as $id => $before) {
+            if ($before['status'] === $targetStatus) continue;
+            // Conditional per-row update makes the observed old state part of
+            // the write itself; a concurrent moderator cannot make this event
+            // claim a transition that this request did not perform.
+            $statusCondition = $before['status'] === null
+                ? 'status is null'
+                : "status='" . addslashes($before['status']) . "'";
+            try {
+                $updated = $dsql->amd(
+                    "update ay_member_comment set status=$targetStatus where id=$id and $statusCondition",
+                    null,
+                    true
+                );
+            } catch (\Throwable $exception) {
+                if (class_exists('\\core\\basic\\Config') && \core\basic\Config::get('database.transaction')) {
+                    try {
+                        $dsql->commit();
+                    } catch (\Throwable $commitException) {
+                        return array('ok' => false, 'updated' => $updatedCount, 'events' => array());
+                    }
+                }
+                return array('ok' => false, 'updated' => $updatedCount, 'events' => $events);
+            }
+            if ((int) $updated <= 0) continue;
+            $after = $before;
+            $after['status'] = $targetStatus;
+            $events = array_merge(
+                $events,
+                $this->commentStatusAuditEvents(array($id => $before), array($id => $after), $description)
+            );
+            $updatedCount++;
+        }
+        if (class_exists('\\core\\basic\\Config') && \core\basic\Config::get('database.transaction')) {
+            try {
+                $dsql->commit();
+            } catch (\Throwable $exception) {
+                return array('ok' => false, 'updated' => 0, 'events' => array());
+            }
+        }
+        return array('ok' => true, 'updated' => $updatedCount, 'events' => $events);
+    }
+
+    private function replyAuditSnapshot($replyId)
+    {
+        global $dsql;
+        if (!is_object($dsql) || !method_exists($dsql, 'query')
+            || !(is_string($replyId) || is_int($replyId)) || !ctype_digit((string) $replyId) || (int) $replyId <= 0) {
+            return null;
+        }
+        try {
+            $result = $dsql->query(
+                'select reid,id,re_id,status from ay_member_comment_re where reid=' . (int) $replyId . ' limit 1',
+                'master',
+                null,
+                true
+            );
+            if (!is_object($result) || !method_exists($result, 'fetch_assoc')) return null;
+            $row = $result->fetch_assoc();
+            if (method_exists($result, 'free')) $result->free();
+            if (!is_array($row) || empty($row['reid'])) return array();
+            return array(
+                'reply_id' => (string) ((int) $row['reid']),
+                'comment_id' => (string) ((int) ($row['id'] ?? 0)),
+                'reply_to_id' => (string) ((int) ($row['re_id'] ?? 0)),
+                'status' => !array_key_exists('status', $row) || $row['status'] === null ? null : (string) $row['status']
+            );
+        } catch (\Throwable $exception) {
+            return null;
+        }
+    }
+
+    private function moderateReplyStatus($replyId, $targetStatus)
+    {
+        global $dsql;
+        $targetStatus = (string) $targetStatus;
+        if (!in_array($targetStatus, array('0', '1'), true) || !is_object($dsql) || !method_exists($dsql, 'amd')) {
+            return array('ok' => false, 'updated' => 0, 'events' => array());
+        }
+        $before = $this->replyAuditSnapshot($replyId);
+        if (!is_array($before) || !$before) return array('ok' => false, 'updated' => 0, 'events' => array());
+        if ($before['status'] === $targetStatus) return array('ok' => true, 'updated' => 0, 'events' => array());
+        $statusCondition = $before['status'] === null
+            ? 'status is null'
+            : "status='" . addslashes($before['status']) . "'";
+        try {
+            $updated = $dsql->amd(
+                'update ay_member_comment_re set status=' . $targetStatus
+                    . ' where reid=' . (int) $replyId . ' and ' . $statusCondition,
+                null,
+                true
+            );
+        } catch (\Throwable $exception) {
+            if (class_exists('\\core\\basic\\Config') && \core\basic\Config::get('database.transaction')) {
+                try {
+                    $dsql->commit();
+                } catch (\Throwable $commitException) {
+                    return array('ok' => false, 'updated' => 0, 'events' => array());
+                }
+            }
+            return array('ok' => false, 'updated' => 0, 'events' => array());
+        }
+        if ((int) $updated <= 0) return array('ok' => true, 'updated' => 0, 'events' => array());
+        if (class_exists('\\core\\basic\\Config') && \core\basic\Config::get('database.transaction')) {
+            try {
+                $dsql->commit();
+            } catch (\Throwable $exception) {
+                return array('ok' => false, 'updated' => 0, 'events' => array());
+            }
+        }
+        return array(
+            'ok' => true,
+            'updated' => 1,
+            'events' => array(array(
+                'action' => 'comment.reply_status_changed',
+                'object_type' => 'comment_reply',
+                'object_id' => $before['reply_id'],
+                'object_label' => '评论回复审核状态',
+                'description' => '后台修改了评论回复审核状态。',
+                'before' => array('status' => $before['status']),
+                'after' => array('status' => $targetStatus),
+                'detail' => array('comment_id' => $before['comment_id'], 'reply_to_id' => $before['reply_to_id'])
+            ))
+        );
     }
 
     // 文章评论列表
@@ -101,26 +297,61 @@ class MemberCommentController extends Controller
         $OnePAGE_NUM=50;
         $page=get('page','int');
         $del=get('del','int');
-        $status=get('status','int');
         $xq=get('xq','int');
+        if (isset($_POST['reply_status'])) {
+            if (!check_level('mod')) {
+                sh_site_notice_error('没有修改评论回复状态的权限。', -1);
+                return;
+            }
+            $changes = $_POST['reply_status'];
+            if (!is_array($changes) || count($changes) !== 1) {
+                sh_site_notice_alert_back('评论回复状态参数错误。');
+                return;
+            }
+            $replyId = array_key_first($changes);
+            $rawTargetStatus = $changes[$replyId];
+            if (!(is_string($replyId) || is_int($replyId)) || !ctype_digit((string) $replyId) || (int) $replyId <= 0
+                || !(is_string($rawTargetStatus) || is_int($rawTargetStatus))
+                || !in_array((string) $rawTargetStatus, array('0', '1'), true)) {
+                sh_site_notice_alert_back('评论回复状态参数错误。');
+                return;
+            }
+            $moderation = $this->moderateReplyStatus((int) $replyId, (string) $rawTargetStatus);
+            if (!empty($moderation['events'])) \sh_admin_audit_append_batch($moderation['events']);
+            if (empty($moderation['ok'])) {
+                sh_site_notice_error('评论回复状态保存失败，请刷新后核对。', -1);
+                return;
+            }
+            sh_site_notice_success('状态修改成功！', -1);
+            return;
+        }
+        if (isset($_GET['status']) || isset($_GET['value'])) {
+            sh_site_notice_error('评论回复状态修改只接受带验证令牌的 POST 请求。', -1);
+            return;
+        }
         if($del && is_numeric($del)){
+            if (!check_level('del')) {
+                sh_site_notice_error('没有删除评论回复的权限。', -1);
+                return;
+            }
             $dsql->amd("delete from ay_member_comment_re where reid=$del limit 1");
             success('删除成功！', - 1);
         }
         if($_POST){
+            if (!check_level('del')) {
+                sh_site_notice_error('没有删除评论回复的权限。', -1);
+                return;
+            }
             $list = post('list');
             if(!$list){
                 sh_site_notice_error('未选择操作的项目！',-1);
+                return;
             }
             foreach($list as $xx){
                 $dsql->amd("delete from ay_member_comment_re where reid=$xx limit 1");
             }
             sh_site_notice_success('删除成功！', - 1);
-        }
-        if($status && is_numeric($status)){
-            $value=get('value','int');
-            $dsql->amd("update ay_member_comment_re set status=$value where reid=$status limit 1");
-            location(-1);
+            return;
         }
         if($xq && is_numeric($xq)){
             $pbarr=$dsql->one("select * from ay_member_comment_re where reid=$xq limit 1",1);
@@ -162,11 +393,15 @@ class MemberCommentController extends Controller
             $comment=$xx['comment'];
             $uid=$xx['uid'];
             $update_time=$xx['update_time'];
-            $status=$xx['status'];
-            if($status=='1'){
-                $status='<a href="?p=/MemberComment/re/status/'.$reid.'/value/0"><i class="fa fa-toggle-on" title="点击关闭"></i></a>';
+            $statusValue = $xx['status'] === null ? null : (string) $xx['status'];
+            if (check_level('mod')) {
+                if ($statusValue === '1') {
+                    $status = '<button type="submit" name="reply_status[' . (int) $reid . ']" value="0" class="layui-btn layui-btn-primary layui-btn-xs" title="点击关闭"><i class="fa fa-toggle-on"></i></button>';
+                } else {
+                    $status = '<button type="submit" name="reply_status[' . (int) $reid . ']" value="1" class="layui-btn layui-btn-primary layui-btn-xs" title="点击开启"><i class="fa fa-toggle-off"></i></button>';
+                }
             }else{
-                $status='<a href="?p=/MemberComment/re/status/'.$reid.'/value/1"><i class="fa fa-toggle-off" title="点击开启"></i></a>';
+                $status = $statusValue === '1' ? '启用' : '禁用';
             }
             $x=$dsql->one("select username from ay_member where id=$uid limit 1",1);
             $username=$x['username'];
@@ -249,24 +484,59 @@ class MemberCommentController extends Controller
     // 字段修改
     public function mod()
     {
+        if (isset($_POST['comment_status'])) {
+            $changes = $_POST['comment_status'];
+            if (!is_array($changes) || count($changes) !== 1) {
+                sh_site_notice_alert_back('评论状态参数错误。');
+                return;
+            }
+            $commentId = array_key_first($changes);
+            $rawTargetStatus = $changes[$commentId];
+            if (!(is_string($rawTargetStatus) || is_int($rawTargetStatus))) {
+                sh_site_notice_alert_back('评论状态参数错误。');
+                return;
+            }
+            $targetStatus = (string) $rawTargetStatus;
+            if (!(is_string($commentId) || is_int($commentId))
+                || !ctype_digit((string) $commentId) || (int) $commentId <= 0
+                || !in_array($targetStatus, array('0', '1'), true)) {
+                sh_site_notice_alert_back('评论状态参数错误。');
+                return;
+            }
+            $moderation = $this->moderateCommentStatuses(array((int) $commentId), $targetStatus, '后台修改了评论审核状态。');
+            if (!empty($moderation['events'])) \sh_admin_audit_append_batch($moderation['events']);
+            if (empty($moderation['ok'])) {
+                sh_site_notice_error('评论状态保存失败，请刷新后核对。', -1);
+                return;
+            }
+            sh_site_notice_success('状态修改成功！', -1);
+            return;
+        }
+
         if (! ! $submit = post('submit')) {
             switch ($submit) {
                 case 'verify1':
                     $list = post('list');
                     if (! $list) {
                         sh_site_notice_alert_back('请选择要操作的评论！');
+                        return;
                     }
-                    $this->model->modCommentList($list, "status=1");
+                    $moderation = $this->moderateCommentStatuses($list, 1, '后台审核通过评论。');
+                    if (!empty($moderation['events'])) \sh_admin_audit_append_batch($moderation['events']);
+                    if (empty($moderation['ok'])) sh_site_notice_error('评论审核状态保存失败，请刷新后核对。', -1);
                     sh_site_notice_success('审核成功！', - 1);
-                    break;
+                    return;
                 case 'verify0':
                     $list = post('list');
                     if (! $list) {
                         sh_site_notice_alert_back('请选择要操作的评论！');
+                        return;
                     }
-                    $this->model->modCommentList($list, "status=0");
+                    $moderation = $this->moderateCommentStatuses($list, 0, '后台禁用了评论。');
+                    if (!empty($moderation['events'])) \sh_admin_audit_append_batch($moderation['events']);
+                    if (empty($moderation['ok'])) sh_site_notice_error('评论状态保存失败，请刷新后核对。', -1);
                     sh_site_notice_success('禁用成功！', - 1);
-                    break;
+                    return;
             }
         }
         
@@ -274,13 +544,8 @@ class MemberCommentController extends Controller
             error('传递的参数值错误！', - 1);
         }
         
-        // 单独修改状态
-        if (($field = get('field', 'var')) && ! is_null($value = get('value', 'var'))) {
-            if ($this->model->modComment($id, "$field='$value'")) {
-                location(- 1);
-            } else {
-                alert_back('修改失败！');
-            }
+        if (isset($_GET['field']) || isset($_GET['value'])) {
+            sh_site_notice_error('评论状态修改只接受带验证令牌的 POST 请求。', -1);
         }
     }
 }

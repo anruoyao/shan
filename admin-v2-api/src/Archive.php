@@ -34,8 +34,9 @@ final class Archive
             if (!$head) {
                 throw new RuntimeException('Audit chain head row is missing; refusing to archive without its lock.');
             }
+            $columns = 'id, ' . implode(', ', self::HASH_FIELDS) . ', event_hash';
             $events = $this->db->query(
-                'SELECT * FROM ay_v2_audit_events
+                'SELECT ' . $columns . ' FROM ay_v2_audit_events
                  WHERE occurred_at < DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 3 MONTH)
                  ORDER BY id ASC LIMIT 500'
             )->fetchAll();

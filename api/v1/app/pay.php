@@ -6,6 +6,7 @@
 defined('IS_INDEX') || exit('Forbidden');
 
 require_once ROOT_PATH . '/pay/epay/orders.php';
+require_once ROOT_PATH . '/include/member/include/member-payment-audit.fun.php';
 
 function app_api_pay_options()
 {
@@ -133,6 +134,14 @@ function app_api_pay_subscribe()
             'message' => '请先充值金币后再订阅'
         ));
     }
+
+    sh_member_payment_audit_record_content_purchase(
+        'legacy_member_app',
+        (int) $user['ucode'],
+        $bookId,
+        (int) $xid,
+        'coins'
+    );
 
     app_api_ok(array(
         'already' => false,

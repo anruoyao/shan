@@ -15,6 +15,7 @@ use core\basic\Url;
 $x=ROOT_PATH.'/i'.'nc'.'l'.'ud'.'e/me'.'m'.'ber/inc'.'lude/m'.'e'.'mbe'.'r.f'.'u'.'n.php';
 require_once($x);
 require_once ROOT_PATH . '/include/member-profile.fun.php';
+require_once ROOT_PATH . '/include/member/include/member-auth-audit.fun.php';
 require_once ROOT_PATH . '/include/member/include/book-contract.fun.php';
 require_once ROOT_PATH . '/include/member/include/auth-dialog.fun.php';
 require_once ROOT_PATH . '/include/club.fun.php';
@@ -79,6 +80,14 @@ class MemberController extends Controller
         // 执行登录验证
         if($isPost){
             if ($this->config('login_status') === '0') {
+                sh_member_auth_audit_append(
+                    'legacy_member_web',
+                    'auth.login.denied',
+                    'denied',
+                    0,
+                    0,
+                    array('reason' => 'login_disabled')
+                );
                 error('系统已经关闭登录功能，请到后台开启再试！');
             }
 
@@ -86,10 +95,26 @@ class MemberController extends Controller
             $checkcode=strtolower(post('checkcode', 'var'));
             if ($this->config('login_check_code') !== '0') {
                 if (! $checkcode) {
+                    sh_member_auth_audit_append(
+                        'legacy_member_web',
+                        'auth.login.denied',
+                        'denied',
+                        0,
+                        0,
+                        array('reason' => 'captcha_missing')
+                    );
                     sh_site_notice_alert_back('验证码不能为空！');
                 }
 
                 if ($checkcode != session('checkcode')) {
+                    sh_member_auth_audit_append(
+                        'legacy_member_web',
+                        'auth.login.denied',
+                        'denied',
+                        0,
+                        0,
+                        array('reason' => 'captcha_invalid')
+                    );
                     sh_site_notice_alert_back('验证码错误！');
                 }
             }
@@ -98,16 +123,40 @@ class MemberController extends Controller
             $password=post('password');
 
             if (! $username) {
+                sh_member_auth_audit_append(
+                    'legacy_member_web',
+                    'auth.login.denied',
+                    'denied',
+                    0,
+                    0,
+                    array('reason' => 'username_missing')
+                );
                 sh_site_notice_alert_back('用户账号不能为空！');
             }
 
             // 检查用户名
             if (! $this->model->checkUsername("username='$username' or useremail='$username' or usermobile='$username'")) {
+                sh_member_auth_audit_append(
+                    'legacy_member_web',
+                    'auth.login.denied',
+                    'denied',
+                    0,
+                    0,
+                    array('reason' => 'account_missing')
+                );
                 sh_site_notice_alert_back('用户账号不存在！');
             }
 
             // 检查密码
             if (! $password) {
+                sh_member_auth_audit_append(
+                    'legacy_member_web',
+                    'auth.login.denied',
+                    'denied',
+                    0,
+                    0,
+                    array('reason' => 'password_missing')
+                );
                 sh_site_notice_alert_back('用户密码不能为空！');
             } else {
                 $password=md5(md5($password));
@@ -116,6 +165,14 @@ class MemberController extends Controller
             // 登录验证
             if (! ! $login=$this->model->login("(username='$username' or useremail='$username' or usermobile='$username') AND password='$password'")) {
                 if (! $login->status) {
+                    sh_member_auth_audit_append(
+                        'legacy_member_web',
+                        'auth.login.denied',
+                        'denied',
+                        0,
+                        0,
+                        array('reason' => 'inactive')
+                    );
                     sh_site_notice_alert_back('您的账号待审核，请联系管理员！');
                 }
                 session('pboot_uid', $login->id);
@@ -163,9 +220,24 @@ class MemberController extends Controller
                 if (!sh_club_is_login_return($returnUrl)) {
                     $log_url.='{697}'.$url;
                 }
+                sh_member_auth_audit_append(
+                    'legacy_member_web',
+                    'auth.login.succeeded',
+                    'success',
+                    (int) $login->id,
+                    (int) $login->ucode
+                );
                 $x='登录成功！';
                 success($x,$log_url,3);
             } else {
+                sh_member_auth_audit_append(
+                    'legacy_member_web',
+                    'auth.login.denied',
+                    'denied',
+                    0,
+                    0,
+                    array('reason' => 'bad_password')
+                );
                 sh_site_notice_alert_back('账号密码错误，请核对后重试！', 0);
             }
         } else {
@@ -376,11 +448,52 @@ class MemberController extends Controller
             }
 
             // 执行注册
-            if ($this->model->register($data)) {
+            $createdMemberId = 0;
+            if ($this->model->register($data, $createdMemberId)) {
                 session('lastreg', time()); // 记录最后提交时间
                 $x=strtotime('+100 year');
                 $validdate=date('Y-m-d H:i:s',$x);
                 $dsql->amd("update ay_member set validdate='$validdate' where ucode=$ucode limit 1");
+                if ($createdMemberId > 0) {
+                    try {
+                        $result = $dsql->query(
+                            'select id,ucode,status from ay_member where id=' . (int) $createdMemberId . ' limit 1',
+                            'master',
+                            null,
+                            true
+                        );
+                        $registeredMember = array();
+                        if ($result) {
+                            try {
+                                $row = $result->fetch_assoc();
+                                if (is_array($row)) {
+                                    $registeredMember = $row;
+                                }
+                            } finally {
+                                $result->free();
+                            }
+                        }
+                        $insertedId = (int) ($registeredMember['id'] ?? 0);
+                        $insertedUcode = (int) ($registeredMember['ucode'] ?? 0);
+                        $insertedStatus = $registeredMember['status'] ?? null;
+                        if ($insertedId === $createdMemberId && $insertedUcode > 0 && is_numeric($insertedStatus)) {
+                            sh_member_auth_audit_append(
+                                'legacy_member_web',
+                                'member.registered',
+                                'success',
+                                $insertedId,
+                                $insertedUcode,
+                                array('approval_pending' => (int) $insertedStatus === 0)
+                            );
+                        } else {
+                            error_log('会员注册审计身份读取失败。');
+                        }
+                    } catch (\Throwable $exception) {
+                        error_log('会员注册审计身份读取失败。');
+                    }
+                } else {
+                    error_log('会员注册审计身份读取失败。');
+                }
                 if ($status) {
                     $x='注册成功！';
                     $url=sh_member_auth_login_url($returnUrl, $bookRef, $wap);
@@ -644,7 +757,18 @@ class MemberController extends Controller
     // 退出登录
     public function logout()
     {
+        $memberId = (int) session('pboot_uid');
+        $ucode = (int) session('pboot_ucode');
         $this->clearMemberSession();
+        if ($memberId > 0 && $ucode > 0) {
+            sh_member_auth_audit_append(
+                'legacy_member_web',
+                'auth.logout.succeeded',
+                'success',
+                $memberId,
+                $ucode
+            );
+        }
         $x='安全退出！';
         $log_url=$_SERVER['HTTP_REFERER'];
         if(strstr($log_url,'member')){
@@ -1475,16 +1599,22 @@ class MemberController extends Controller
         if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             author_require_csrf();
             $action = post('contract_action');
+            $bookId = 0;
+            $contractId = 0;
+            $contractContext = array();
             if ($action === 'request') {
                 if ((int) post('terms_agreed', 'int') !== 1) {
                     error('请先确认并同意作品非独家授权协议！', pbcode('member', 'sign'), 3);
                 }
-                $result = book_contract_start(post('book_id', 'int'), 'author', $uid);
+                $bookId = post('book_id', 'int');
+                $result = book_contract_start($bookId, 'author', $uid);
             } elseif ($action === 'agree' || $action === 'reject') {
                 if ($action === 'agree' && (int) post('terms_agreed', 'int') !== 1) {
                     error('请先确认并同意作品非独家授权协议！', pbcode('member', 'sign'), 3);
                 }
                 $contractId = post('contract_id', 'int');
+                $contractContext = $this->bookContractRecord($contractId, (int) $uid, 'author');
+                $bookId = (int) ($contractContext['book_id'] ?? 0);
                 $result = $action === 'agree'
                     ? book_contract_agree($contractId, 'author', $uid)
                     : book_contract_reject($contractId, 'author', $uid);
@@ -1493,6 +1623,31 @@ class MemberController extends Controller
             }
             if (empty($result['ok'])) {
                 error($result['message'] ?? '操作失败', pbcode('member', 'sign'), 3);
+            }
+            if ($action === 'request' || $action === 'agree' || $action === 'reject') {
+                $signed = $action === 'agree' && !empty($result['signed']);
+                $status = $action === 'request'
+                    ? 'pending_editor'
+                    : ($action === 'reject' ? (string) ($result['status'] ?? '') : ($signed ? 'signed' : 'pending_author'));
+                $auditContractId = $action === 'request' ? (int) ($result['id'] ?? 0) : $contractId;
+                if ($bookId > 0 && $auditContractId > 0) {
+                    $eventAction = $action === 'request'
+                        ? 'author.contract.requested'
+                        : ($action === 'reject' ? 'author.contract.rejected' : 'author.contract.agreed');
+                    $eventDescription = $action === 'request'
+                        ? '作者提交作品签约申请。'
+                        : ($action === 'reject' ? '作者拒绝作品签约申请。' : '作者确认作品签约申请。');
+                    sh_author_audit_append(array(
+                        'action' => $eventAction,
+                        'object_type' => 'book_contract',
+                        'object_id' => (string) $auditContractId,
+                        'object_label' => '作品签约记录',
+                        'book_id' => (string) $bookId,
+                        'description' => $eventDescription,
+                        'after' => array('status' => $status),
+                        'detail' => array('signed' => $signed),
+                    ));
+                }
             }
             success(!empty($result['signed']) ? '双方已确认，合同已生成！' : '操作成功！', pbcode('member', 'sign'), 3);
         }
@@ -1583,7 +1738,7 @@ class MemberController extends Controller
         if (($_SERVER['REQUEST_METHOD'] ?? '')==='POST' && session('pboot_uid')) {
             author_require_csrf();
 
-            $x=$dsql->one("select autologin from ay_member where ucode=$uid limit 1",1);
+            $x=$dsql->one("select id,autologin,author_bio,idcard,xingming,usermobile,yh_ka,yh_ming,yh_hang,qq,email,wximg from ay_member where ucode=$uid limit 1",1);
             if(!empty($x['autologin'])){
                 $x='游客禁止修改！';
                 $url=pbcode('member','ucenter');
@@ -1649,9 +1804,68 @@ class MemberController extends Controller
                 'qq' => $qq
             );
 
+            // Audit snapshots may contain only configured booleans and safe field names.
+            // Submitted and stored profile values stay local to change detection.
+            $auditConfigured = static function ($value): bool {
+                return is_scalar($value) && trim((string) $value) !== '';
+            };
+            $auditBefore = array(
+                'identity_card_configured' => $auditConfigured($x['idcard'] ?? ''),
+                'legal_name_configured' => $auditConfigured($x['xingming'] ?? ''),
+                'payout_card_configured' => $auditConfigured($x['yh_ka'] ?? ''),
+                'payout_name_configured' => $auditConfigured($x['yh_ming'] ?? ''),
+                'bank_configured' => $auditConfigured($x['yh_hang'] ?? ''),
+                'phone_configured' => $auditConfigured($x['usermobile'] ?? ''),
+                'email_configured' => $auditConfigured($x['email'] ?? ''),
+                'wechat_code_configured' => $auditConfigured($x['wximg'] ?? ''),
+                'bio_configured' => $auditConfigured($x['author_bio'] ?? ''),
+                'qq_configured' => $auditConfigured($x['qq'] ?? ''),
+            );
+            $auditProfileValues = $data;
+            $auditProfileValues['email'] = $email;
+            $auditAfter = array(
+                'identity_card_configured' => $auditConfigured($idcard),
+                'legal_name_configured' => $auditConfigured($xingming),
+                'payout_card_configured' => $auditConfigured($yh_ka),
+                'payout_name_configured' => $auditConfigured($yh_ming),
+                'bank_configured' => $auditConfigured($yh_hang),
+                'phone_configured' => $auditConfigured($usermobile),
+                'email_configured' => $auditConfigured($email),
+                'wechat_code_configured' => $auditBefore['wechat_code_configured'],
+                'bio_configured' => $auditConfigured($author_bio),
+                'qq_configured' => $auditConfigured($qq),
+            );
+            $auditFieldMap = array(
+                'author_bio' => 'bio',
+                'idcard' => 'identity_card',
+                'xingming' => 'legal_name',
+                'usermobile' => 'phone',
+                'yh_ka' => 'payout_card',
+                'yh_ming' => 'payout_name',
+                'yh_hang' => 'bank',
+                'qq' => 'qq',
+                'email' => 'email',
+            );
+            $auditChangedFields = array();
+            foreach ($auditFieldMap as $column => $safeField) {
+                $oldValue = $x[$column] ?? '';
+                $newValue = $auditProfileValues[$column] ?? '';
+                if (is_scalar($oldValue) && is_scalar($newValue) && (string) $oldValue !== (string) $newValue) {
+                    $auditChangedFields[] = $safeField;
+                }
+            }
+
             $wximgResult=uf_($wximg,$uid,$wximgRemove);
+            $wechatCodeWriteChanged = false;
             if($wximgResult===false){
                 sh_site_notice_alert_back('收款码上传失败，请检查图片和存储权限后重试！');
+            }
+            if ($wximgResult !== null) {
+                $auditAfter['wechat_code_configured'] = !$wximgRemove;
+                if (!$wximgRemove || $auditBefore['wechat_code_configured']) {
+                    $auditChangedFields[] = 'wechat_code';
+                    $wechatCodeWriteChanged = true;
+                }
             }
             $sql='';
             foreach($data as $k => $v){
@@ -1659,7 +1873,19 @@ class MemberController extends Controller
             }
             $sql=trim($sql,',');
             $sqlEmail=author_sql_text($email);
-            $dsql->amd("update ay_member set $sql,email=$sqlEmail where ucode=$uid limit 1");
+            $profileWriteResult=$dsql->amd("update ay_member set $sql,email=$sqlEmail where ucode=$uid limit 1");
+            $memberId = (int) ($x['id'] ?? 0);
+            if ($memberId > 0 && ($profileWriteResult > 0 || $wechatCodeWriteChanged)) {
+                sh_member_profile_audit_append(
+                    $memberId,
+                    $uid,
+                    'legacy_member_web',
+                    'member.profile.update',
+                    $auditBefore,
+                    $auditAfter,
+                    $auditChangedFields
+                );
+            }
             $x='修改成功！';
             sh_site_notice_success($x,-1,3,pbcode('member','info'));
         } else {

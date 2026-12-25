@@ -81,6 +81,8 @@ class ContractLifecycleFixtureDb
     public $contract;
     public $nextContractId = 112233;
     public $nextInitiatorType = 'editor';
+    public $rejectUpdateAffected = true;
+    public $cancelUpdateAffected = true;
 
     public function query($sql)
     {
@@ -149,6 +151,16 @@ class ContractLifecycleFixtureDb
             if (preg_match("/contract_file='([^']*)'/", $sql, $match)) {
                 $this->contract['contract_file'] = $match[1];
             }
+        } elseif (strpos($sql, "update ay_book_contract set status='rejected'") === 0) {
+            if (!$this->rejectUpdateAffected) {
+                return 0;
+            }
+            $this->contract['status'] = 'rejected';
+        } elseif (strpos($sql, "update ay_book_contract set status='cancelled'") === 0) {
+            if (!$this->cancelUpdateAffected) {
+                return 0;
+            }
+            $this->contract['status'] = 'cancelled';
         }
         return true;
     }
@@ -170,11 +182,30 @@ try {
     if (!symlink(dirname(__DIR__) . '/include/member/include/book-contract.fun.php', $root . '/include/member/include/book-contract.fun.php')) {
         throw new RuntimeException('Could not link the contract helper into the fixture');
     }
+    if (!symlink(dirname(__DIR__) . '/include/member/include/admin-audit.fun.php', $root . '/include/member/include/admin-audit.fun.php')) {
+        throw new RuntimeException('Could not link the admin audit helper into the fixture');
+    }
 
     require dirname(__DIR__) . '/include/member/include/book-contract.fun.php';
     require dirname(__DIR__) . '/core/basic/Controller.php';
     require dirname(__DIR__) . '/apps/admin/controller/system/BookContractController.php';
     $dsql = new ContractLifecycleFixtureDb();
+
+    $contractSource = file_get_contents(dirname(__DIR__) . '/include/member/include/book-contract.fun.php');
+    $rejectStart = strpos($contractSource, 'function book_contract_reject(');
+    $rejectEnd = strpos($contractSource, 'function book_contract_cancel(', $rejectStart === false ? 0 : $rejectStart);
+    $rejectBlock = $rejectStart !== false && $rejectEnd !== false
+        ? substr($contractSource, $rejectStart, $rejectEnd - $rejectStart)
+        : '';
+    $bookLock = strpos($rejectBlock, 'select id,ucode from ay_content where id=$bookId for update');
+    $contractLock = strpos($rejectBlock, 'select * from ay_book_contract where id=$contractId for update');
+    $rejectWrite = strpos($rejectBlock, "set status='rejected'");
+    $rejectCommit = strpos($rejectBlock, "query('COMMIT')");
+    contract_lifecycle_check(
+        $bookLock !== false && $contractLock !== false && $rejectWrite !== false && $rejectCommit !== false
+            && $bookLock < $contractLock && $contractLock < $rejectWrite && $rejectWrite < $rejectCommit,
+        'Rejection checks the master book assignment under a book-then-contract lock before committing.'
+    );
 
     $started = book_contract_start($dsql->book['id'], 'editor', $dsql->book['ucode']);
     contract_lifecycle_check(
@@ -269,9 +300,23 @@ try {
     contract_lifecycle_check($hasSealImage, 'The generated DOCX should retain the template seal image.');
     $docx->close();
 
+    $dsql->cancelUpdateAffected = false;
+    $noOpCancel = book_contract_cancel($started['id'], 10001);
+    contract_lifecycle_check(
+        empty($noOpCancel['ok']) && $dsql->contract['status'] === 'signed',
+        'A zero-row conditional cancellation must not report success or produce a cancelled state.'
+    );
+    $dsql->cancelUpdateAffected = true;
+    $cancelled = book_contract_cancel($started['id'], 10001);
+    contract_lifecycle_check(
+        !empty($cancelled['ok']) && $cancelled['status'] === 'cancelled' && $dsql->contract['status'] === 'cancelled',
+        'A successful conditional cancellation should report the committed cancelled state.'
+    );
+
     echo "PASS editor initiation -> author pending list -> author confirmation -> DOCX generation and field replacement\n";
     echo "PASS admin action and manual-information forms include the global form validation token\n";
     echo "PASS generated DOCX retains the template seal image\n";
+    echo "PASS cancelled contract is audited only after a successful conditional state update\n";
 
     $dsql->contract = null;
     $dsql->nextInitiatorType = 'author';
@@ -298,6 +343,23 @@ try {
     );
     $editorConfirmedDocx->close();
     echo "PASS author initiation -> editor confirmation -> generated DOCX\n";
+
+    $dsql->contract = null;
+    $rejectStarted = book_contract_start($dsql->book['id'], 'author', $dsql->book['uid']);
+    contract_lifecycle_check(!empty($rejectStarted['ok']), 'The rejection fixture should start in pending_editor.');
+    $dsql->rejectUpdateAffected = false;
+    $noOpReject = book_contract_reject($rejectStarted['id'], 'editor', $dsql->book['ucode']);
+    contract_lifecycle_check(
+        empty($noOpReject['ok']) && $dsql->contract['status'] === 'pending_editor',
+        'A zero-row conditional rejection must not report success or produce a rejected state.'
+    );
+    $dsql->rejectUpdateAffected = true;
+    $rejected = book_contract_reject($rejectStarted['id'], 'editor', $dsql->book['ucode']);
+    contract_lifecycle_check(
+        !empty($rejected['ok']) && $rejected['status'] === 'rejected' && $dsql->contract['status'] === 'rejected',
+        'A successful conditional rejection should report the committed rejected state.'
+    );
+    echo "PASS rejected contract is audited only after a successful conditional state update\n";
 } catch (Throwable $e) {
     fwrite(STDERR, 'FAIL ' . $e->getMessage() . "\n");
     exitCode:

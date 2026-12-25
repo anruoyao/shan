@@ -11,6 +11,8 @@ namespace app\admin\controller\system;
 use core\basic\Controller;
 use app\admin\model\system\UserModel;
 
+require_once ROOT_PATH . '/include/member/include/admin-rbac-audit.fun.php';
+
 class UserController extends Controller
 {
 
@@ -101,6 +103,8 @@ class UserController extends Controller
             
             // 执行添加
             if ($this->model->addUser($data, $roles)) {
+                $after = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
+                \sh_admin_audit_append(\sh_admin_audit_rbac_event('admin_account.created', 'legacy_admin_account', $ucode, null, $after, '旧后台新增了管理员账号。'));
                 $this->log('新增用户' . $ucode . '成功！');
                 if (! ! $backurl = get('backurl')) {
                     success('新增成功！', base64_decode($backurl));
@@ -125,7 +129,9 @@ class UserController extends Controller
             error('内置管理员不允许删除！', - 1);
         }
         
+        $before = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
         if ($this->model->delUser($ucode)) {
+            \sh_admin_audit_append(\sh_admin_audit_rbac_event('admin_account.deleted', 'legacy_admin_account', $ucode, $before, null, '旧后台删除了管理员账号。'));
             $this->log('删除用户' . $ucode . '成功！');
             success('删除成功！', - 1);
         } else {
@@ -147,7 +153,17 @@ class UserController extends Controller
         
         // 单独修改状态
         if (($field = get('field', 'var')) && ! is_null($value = get('value', 'var'))) {
+            $before = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
             if ($this->model->modUser($ucode, "$field='$value',update_user='" . session('username') . "'")) {
+                $after = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
+                // 旧入口也可修改其他字段，但不向审计传入原始字段名和值。
+                $statusChanged = strcasecmp($field, 'status') === 0 && $before !== null && $after !== null
+                    && $before['status'] !== $after['status'];
+                \sh_admin_audit_append(\sh_admin_audit_rbac_event(
+                    $statusChanged ? 'admin_account.status_changed' : 'admin_account.updated',
+                    'legacy_admin_account', $ucode, $before, $after,
+                    $statusChanged ? '旧后台修改了管理员账号状态。' : '旧后台修改了管理员账号。'
+                ));
                 location(- 1);
             } else {
                 alert_back('修改失败！');
@@ -199,7 +215,10 @@ class UserController extends Controller
             }
             
             // 执行添加
+            $before = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
             if ($this->model->modUser($ucode, $data, $roles)) {
+                $after = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
+                \sh_admin_audit_append(\sh_admin_audit_rbac_event('admin_account.updated', 'legacy_admin_account', $ucode, $before, $after, '旧后台修改了管理员账号。'));
                 $this->log('修改用户' . $ucode . '成功！');
                 if (! ! $backurl = get('backurl')) {
                     success('修改成功！', base64_decode($backurl));

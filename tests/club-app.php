@@ -304,8 +304,11 @@ if (!mkdir($root, 0700)) {
 $server = null;
 try {
     mkdir($root . '/include');
+    mkdir($root . '/include/member/include', 0700, true);
     mkdir($root . '/config');
     copy(dirname(__DIR__) . '/include/club.fun.php', $root . '/include/club.fun.php');
+    symlink(dirname(__DIR__) . '/include/club-audit.php', $root . '/include/club-audit.php');
+    symlink(dirname(__DIR__) . '/include/member/include/member-auth-audit.fun.php', $root . '/include/member/include/member-auth-audit.fun.php');
     clubAppSettings($root);
     $socket = stream_socket_server('tcp://127.0.0.1:0');
     if ($socket === false) {

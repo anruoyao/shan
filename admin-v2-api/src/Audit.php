@@ -17,8 +17,9 @@ final class Audit
     /**
      * Append a tamper-evident event. Callers must provide a real, server-derived actor.
      * This method participates in an existing PDO transaction when one is active.
+     * Legacy observers may disable header capture; scheduled jobs can also omit peer IP.
      */
-    public function append(array $event): int
+    public function append(array $event, bool $captureRequestHeaders = true, bool $capturePeerAddress = true): int
     {
         $ownsTransaction = !$this->db->inTransaction();
         if ($ownsTransaction) {
@@ -33,7 +34,7 @@ final class Audit
             $previousHash = (string) $chain['last_hash'];
             $occurredAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s.u');
             $eventId = bin2hex(random_bytes(16));
-            $requestId = self::requestId();
+            $requestId = $captureRequestHeaders ? self::requestId() : bin2hex(random_bytes(16));
             $before = self::safeJson($event['before'] ?? null);
             $after = self::safeJson($event['after'] ?? null);
             $detail = self::safeJson($event['detail'] ?? []);
@@ -59,8 +60,8 @@ final class Audit
                 'before_json' => $before,
                 'after_json' => $after,
                 'detail_json' => $detail,
-                'ip_address' => self::clientIp(),
-                'user_agent' => self::text($_SERVER['HTTP_USER_AGENT'] ?? '', 500),
+                'ip_address' => $capturePeerAddress ? self::clientIp() : '',
+                'user_agent' => $captureRequestHeaders ? self::text($_SERVER['HTTP_USER_AGENT'] ?? '', 500) : '',
                 'request_id' => $requestId,
                 'previous_hash' => $previousHash,
             ];

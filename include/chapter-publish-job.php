@@ -10,6 +10,27 @@ class ShChapterPublishJobDatabase extends \core\database\Mysqli
         // 仅任务连接把这条路径变成异常，和 mysqli 严格模式一致。
         throw new \mysqli_sql_exception($this->$conn->error, $this->$conn->errno);
     }
+
+    /** A positive affected-row count only proves a committed write on this autocommit connection. */
+    public function publicationWritesWereAutocommitted(): bool
+    {
+        if ($this->begin || !$this->master) {
+            return false;
+        }
+        try {
+            $result = @$this->master->query('SELECT @@SESSION.autocommit');
+            if (!$result) {
+                return false;
+            }
+            try {
+                return (int) ($result->fetch_row()[0] ?? 0) === 1;
+            } finally {
+                $result->free();
+            }
+        } catch (\Throwable $error) {
+            return false;
+        }
+    }
 }
 
 function sh_chapter_run_publish_job($dsql, $time)

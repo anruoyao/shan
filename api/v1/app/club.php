@@ -29,6 +29,7 @@ function app_api_club_model(): ClubModel
     app_api_club_require_public();
     try {
         $model = sh_club_model();
+        $model->setAuditObserver(sh_club_audit_observer('legacy_member_app'));
     } catch (Throwable $error) {
         app_api_fail(503, '书友圈暂时不可用，请稍后再试');
     }

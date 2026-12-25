@@ -63,12 +63,13 @@ class ContentController extends Controller
     }
 
     // 从主库按当前后台站点范围读取精简审计快照，不读取正文或扩展字段。
-    private function auditContentSnapshot($id)
+    private function auditContentSnapshot($id, $includeAppChannel = false)
     {
         global $dsql;
         if (!is_object($dsql) || !method_exists($dsql, 'query')) return null;
         $acode = addslashes((string) session('acode'));
-        $sql = 'select id,mcode,uid,title,subtitle,author,filename,ico,tags,scode,subscode,status,istop,isrecommend,isheadline,date,sorting,SHA2(COALESCE(content,\'\'),256) as content_sha256 from ay_content where id=' . (int) $id . " and acode='" . $acode . "' limit 1";
+        $appChannelColumn = $includeAppChannel === true ? ',app_channel' : '';
+        $sql = 'select id,mcode,uid,title,subtitle,author,filename,ico,tags,scode,subscode,status,istop,isrecommend,isheadline,date,sorting' . $appChannelColumn . ',SHA2(COALESCE(content,\'\'),256) as content_sha256 from ay_content where id=' . (int) $id . " and acode='" . $acode . "' limit 1";
         try {
             $result = $dsql->query($sql, 'master', null, true);
             if (!is_object($result) || !method_exists($result, 'fetch_assoc')) return null;
@@ -83,7 +84,7 @@ class ContentController extends Controller
 
     private function auditContentRowSnapshot($row)
     {
-        return array(
+        $snapshot = array(
             'id' => (string) $row['id'],
             'mcode' => (string) $row['mcode'],
             'uid' => (string) $row['uid'],
@@ -103,6 +104,10 @@ class ContentController extends Controller
             'sorting' => (string) $row['sorting'],
             'content_sha256' => (string) $row['content_sha256']
         );
+        if (array_key_exists('app_channel', $row)) {
+            $snapshot['app_channel'] = (string) $row['app_channel'];
+        }
+        return $snapshot;
     }
 
     private function auditContentSnapshots($ids)
@@ -817,7 +822,21 @@ class ContentController extends Controller
             }
         }
         if ($field === 'app_channel') {
+            $beforeAudit = $this->auditContentSnapshot($id, true);
             if ($this->model->modContent($id, "app_channel='$value',update_user='" . session('username') . "'")) {
+                if ($beforeAudit !== null) {
+                    $afterAudit = $this->auditContentSnapshot($id, true);
+                    if ($afterAudit !== null && isset($beforeAudit['app_channel'], $afterAudit['app_channel'])
+                        && $beforeAudit['app_channel'] !== $afterAudit['app_channel']) {
+                        $this->appendContentAudit(
+                            'content.state_changed',
+                            $beforeAudit,
+                            $afterAudit,
+                            '后台修改了作品的 App 频道。',
+                            array('field' => 'app_channel')
+                        );
+                    }
+                }
                 $x=$_SERVER['HTTP_REFERER'] ?? '';
                 if(strstr($x,'f=inner')){
                     $x='';
@@ -948,7 +967,7 @@ class ContentController extends Controller
             }
             
             // 执行添加
-            $beforeAudit = $this->auditContentSnapshot($id);
+            $beforeAudit = $this->auditContentSnapshot($id, $appChannelReady);
             if ($this->model->modContent($id, $data)) {
                 // 扩展内容修改
                 foreach ($_POST as $key => $value) {
@@ -982,7 +1001,7 @@ class ContentController extends Controller
                     }
                 }
 
-                $afterAudit = $this->auditContentSnapshot($id);
+                $afterAudit = $this->auditContentSnapshot($id, $appChannelReady);
                 if ($beforeAudit !== null && $afterAudit !== null && $beforeAudit !== $afterAudit) {
                     $this->appendContentAudit('content.updated', $beforeAudit, $afterAudit, '后台修改了内容。');
                 }

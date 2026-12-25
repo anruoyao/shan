@@ -5,6 +5,8 @@
  */
 defined('IS_INDEX') || exit('Forbidden');
 
+require_once ROOT_PATH . '/include/member/include/member-auth-audit.fun.php';
+
 // 允许 App / 调试工具跨域访问
 function app_api_cors()
 {
@@ -218,9 +220,9 @@ function app_api_token_create($user, $device = '')
     $device = addslashes(mb_substr((string) $device, 0, 100, 'UTF-8'));
     $now = date('Y-m-d H:i:s');
     $expire = date('Y-m-d H:i:s', time() + 86400 * 30);
-    $dsql->amd("insert into ay_app_token (uid,ucode,token_hash,device,create_time,expire_time,last_time)
+    $saved = $dsql->amd("insert into ay_app_token (uid,ucode,token_hash,device,create_time,expire_time,last_time)
         values ($uid,$ucode,'$hash','$device','$now','$expire','$now')");
-    return $token;
+    return $saved > 0 ? $token : false;
 }
 
 /**

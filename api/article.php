@@ -1,4 +1,6 @@
 <?php
+require_once(dirname(__DIR__) . '/include/channel-audit.php');
+ChannelAudit::begin('api/article.php');
 if(!isset($dsql)){
 	define('IS_INDEX',true);
 	define('URL_BIND','pbcode');
@@ -23,6 +25,7 @@ if(!$bookId || !is_numeric($bookId) || !$chapterId || !is_numeric($chapterId)){
 }else if($sign!=$secret_){
 	$xxx='{"code": 303,"content": "","msg": "签名错误"}';
 }else{
+	ChannelAudit::resolvedChannel($qudao);
 	$x=$dsql->one("select update_time from ay_content where status=1 and id=$bookId limit 1",1);
 	$update_time=is_array($x) ? ($x['update_time'] ?? '') : '';
 	if(!$update_time){
@@ -39,6 +42,7 @@ if(!$bookId || !is_numeric($bookId) || !$chapterId || !is_numeric($chapterId)){
 			$content=str_replace('</p>','\r\n',$content);
 			$content=str_replace('"','\"',$content);
 			$xxx='{"code": 200,"content": {"chapterName": "'.$xtitle.'","chapterContent": "'.$content.'","updateDate": "'.$update_time.'"},"msg": "success"}';
+			ChannelAudit::returnedItem($chapterId);
 		}
 	}
 }

@@ -11,6 +11,8 @@ namespace app\admin\controller;
 use core\basic\Controller;
 use app\admin\model\IndexModel;
 
+require_once ROOT_PATH . '/include/member/include/admin-auth-audit.fun.php';
+
 class IndexController extends Controller
 {
 
@@ -24,9 +26,16 @@ class IndexController extends Controller
     // 登录页面
     public function index()
     {
+        $hadSession = (bool) session('sid');
         checksid($this->model,1);
         if (session('sid')) {
+            if (!$hadSession) {
+                $this->auditAuthenticatedSession('auth.login.succeeded');
+            }
             location(url('admin/Index/home'));
+        }
+        if (!$hadSession && (isset($_POST['my_u']) || isset($_POST['my_p']) || isset($_GET['my_u']) || isset($_GET['my_p']))) {
+            sh_legacy_admin_auth_audit_append('auth.login.denied', 'denied', null, [], 'credentials_rejected');
         }
         $this->display('index.html');
     }
@@ -50,19 +59,23 @@ class IndexController extends Controller
         $password = post('password');
         
         if (! preg_match('/^[\x{4e00}-\x{9fa5}\w\-\.@]+$/u', $username)) {
+            sh_legacy_admin_auth_audit_append('auth.login.denied', 'denied', null, [], $username ? 'username_invalid' : 'username_missing');
             json(0, '用户名含有不允许的特殊字符！');
         }
         
         if (! $username) {
+            sh_legacy_admin_auth_audit_append('auth.login.denied', 'denied', null, [], 'username_missing');
             json(0, '用户名不能为空！');
         }
         
         if (! $password) {
+            sh_legacy_admin_auth_audit_append('auth.login.denied', 'denied', null, [], 'password_missing');
             json(0, '密码不能为空！');
         }
         
         if (! ! $time = $this->checkLoginBlack()) {
             $this->log('登录锁定!');
+            sh_legacy_admin_auth_audit_append('auth.login.denied', 'denied', null, [], 'locked');
             json(0, '您登录失败次数太多已被锁定，请' . $time . '秒后再试！');
         }
         
@@ -106,10 +119,12 @@ class IndexController extends Controller
             session('area_tree', $login->area_tree); // 用户区域树
             
             $this->log('登录成功!');
+            $this->auditAuthenticatedSession('auth.login.succeeded');
             json(1, url('admin/Index/home'));
         } else {
             $this->setLoginBlack();
             $this->log('登录失败!');
+            sh_legacy_admin_auth_audit_append('auth.login.denied', 'denied', null, [], 'credentials_rejected');
             json(0, '用户名或密码错误！');
         }
     }
@@ -117,8 +132,33 @@ class IndexController extends Controller
     // 退出登录
     public function loginOut()
     {
+        $identity = $this->auditSessionIdentity();
         session_unset();
+        if ($identity !== null) {
+            sh_legacy_admin_auth_audit_append('auth.logout.succeeded', 'success', $identity['id'], $identity['roles']);
+        }
         location(url('/admin/Index/index'));
+    }
+
+    private function auditAuthenticatedSession(string $action): void
+    {
+        $identity = $this->auditSessionIdentity();
+        if ($identity !== null) {
+            sh_legacy_admin_auth_audit_append($action, 'success', $identity['id'], $identity['roles']);
+        }
+    }
+
+    /** This observation never grants or rejects access; the legacy controller keeps that decision. */
+    private function auditSessionIdentity(): ?array
+    {
+        $id = sh_legacy_admin_auth_id($_SESSION['id'] ?? null);
+        $sid = $_SESSION['sid'] ?? null;
+        $sessionId = session_id();
+        if ($id === null || ($_SESSION['M'] ?? null) !== 'admin' || $sessionId === '' || !is_string($sid)
+            || !hash_equals(encrypt_string($sessionId . $id), $sid)) {
+            return null;
+        }
+        return ['id' => $id, 'roles' => $_SESSION['rcodes'] ?? []];
     }
 
     // 用户中心，修改密码

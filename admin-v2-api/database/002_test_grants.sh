@@ -13,8 +13,14 @@
   export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
   mysql --protocol=socket -uroot <<SQL
 CREATE DATABASE IF NOT EXISTS shan_v2_legacy_fixture CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE TABLE IF NOT EXISTS shan_v2_legacy_fixture.ay_member (id BIGINT UNSIGNED PRIMARY KEY, ucode BIGINT UNSIGNED NOT NULL UNIQUE, username VARCHAR(64), nickname VARCHAR(90), status TINYINT NOT NULL);
+CREATE TABLE IF NOT EXISTS shan_v2_legacy_fixture.ay_member (id BIGINT UNSIGNED PRIMARY KEY, ucode BIGINT UNSIGNED NOT NULL UNIQUE, username VARCHAR(64), nickname VARCHAR(90), status TINYINT NOT NULL, sign TINYINT NOT NULL DEFAULT 2);
+SET @fixture_sign_sql = IF(EXISTS(SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='shan_v2_legacy_fixture' AND TABLE_NAME='ay_member' AND COLUMN_NAME='sign'), 'SELECT 1', 'ALTER TABLE shan_v2_legacy_fixture.ay_member ADD COLUMN sign TINYINT NOT NULL DEFAULT 2');
+PREPARE fixture_sign_stmt FROM @fixture_sign_sql;
+EXECUTE fixture_sign_stmt;
+DEALLOCATE PREPARE fixture_sign_stmt;
 CREATE TABLE IF NOT EXISTS shan_v2_legacy_fixture.ay_content (id BIGINT UNSIGNED PRIMARY KEY, uid BIGINT UNSIGNED NOT NULL, title VARCHAR(160), author VARCHAR(90), status TINYINT NOT NULL, scode VARCHAR(16), update_time DATETIME, INDEX (uid, id));
+CREATE TABLE IF NOT EXISTS shan_v2_legacy_fixture.ay_article (xid BIGINT UNSIGNED PRIMARY KEY, id BIGINT UNSIGNED NOT NULL, xtitle VARCHAR(150) NOT NULL, status TINYINT NOT NULL, INDEX (id, xid));
+CREATE TABLE IF NOT EXISTS shan_v2_legacy_fixture.ay_member_add_update (idx BIGINT UNSIGNED PRIMARY KEY, xid BIGINT UNSIGNED NOT NULL, update_time DATETIME NOT NULL, INDEX (xid, update_time));
 CREATE USER IF NOT EXISTS 'shan_v2_archivist'@'%' IDENTIFIED BY '${SHAN_ARCHIVE_PASSWORD}';
 CREATE USER IF NOT EXISTS 'shan_legacy_audit'@'%' IDENTIFIED BY '${SHAN_LEGACY_AUDIT_PASSWORD}';
 ALTER USER 'shan_v2_archivist'@'%' IDENTIFIED BY '${SHAN_ARCHIVE_PASSWORD}';
@@ -33,8 +39,12 @@ GRANT SELECT, UPDATE (last_event_id, last_hash, updated_at) ON ${MYSQL_DATABASE}
 GRANT SELECT, INSERT ON ${MYSQL_DATABASE}.ay_v2_audit_events TO '${MYSQL_USER}'@'%';
 GRANT INSERT ON ${MYSQL_DATABASE}.ay_v2_audit_events TO 'shan_legacy_audit'@'%';
 GRANT SELECT ON ${MYSQL_DATABASE}.ay_v2_audit_archives TO '${MYSQL_USER}'@'%';
+GRANT SELECT, INSERT, UPDATE ON ${MYSQL_DATABASE}.ay_v2_author_status_operations TO '${MYSQL_USER}'@'%';
+GRANT SELECT, INSERT, UPDATE ON ${MYSQL_DATABASE}.ay_v2_book_display_operations TO '${MYSQL_USER}'@'%';
 GRANT SELECT ON shan_v2_legacy_fixture.ay_member TO '${MYSQL_USER}'@'%';
 GRANT SELECT ON shan_v2_legacy_fixture.ay_content TO '${MYSQL_USER}'@'%';
+GRANT SELECT ON shan_v2_legacy_fixture.ay_article TO '${MYSQL_USER}'@'%';
+GRANT SELECT (xid, update_time) ON shan_v2_legacy_fixture.ay_member_add_update TO '${MYSQL_USER}'@'%';
 
 GRANT SELECT, UPDATE (updated_at) ON ${MYSQL_DATABASE}.ay_v2_audit_chain TO 'shan_v2_archivist'@'%';
 GRANT SELECT, DELETE ON ${MYSQL_DATABASE}.ay_v2_audit_events TO 'shan_v2_archivist'@'%';

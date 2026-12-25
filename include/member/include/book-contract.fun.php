@@ -1071,24 +1071,47 @@ function book_contract_reject($contractId, $side, $actorUid)
     global $dsql;
     $contractId = (int) $contractId;
     $actorUid = (int) $actorUid;
-    $record = $dsql->one("select bc.*,c.ucode as book_editor from ay_book_contract bc inner join ay_content c on c.id=bc.book_id where bc.id=$contractId limit 1", 1);
-    if (!is_array($record)) {
+    if (!$contractId || !$actorUid || !in_array($side, array('author', 'editor'), true)) {
+        return array('ok' => false, 'message' => '签约信息不完整');
+    }
+    $initial = book_contract_master_row("select id,book_id from ay_book_contract where id=$contractId");
+    $bookId = (int) ($initial['book_id'] ?? 0);
+    if (!$bookId) {
         return array('ok' => false, 'message' => '签约记录不存在');
     }
+    $dsql->query('START TRANSACTION');
+    // Match book_contract_start() lock order: book first, then contract. The
+    // master row lock also prevents a stale replica from authorizing a former editor.
+    $book = book_contract_master_row("select id,ucode from ay_content where id=$bookId for update");
+    if (!is_array($book) || !$book) {
+        $dsql->query('ROLLBACK');
+        return array('ok' => false, 'message' => '签约记录不存在');
+    }
+    $record = book_contract_master_row("select * from ay_book_contract where id=$contractId for update");
+    if (!is_array($record) || !$record || (int) ($record['book_id'] ?? 0) !== $bookId) {
+        $dsql->query('ROLLBACK');
+        return array('ok' => false, 'message' => '签约记录不存在');
+    }
+    $expectedStatus = $side === 'author' ? 'pending_author' : 'pending_editor';
     if ($side === 'author') {
-        if ((int) $record['author_uid'] !== $actorUid || (string) $record['status'] !== 'pending_author') {
+        if ((int) $record['author_uid'] !== $actorUid || (string) $record['status'] !== $expectedStatus) {
+            $dsql->query('ROLLBACK');
             return array('ok' => false, 'message' => '当前作品没有等待你的确认');
         }
-    } elseif ($side === 'editor') {
-        if ((string) $record['status'] !== 'pending_editor'
-            || ($actorUid !== 10001 && (int) $record['book_editor'] !== 0 && (int) $record['book_editor'] !== $actorUid)) {
+    } else {
+        if ((string) $record['status'] !== $expectedStatus
+            || ($actorUid !== 10001 && (int) ($book['ucode'] ?? 0) !== 0 && (int) ($book['ucode'] ?? 0) !== $actorUid)) {
+            $dsql->query('ROLLBACK');
             return array('ok' => false, 'message' => '无权处理这条签约申请');
         }
-    } else {
-        return array('ok' => false, 'message' => '操作类型无效');
     }
-    $dsql->amd("update ay_book_contract set status='rejected',updated_at=NOW() where id=$contractId and status IN ('pending_editor','pending_author')");
-    return array('ok' => true);
+    $updated = $dsql->amd("update ay_book_contract set status='rejected',updated_at=NOW() where id=$contractId and status='$expectedStatus'");
+    if (!$updated) {
+        $dsql->query('ROLLBACK');
+        return array('ok' => false, 'message' => '签约状态已变化，请刷新后重试');
+    }
+    $dsql->query('COMMIT');
+    return array('ok' => true, 'status' => 'rejected');
 }
 
 function book_contract_cancel($contractId, $actorUid)
@@ -1096,15 +1119,22 @@ function book_contract_cancel($contractId, $actorUid)
     global $dsql;
     $contractId = (int) $contractId;
     $actorUid = (int) $actorUid;
-    if ($actorUid !== 10001) {
+    if ($actorUid !== 10001 || !$contractId) {
         return array('ok' => false, 'message' => '只有总管理员可以取消签约状态');
     }
-    $record = $dsql->one("select id,status from ay_book_contract where id=$contractId limit 1", 1);
-    if (!is_array($record) || (string) $record['status'] !== 'signed') {
+    $dsql->query('START TRANSACTION');
+    $record = book_contract_master_row("select id,status from ay_book_contract where id=$contractId for update");
+    if (!is_array($record) || !$record || (string) $record['status'] !== 'signed') {
+        $dsql->query('ROLLBACK');
         return array('ok' => false, 'message' => '只有有效签约记录可以设置为已取消');
     }
-    $dsql->amd("update ay_book_contract set status='cancelled',cancelled_at=NOW(),updated_at=NOW() where id=$contractId and status='signed'");
-    return array('ok' => true);
+    $updated = $dsql->amd("update ay_book_contract set status='cancelled',cancelled_at=NOW(),updated_at=NOW() where id=$contractId and status='signed'");
+    if (!$updated) {
+        $dsql->query('ROLLBACK');
+        return array('ok' => false, 'message' => '签约状态已变化，请刷新后重试');
+    }
+    $dsql->query('COMMIT');
+    return array('ok' => true, 'status' => 'cancelled');
 }
 
 function book_contract_update_legacy_fields($contractId, $fields)
@@ -1153,7 +1183,20 @@ function book_contract_update_legacy_fields($contractId, $fields)
         return array('ok' => false, 'message' => '合同重新生成失败，请检查模板和目录权限');
     }
     $encoded = base64_encode(json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
-    $dsql->amd("update ay_book_contract set contract_no='$contractNo',contract_file='$fileName',contract_data='$encoded',updated_at=NOW() where id=$contractId and source='legacy'");
+    $updated = $dsql->amd("update ay_book_contract set contract_no='$contractNo',contract_file='$fileName',contract_data='$encoded',updated_at=NOW() where id=$contractId and source='legacy'");
+    if (!$updated) {
+        // Mysqli::affected_rows is zero both for a failed condition and for an
+        // identical same-second save; verify persisted values on the master.
+        $stored = book_contract_master_row(
+            "select contract_no,contract_file,contract_data from ay_book_contract where id=$contractId and source='legacy'"
+        );
+        if (!is_array($stored) || !$stored
+            || (string) ($stored['contract_no'] ?? '') !== $contractNo
+            || (string) ($stored['contract_file'] ?? '') !== $fileName
+            || (string) ($stored['contract_data'] ?? '') !== $encoded) {
+            return array('ok' => false, 'message' => '历史合同资料保存失败，请稍后重试');
+        }
+    }
     return array('ok' => true);
 }
 

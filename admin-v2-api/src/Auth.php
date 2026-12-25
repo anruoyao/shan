@@ -15,6 +15,14 @@ final class Auth
     {
     }
 
+    public static function hashPassword(string $password): string
+    {
+        if (strlen($password) < 14 || strlen($password) > 72 || str_contains($password, "\0")) {
+            throw new HttpException(422, '密码必须为 14 至 72 字节且不能包含空字符。');
+        }
+        return password_hash($password, PASSWORD_DEFAULT);
+    }
+
     public function login(string $username, string $password): array
     {
         $username = trim($username);
@@ -40,32 +48,57 @@ final class Auth
             throw new HttpException(429, '登录失败次数过多，请 15 分钟后再试。');
         }
 
-        $query = $this->db->prepare(
-            'SELECT id, username, display_name, email, password_hash, legacy_member_ucode, active
-             FROM ay_v2_users WHERE username = :username LIMIT 1'
+        // Capture a lifecycle marker before waiting for the account-row lock. If
+        // an administrator revokes sessions while this login is in flight, the
+        // locked re-read below sees a newer marker and refuses to mint a token.
+        $versionQuery = $this->db->prepare(
+            'SELECT password_hash, updated_at FROM ay_v2_users WHERE username = :username LIMIT 1'
         );
-        $query->execute(['username' => $username]);
-        $account = $query->fetch();
-        $passwordMatches = password_verify($password, $account ? (string) $account['password_hash'] : self::DUMMY_PASSWORD_HASH);
-        $valid = $account && (int) $account['active'] === 1 && $passwordMatches;
-        if (!$valid) {
-            $this->recordAttempt($username, false);
-            $this->audit->append([
-                'actor_type' => 'anonymous', 'actor_label' => '登录失败请求', 'action' => 'auth.login.failed',
-                'object_type' => 'admin_account', 'source' => 'admin_v2', 'result' => 'denied',
-                'description' => '后台登录未成功（账号不存在、密码错误或账号已停用）。',
-                'detail' => ['identity_sha256' => $usernameHash],
-            ]);
-            throw new HttpException(401, '账号或密码不正确。');
-        }
+        $versionQuery->execute(['username' => $username]);
+        $observedAccount = $versionQuery->fetch();
+        $observedVersion = $observedAccount ? (string) $observedAccount['updated_at'] : null;
+        $observedPasswordHash = $observedAccount ? (string) $observedAccount['password_hash'] : null;
+        $passwordMatches = password_verify(
+            $password,
+            $observedPasswordHash ?? self::DUMMY_PASSWORD_HASH
+        );
 
-        $token = bin2hex(random_bytes(32));
-        $ttl = max(900, min(43200, (int) (getenv('ADMIN_V2_TOKEN_TTL') ?: 28800)));
-        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-        $expires = $now->modify('+' . $ttl . ' seconds')->format('Y-m-d H:i:s.u');
-        $roles = $this->rbac->rolesFor((int) $account['id']);
         $this->db->beginTransaction();
         try {
+            // Account lifecycle operations lock this row before changing active
+            // state/revoking tokens. Holding the same lock through token insert
+            // prevents a racing login from creating a token after revocation.
+            $query = $this->db->prepare(
+                'SELECT id, username, display_name, email, password_hash, legacy_member_ucode, active, updated_at
+                 FROM ay_v2_users WHERE username = :username LIMIT 1 FOR UPDATE'
+            );
+            $query->execute(['username' => $username]);
+            $account = $query->fetch();
+            $currentVersion = $account ? (string) $account['updated_at'] : null;
+            $lifecycleChanged = $observedVersion !== $currentVersion;
+            $hashUnchanged = $account && $observedPasswordHash !== null
+                && hash_equals($observedPasswordHash, (string) $account['password_hash']);
+            $valid = $account && (int) $account['active'] === 1 && $passwordMatches && $hashUnchanged && !$lifecycleChanged;
+            if (!$valid) {
+                // Bad credentials can be distributed across many IPs; release the
+                // account row before writing throttling/audit records so failures
+                // cannot serialize all requests for a targeted username.
+                $this->db->commit();
+                $this->recordAttempt($username, false);
+                $this->audit->append([
+                    'actor_type' => 'anonymous', 'actor_label' => '登录失败请求', 'action' => 'auth.login.failed',
+                    'object_type' => 'admin_account', 'source' => 'admin_v2', 'result' => 'denied',
+                    'description' => '后台登录未成功（账号不存在、密码错误或账号已停用）。',
+                    'detail' => ['identity_sha256' => $usernameHash],
+                ]);
+                throw new HttpException(401, '账号或密码不正确。');
+            }
+
+            $token = bin2hex(random_bytes(32));
+            $ttl = max(900, min(43200, (int) (getenv('ADMIN_V2_TOKEN_TTL') ?: 28800)));
+            $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            $expires = $now->modify('+' . $ttl . ' seconds')->format('Y-m-d H:i:s.u');
+            $roles = $this->rbac->rolesFor((int) $account['id']);
             $insert = $this->db->prepare(
                 'INSERT INTO ay_v2_tokens (user_id, token_hash, created_at, expires_at)
                  VALUES (:user_id, :token_hash, UTC_TIMESTAMP(6), :expires_at)'

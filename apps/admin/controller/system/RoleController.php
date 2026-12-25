@@ -11,6 +11,8 @@ namespace app\admin\controller\system;
 use core\basic\Controller;
 use app\admin\model\system\RoleModel;
 
+require_once ROOT_PATH . '/include/member/include/admin-rbac-audit.fun.php';
+
 class RoleController extends Controller
 {
 
@@ -80,6 +82,8 @@ class RoleController extends Controller
             
             // 执行添加
             if ($this->model->addRole($data, $acodes, $levels)) {
+                $after = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_role', $rcode);
+                \sh_admin_audit_append(\sh_admin_audit_rbac_event('role.created', 'legacy_role', $rcode, null, $after, '旧后台新增了编辑角色。'));
                 $this->log('修改角色' . $rcode . '成功！');
                 if (! ! $backurl = get('backurl')) {
                     success('新增成功！', base64_decode($backurl));
@@ -174,7 +178,9 @@ class RoleController extends Controller
         if (! $rcode = get('rcode', 'var')) {
             error('传递的参数值错误！', - 1);
         }
+        $before = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_role', $rcode);
         if ($this->model->delRole($rcode)) {
+            \sh_admin_audit_append(\sh_admin_audit_rbac_event('role.deleted', 'legacy_role', $rcode, $before, null, '旧后台删除了编辑角色。'));
             $this->log('删除角色' . $rcode . '成功！');
             success('删除成功！', - 1);
         } else {
@@ -210,7 +216,16 @@ class RoleController extends Controller
             );
             
             // 执行修改
+            $before = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_role', $rcode);
             if ($this->model->modRole($rcode, $data, $acodes, $levels)) {
+                $after = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_role', $rcode);
+                $permissionsChanged = $before !== null && $after !== null
+                    && ($before['acodes'] !== $after['acodes'] || $before['levels'] !== $after['levels']);
+                \sh_admin_audit_append(\sh_admin_audit_rbac_event(
+                    $permissionsChanged ? 'role.permissions.updated' : 'role.updated',
+                    'legacy_role', $rcode, $before, $after,
+                    $permissionsChanged ? '旧后台修改了编辑角色的权限或数据区域。' : '旧后台修改了编辑角色。'
+                ));
                 $this->log('修改角色' . $rcode . '成功！');
                 if (! ! $backurl = get('backurl')) {
                     success('修改成功！', base64_decode($backurl));

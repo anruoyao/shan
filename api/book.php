@@ -1,4 +1,6 @@
 <?php
+require_once(dirname(__DIR__) . '/include/channel-audit.php');
+ChannelAudit::begin('api/book.php');
 if(!isset($dsql)){
 	define('IS_INDEX',true);
 	define('URL_BIND','pbcode');
@@ -20,6 +22,7 @@ if(!$bookId || !is_numeric($bookId)){
 }else if($sign!=$secret_){
 	$xxx='{"code": 303,"content": "","msg": "签名错误"}';
 }else{
+	ChannelAudit::resolvedChannel($qudao);
 	$x=$dsql->one("select * from ay_content where id=$bookId limit 1",1);
 	$id=is_array($x) ? ($x['id'] ?? 0) : 0;
 	if(!$id){
@@ -57,6 +60,7 @@ if(!$bookId || !is_numeric($bookId)){
 		$xtitle=is_array($x) ? ($x['xtitle'] ?? '') : '';
 		$chapterUrl=$pcbaseall.'api/chapter.php?bookId='.$id.'&uid='.$uid.'&sign='.$sign;
 		$xxx='{"code": 200,"content": {"authorPename": "'.$author.'","bookId": '.$id.',"bookName": "'.$title.'","bookStatus": '.$subtitle.',"categoryId": '.$scode.',"categoryName": "'.$name.'","coverImageUrl": "'.$ico.'","coverImageBase64": "'.$ico_base64.'","introduction": "'.$description.'","keyWord": "'.$tags.'","lastUpdateChapterName": "'.$xtitle.'","lastUpdateChapterDate": "'.$update_time.'","wordCount": '.$subscode.',"chapterUrl": "'.$chapterUrl.'"},"msg": "success"}';
+		ChannelAudit::returnedItem($id, $id);
 	}
 }
 

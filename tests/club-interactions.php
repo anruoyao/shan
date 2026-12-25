@@ -374,6 +374,7 @@ function withInteractionSite(string $repo, callable $run, bool $writeEnabled = t
         symlink($repo . '/template', $root . '/template');
         symlink($repo . '/wap', $root . '/wap');
         copy($repo . '/include/club.fun.php', $root . '/include/club.fun.php');
+        symlink($repo . '/include/club-audit.php', $root . '/include/club-audit.php');
         $settings = <<<'PHP'
             <?php
             return [
@@ -401,7 +402,7 @@ function withInteractionSite(string $repo, callable $run, bool $writeEnabled = t
             session_destroy();
         }
     } finally {
-        foreach (['include/member', 'template', 'wap', 'include/club.fun.php', 'config/club.php'] as $entry) {
+        foreach (['include/member', 'template', 'wap', 'include/club.fun.php', 'include/club-audit.php', 'config/club.php'] as $entry) {
             $path = $root . '/' . $entry;
             if (is_link($path) || is_file($path)) {
                 unlink($path);

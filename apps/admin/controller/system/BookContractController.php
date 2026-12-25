@@ -4,6 +4,7 @@ namespace app\admin\controller\system;
 use core\basic\Controller;
 
 require_once ROOT_PATH . '/include/member/include/book-contract.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-audit.fun.php';
 
 class BookContractController extends Controller
 {
@@ -57,6 +58,7 @@ class BookContractController extends Controller
             $action = post('contract_action');
             $contractId = (int) post('contract_id', 'int');
             $bookId = (int) post('book_id', 'int');
+            $auditRecord = $contractId > 0 ? $this->getRecord($contractId) : array();
             if ($action === 'start') {
                 $result = book_contract_start($bookId, 'editor', $ucode);
             } elseif ($action === 'approve') {
@@ -66,7 +68,7 @@ class BookContractController extends Controller
             } elseif ($action === 'cancel') {
                 $result = book_contract_cancel($contractId, $ucode);
             } elseif ($action === 'manual') {
-                $record = $contractId ? $this->getRecord($contractId) : array();
+                $record = $auditRecord;
                 if (!$record || (string) $record['source'] !== 'legacy' || !$this->canAccess($record, $ucode)) {
                     $result = array('ok' => false, 'message' => '无权补充这份历史合同资料');
                 } else {
@@ -91,6 +93,38 @@ class BookContractController extends Controller
                 . ($backKeyword !== '' ? '&key=' . rawurlencode($backKeyword) : '');
             if (empty($result['ok'])) {
                 error($result['message'] ?? '操作失败', $backUrl, 3);
+            }
+            if ($action === 'start') {
+                $auditRecord = $this->getRecord((int) ($result['id'] ?? 0));
+            }
+            $contractActions = array(
+                'start' => array('contract.requested_by_editor', '责编发起作品签约申请。', 'pending_author'),
+                'approve' => array('contract.approved_by_editor', '责编确认作品签约申请。', !empty($result['signed']) ? 'signed' : 'pending_editor'),
+                'reject' => array('contract.rejected_by_editor', '责编拒绝作品签约申请。', (string) ($result['status'] ?? '')),
+                'cancel' => array('contract.cancelled_by_admin', '管理员取消作品签约状态。', (string) ($result['status'] ?? '')),
+                'manual' => array('contract.legacy_profile_updated', '管理员补充历史合同资料并重新生成合同。', null),
+            );
+            if (isset($contractActions[$action])) {
+                [$auditAction, $auditDescription, $auditStatus] = $contractActions[$action];
+                $auditContractId = $action === 'start' ? (int) ($result['id'] ?? 0) : $contractId;
+                $auditBookId = (int) ($auditRecord['book_id'] ?? ($action === 'start' ? $bookId : 0));
+                $auditAuthorId = (int) ($auditRecord['author_uid'] ?? 0);
+                if ($auditContractId > 0 && $auditBookId > 0) {
+                    $auditEvent = array(
+                        'action' => $auditAction,
+                        'object_type' => 'book_contract',
+                        'object_id' => (string) $auditContractId,
+                        'object_label' => '作品签约记录',
+                        'author_id' => $auditAuthorId > 0 ? (string) $auditAuthorId : '',
+                        'book_id' => (string) $auditBookId,
+                        'description' => $auditDescription,
+                        'detail' => array('signed' => !empty($result['signed']), 'regenerated' => $action === 'manual'),
+                    );
+                    if ($action !== 'manual') {
+                        $auditEvent['after'] = array('status' => $auditStatus);
+                    }
+                    \sh_admin_audit_append($auditEvent);
+                }
             }
             $message = $action === 'start'
                 ? '已向作者发起该作品签约，等待作者确认。'

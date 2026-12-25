@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/api.php';
+require_once dirname(__DIR__, 2) . '/include/member/include/member-payment-audit.fun.php';
 
 function epay_methods()
 {
@@ -341,6 +342,7 @@ function epay_settle($payment)
         $idx = (int) $order['idx'];
         $uid = (int) $order['uid'];
         $coins = (int) $order['jb'];
+        $newlyPaid = (int) $order['pay'] !== 1;
         $time = get_datetime();
         if (!$meta) {
             // 旧版曾先写余额、后修复订单状态，渠道付款记录无法证明这类订单尚未入账。
@@ -392,6 +394,9 @@ function epay_settle($payment)
             }
         }
         epay_sql($db, 'COMMIT');
+        if ($newlyPaid) {
+            sh_member_payment_audit_record_order_paid($uid, $idx);
+        }
         return 'paid';
     } catch (Throwable $error) {
         epay_sql($db, 'ROLLBACK');

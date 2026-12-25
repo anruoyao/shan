@@ -28,7 +28,7 @@ try {
         exit;
     }
     if (epay_order_number($_GET['out_trade_no'] ?? '')) {
-        error_log('易支付订单待核对：' . $_GET['out_trade_no']);
+        error_log('易支付订单待核对。');
     }
 } catch (Throwable $error) {
     error_log('易支付通知入账失败，错误码：' . $error->getCode());
