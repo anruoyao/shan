@@ -52,6 +52,7 @@ $contains($umodify, 'if ($intent === \'profile\')', 'umodify has a discrete publ
 $contains($umodify, 'if ($intent === \'security\')', 'umodify has a discrete security intent');
 $contains($umodify, '$_FILES[\'avatar\']', 'profile intent consumes the native avatar file field');
 $contains($umodify, 'sh_member_profile_update($memberId,$uid,$nickname,$avatar)', 'profile intent delegates writes to the shared helper');
+$absent(strtolower($read('include/member-profile.fun.php')), 'ay_content', 'shared nickname and avatar storage does not access the works table');
 $contains($umodify, '$nickname=$nickname===\'\'?null:$nickname;', 'blank public nickname is an unchanged value');
 $absent($umodify, '$_FILES[\'headpic\']', 'public profile intent does not accept the legacy headpic field');
 $absent($umodify, 'uf($headpic', 'public profile intent does not use the legacy avatar writer');
@@ -82,6 +83,7 @@ foreach (['include/member/pc/umodify.html', 'include/member/wap/umodify.html'] a
     $contains($body, 'name="avatar"', "$template uses the avatar field");
     $contains($body, 'name="useremail"', "$template keeps email in the security form");
     $contains($body, 'name="usermobile"', "$template keeps mobile in the security form");
+    $contains($body, '修改昵称不会改变已发布或已保存作品的署名。', "$template distinguishes profile nickname from a stored byline");
     $absent($body, 'name="headpic"', "$template removes the legacy public headpic field");
 }
 $infoTemplate = $read('include/member/pc/info.html');

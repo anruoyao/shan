@@ -124,7 +124,7 @@ function memberAuditChainAppendAndVerify(
     $appendCall = $kind === 'profile'
         ? '$appendSucceeded = sh_member_profile_audit_append('
             . $memberId . ', ' . $ucode . ', "legacy_member_app", "member.profile.update", '
-            . '["nickname" => "synthetic-before"], ["nickname" => "synthetic-after"], ["nickname"], []);'
+            . '["nickname" => "synthetic-before"], ["nickname" => "synthetic-after"], ["nickname"]);'
         : '$appendSucceeded = sh_member_auth_audit_append('
             . '"legacy_member_app", "auth.login.succeeded", "success", ' . $memberId . ', ' . $ucode . ');';
 

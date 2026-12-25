@@ -9,8 +9,7 @@ function sh_member_profile_audit_append(
     string $action,
     array $before,
     array $after,
-    array $changedFields = [],
-    array $detail = []
+    array $changedFields = []
 ): bool {
     try {
         if ($memberId <= 0 || $ucode <= 0
@@ -38,12 +37,6 @@ function sh_member_profile_audit_append(
             'changed_fields' => $changedFields,
             'password_changed' => in_array('password', $changedFields, true),
         ];
-        if (isset($detail['byline_count']) && is_int($detail['byline_count']) && $detail['byline_count'] >= 0) {
-            $safeDetail['byline_count'] = $detail['byline_count'];
-        }
-        if (($detail['byline_sync_failed'] ?? false) === true) {
-            $safeDetail['byline_sync_failed'] = true;
-        }
         $fields = [
             'event_id' => bin2hex(random_bytes(16)),
             'occurred_at' => '',

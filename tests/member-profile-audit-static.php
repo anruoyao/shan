@@ -81,6 +81,10 @@ $writeAt = strpos($profileHelper, '$this->writeProfile($id, $ucode, $member, $ni
 $appendAt = strpos($profileHelper, "'member.profile.update'");
 $check($writeAt !== false && $appendAt !== false && $appendAt > $writeAt,
     'shared profile audit follows the successful profile write');
+$check(strpos($profileHelper, 'UPDATE ay_content') === false
+    && strpos($profileHelper, 'byline_count') === false
+    && strpos($profileHelper, 'byline_sync_failed') === false,
+    'profile saves neither write book bylines nor report a byline synchronization');
 $securityStart = strpos($controller, 'if ($intent === \'security\')');
 $securityEnd = strpos($controller, "sh_site_notice_success('安全设置已保存！'", $securityStart === false ? 0 : $securityStart);
 $securityBlock = $securityStart !== false && $securityEnd !== false

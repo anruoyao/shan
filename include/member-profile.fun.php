@@ -175,11 +175,10 @@ final class ShMemberProfileStore
             throw $error;
         }
 
-        $bylineCount = null;
         if ($nickname !== null) {
+            // A profile nickname is not a request to change any saved work's byline.
             $member['nickname'] = $nickname;
             $member['private_nickname'] = 0;
-            $bylineCount = $this->updateWorkBylines($id, $ucode, $nickname);
         }
         if ($headpic !== null) {
             $member['headpic'] = $headpic;
@@ -192,9 +191,6 @@ final class ShMemberProfileStore
             $auditBefore,
             $auditAfter,
             $auditChangedFields,
-            $nickname === null
-                ? []
-                : ($bylineCount === null ? ['byline_sync_failed' => true] : ['byline_count' => $bylineCount]),
         );
         return self::publicFields($member);
     }
@@ -355,22 +351,6 @@ final class ShMemberProfileStore
         if ($count !== 1) {
             $this->member($id, $ucode);
             throw new ShMemberProfileException('资料已有变动，请刷新后重试。', 409);
-        }
-    }
-
-    private function updateWorkBylines(int $id, int $ucode, string $nickname): ?int
-    {
-        try {
-            // Preserve legacy behavior for this account's gtype=4 works only.
-            // ay_content is MyISAM: the profile update is already committed, and
-            // this optional follow-up must never masquerade as a cross-table transaction.
-            return $this->run('UPDATE ay_content SET author=? WHERE uid=? AND gtype=4 AND EXISTS ('
-                . 'SELECT 1 FROM ay_member WHERE ' . self::ACTIVE_MEMBER
-                . ' AND CAST(CONVERT(nickname USING utf8mb4) AS BINARY)=CAST(? AS BINARY))',
-                [$nickname, (string) $ucode, $id, (string) $ucode, $nickname])->rowCount();
-        } catch (PDOException $error) {
-            error_log('member profile: optional byline sync failed (SQLSTATE ' . $error->getCode() . ')');
-            return null;
         }
     }
 

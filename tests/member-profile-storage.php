@@ -94,7 +94,9 @@ $db->exec("INSERT INTO ay_member (id,ucode,username,useremail,usermobile,nicknam
     (20,99020,'disabled','','','停用账号','',0,''),
     (30,99030,'guest','','','游客账号','',1,'fixture-guest')");
 $db->exec("INSERT INTO ay_content (id,uid,gtype,author) VALUES
-    (100,99010,4,'纸舟作者'),(101,99010,3,'不应改变'),(102,99011,4,'其他作者')");
+    (100,99010,4,'纸舟作者'),(101,99010,3,'不应改变'),(102,99011,4,'其他作者'),(103,99010,4,'另一笔名')");
+$readWorks = static fn (): array => $db->query('SELECT id, uid, gtype, author FROM ay_content ORDER BY id')->fetchAll();
+$originalWorks = $readWorks();
 $migration = file_get_contents($repo . '/upgrade/sql/20261223_member_profile.sql');
 if (!is_string($migration)) {
     throw new RuntimeException('读取资料迁移失败');
@@ -147,11 +149,10 @@ try {
     profile_storage_check($same['nickname'] === '纸舟作者', '相同昵称按无变化处理');
     $updated = sh_member_profile_update(10, 99010, '春山书友', null);
     profile_storage_check($updated['nickname'] === '春山书友'
-        && $db->query('SELECT author FROM ay_content WHERE id=100')->fetchColumn() === '春山书友',
-        '昵称更新并同步本人 gtype=4 署名');
-    profile_storage_check($db->query('SELECT author FROM ay_content WHERE id=101')->fetchColumn() === '不应改变'
-        && $db->query('SELECT author FROM ay_content WHERE id=102')->fetchColumn() === '其他作者',
-        '署名同步不触碰非 gtype=4 或他人作品');
+        && $db->query('SELECT nickname FROM ay_member WHERE id=10')->fetchColumn() === '春山书友',
+        '公开昵称仍能保存');
+    profile_storage_check($readWorks() === $originalWorks,
+        '更改昵称不改写任何存量作品，包括与旧昵称相同的署名和独立笔名');
     profile_storage_reject(429, fn () => sh_member_profile_update(10, 99010, '短时再改', null),
         '昵称限频共享且拒绝短时间连续更改');
 
@@ -212,6 +213,7 @@ try {
     profile_storage_check($saved['nickname'] === '春山书友' && $saved['headpic'] !== $beforeHeadpic
         && is_array($info) && $info[0] === 384 && $info[1] === 384 && $info[2] === IMAGETYPE_JPEG,
         '只提交头像时保留昵称并输出中心裁切的 384×384 JPEG');
+    profile_storage_check($readWorks() === $originalWorks, '只换头像不改写作品');
     profile_storage_check((fileperms($stored) & 0777) === 0644, '最终 JPEG 以 0644 权限发布');
     profile_storage_check(is_file($root . '/' . $beforeHeadpic), '新头像提交后仍保留旧头像');
     profile_storage_check(glob(dirname($stored) . '/.pending-*') === [], '头像提交后临时文件已清理');
@@ -240,9 +242,9 @@ try {
     $bottomIsBlue = ($bottomPixel & 0xFF) > (($bottomPixel >> 16) & 0xFF) * 2;
     imagedestroy($orientedOutput);
     profile_storage_check($combined['nickname'] === '松风读者'
-        && $db->query('SELECT author FROM ay_content WHERE id=100')->fetchColumn() === '松风读者'
         && $combined['headpic'] !== $saved['headpic'] && $topIsRed && $bottomIsBlue,
-        '双字段更新昵称、署名及尊重 JPEG EXIF 手机方向');
+        '双字段更新昵称和头像，并尊重 JPEG EXIF 手机方向');
+    profile_storage_check($readWorks() === $originalWorks, '同时更改昵称和头像也保留原始作品署名和归属');
     $db->exec('UPDATE ay_member_profile_rate SET nickname_after=0 WHERE member_id=10');
     $displayNickname = '松风＋读者';
     $displayResult = sh_member_profile_update(10, 99010, $displayNickname, null);
