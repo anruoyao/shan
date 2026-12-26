@@ -119,7 +119,9 @@
     <ol data-reward-fans aria-label="粉丝贡献榜"><li>正在加载</li></ol>
 </section>
 
+<?php if (function_exists('sh_red_packet_available') && sh_red_packet_available()) { ?>
 <div class="book-redpacket">
-    <button type="button" data-book-notice="发红包功能暂未开放，敬请期待。"><span><?php echo sh_wap_book_detail_icon('packet');?>发红包</span><i class="book-detail-chevron" aria-hidden="true"></i></button>
+    <a href="/redpacket.php?book_id=<?php echo intval($id);?>"><span><?php echo sh_wap_book_detail_icon('packet');?>发红包</span><i class="book-detail-chevron" aria-hidden="true"></i></a>
 </div>
+<?php } ?>
 <div class="book-detail-notice" id="book-detail-notice" role="status" aria-live="polite" aria-atomic="true"></div>

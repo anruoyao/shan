@@ -1,5 +1,51 @@
 # 数据库升级
 
+## 2026-12-26 作品红包（PC / WAP / 书友圈）
+
+**范围**：读者端。作者端、编辑端、渠道分发与结算均未涉及。红包使用站内金币 `ay_member.jinbi`；不产生稿费、打赏或积分，不改旧表定义。游客可浏览，发放和领取须使用启用的注册账号。只展示上架作品，单书列表包括本人和其他书友的记录。两榜按发放本金扣除实际退款后的累计金额排序，各取前 50 名。
+
+| 类型 | 每份 / 每笔最低金币 | 领取条件 |
+|---|---:|---|
+| 普通 | 1 / 50 | 登录即可 |
+| 分享 | 5 / 100 | 红包发出后，本人在书友圈公开发布包含本书的推书帖 |
+| 推荐 | 10 / 100 | 红包发出后给本书投一张推荐票 |
+| 收藏 | 20 / 100 | 当前已将本书加入书架 |
+| 催更 | 100 / 500 | 同样使用一张**推荐票**，不消耗催更票 |
+| 粉丝 | 1 / 50 | 本书粉丝贡献榜口径：本人累计打赏金币大于零 |
+
+1～10000 份，每笔本金最多 1000000 金币，按整数随机分配并预留各份保底；同一账号每笔限领一份。另收 20% 手续费，向上取整（100 实付 120，51 实付 62）。推荐、催更共用一次性投票流水，没有可用记录时，确认后扣一张推荐票并与领取同一事务提交。分享不会静默发帖：明确确认后通过原发帖流程发布，沿用频控、幂等与审计；发帖和领取是两笔独立操作，期间可能被抢完，已发布的帖子不会因此撤销。
+
+### 上线、巡检及回退
+
+1. 先备份主库和对应版本代码。在隔离副本确认 PHP 8.3、`pdo_mysql`、`mbstring`、MySQL 8.4、`ay_` 前缀及 **InnoDB** 会员钱包；需有 `ay_member_stow`、[票券](sql/20261210_score_tickets.sql)、[票券金币流水](sql/20261213_score_ticket_coin_delta.sql)、[打赏](sql/20261211_reader_tips.sql)、[书友圈](sql/20261220_club.sql)和[书友圈图片](sql/20261222_club_media_flags.sql)等既有功能。发领使用书友圈的注册会员登录凭证。全站发布前确认书友圈与会员登录同源、`club_mode=public` 且 `club_write_enabled=true`；分享需允许发帖，不改原开关。
+2. 执行 `mysql --default-character-set=utf8mb4 --skip-force -u DB_USER -p DB_NAME < upgrade/sql/20261226_red_packets.sql`。仅新增 `ay_red_packet` 和 `ay_red_packet_claim` 两张 InnoDB 表，可重复执行。核对 `SHOW CREATE TABLE` 和发放请求、领取人、投票事件三个唯一约束；如已有同名异构表，停止发布。网页不会自动建表，缺少必要表时不会扣款。
+3. 按下方清单原路径一起发布，保留站点私有配置；清理 `runtime/complile` 模板编译缓存并刷新静态资源。确认 `/redpacket.php` 可直达 PHP，`/club/` 的重写保留查询串，两个动态入口不得做公共缓存。不需要重新生成静态页。
+4. **在一台任务机上配置每分钟执行**，将路径换成实际值：`* * * * * cd /path/to/site && /usr/bin/php cron/redpacket-refund.php`。未领取本金在发出 48 小时后不再可领，由下一轮任务退回，手续费不退。每轮最多 500 笔，允许安全重跑。告警监控非零退出码及到期未退笔数；失败记录仅记红包编号，同批其他笔仍处理。排除账号丢失、余额上限等问题后重跑，不要手工重复加款。**未调度会导致超时本金滞留。**
+5. 退版时先停发、停领（拦截 `/redpacket.php` 的 POST，不要只停社区写入），保留这版退款脚本及依赖，等最后一批满 48 小时并退完。核对下面两项均为空后，执行 `mysql --skip-force -u DB_USER -p DB_NAME < upgrade/sql/20261226_red_packets_rollback.sql` 留存账本统计，撤销调度、恢复原代码并清理模板缓存。回滚**保留**账本、已入账金币、投票和推书帖，不删表、不逆转已完成交易。
+
+```sql
+SELECT id FROM ay_red_packet WHERE remaining_amount > 0;
+SELECT p.id, p.total_amount, p.remaining_amount, p.refunded_amount, COALESCE(SUM(c.amount),0) AS claimed
+FROM ay_red_packet p LEFT JOIN ay_red_packet_claim c ON c.packet_id=p.id
+GROUP BY p.id HAVING p.total_amount <> p.remaining_amount + p.refunded_amount + claimed;
+```
+
+### 文件与验证
+
+| 文件 | 用途 |
+|---|---|
+| `template/tpl/html/book.html`、`wap/template/book-panels.html`、`wap/template/header_inner.html`、`wap/style/css/book-detail-ui.css` | 增加 PC 入口，替换 WAP 占位、保持样式并更新资源版本 |
+| `include/club.fun.php`、`apps/home/controller/ClubController.php`、`template/tpl/html/club/{layout,redpacket}.php` | 复用主库 PDO、检查账本可用性，支持同源红包登录回跳，加入社区红包页签、列表和榜单 |
+| `redpacket.php`、`apps/home/controller/RedPacketController.php` | 单书页面、登录与 CSRF 校验、发包/领取 POST、公开荐书确认 |
+| `apps/home/model/RedPacket{Model,Exception,Feed}.php` | 交易与资格、业务错误、只读列表与榜单 |
+| `template/tpl/html/redpacket/{layout,list,send}.php`、`static/redpacket{,-list,-send}.{css,js}` | 页面与说明、列表和领取弹窗、类型选择、金额预览、寄语及支付确认 |
+| `cron/redpacket-refund.php`、`upgrade/sql/20261226_red_packets{,_rollback}.sql` | CLI 定时退款和账本升级、退版核查 |
+| `tests/redpacket.php`、`tests/fixtures/redpacket.sql`、`tests/redpacket-web.php`、`upgrade/README.md` | 合成账务与并发测试、页面集成测试、部署说明 |
+
+- 账务：按 [CLI 测试文件开头](../tests/redpacket.php) 创建全新一次性 MySQL 8.4，执行 `php tests/redpacket.php --fixture`。覆盖两次升级、六类下限、余额不足、重复扣款保护、同秒票据、投票失败回滚、多人争抢、过期部分退款、失败补退和无损回滚。模拟超出余额上限时有一条预期退款失败日志。
+- 页面：在另一套独立 MySQL 8.4 空实例导入 `tests/fixtures/club.sql`，按上文执行书友圈及图片、票券及金币、打赏、红包迁移。为 `shbook_club_test` 授予该夹具库权限，设置 `CLUB_TEST_MYSQL_PORT` 和 `CLUB_TEST_MYSQL_PASSWORD`，运行 `php tests/redpacket-web.php --fixture`。使用合成会员 5001、5002，校验游客/CSRF 拒绝、`/club/?tab=redpacket`、`/redpacket.php?book_id=910001`、两榜、跨书隔离、寄语转义、分页和分享重试。此测试不接入真实独立审计库，预期有一条社团审计未配置日志。测试会写入合成数据，不得对正式库执行。
+- 上线验收另用隔离账号从小说详情进入，验证登录回跳、充值链接、六类发放、到账和定时退款，再检查原广场、书架和阅读入口；本地夹具不代表已验收生产登录、Nginx 或系统调度。
+
 ## 2026-12-23 公开昵称和头像（网页 / App）
 
 1. 先备份数据库及 `uploads/`，在隔离库执行 `upgrade/sql/20261223_member_profile.sql`。迁移只新增独立 InnoDB 表 `ay_member_profile_rate` 保存跨网页/App 共用的修改冷却时间，不修改或回填 `ay_member`、`ay_content`，可重复执行；MySQL 5.5 和 8.4 均已验证。已有头像不会被删除。

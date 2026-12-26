@@ -253,6 +253,10 @@ final class ClubController
 
     private function showList(?int $bookId = null): void
     {
+        if ($bookId === null && ($_GET['tab'] ?? '') === 'redpacket') {
+            $this->render('redpacket', '全站红包', RedPacketController::listData($this->viewer));
+            return;
+        }
         [$type, $cursor] = $this->listQuery();
         $bookTitle = null;
         if ($bookId !== null) {

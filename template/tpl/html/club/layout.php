@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 defined('ROOT_PATH') || exit;
 $clubAtNotifications = $view === 'notifications';
+$clubAtPackets = $view === 'redpacket';
 $clubNotificationEntryUrl = (string) ($data['notificationCenterUrl'] ?? '');
 $clubHeaderUnread = max(0, (int) ($data['notificationUnreadCount'] ?? 0));
 ?>
@@ -17,6 +18,10 @@ $clubHeaderUnread = max(0, (int) ($data['notificationUnreadCount'] ?? 0));
     <link rel="stylesheet" href="/wap/style/css/reader-nav.css?v=20261129c">
     <link rel="stylesheet" href="/static/club.css?v=20261222-media-flags">
     <script src="/static/club.js?v=20261220-notifications" defer></script>
+    <?php if ($clubAtPackets): ?>
+        <link rel="stylesheet" href="/static/redpacket-list.css?v=20261226">
+        <script src="/static/redpacket-list.js?v=20261226" defer></script>
+    <?php endif; ?>
 </head>
 <body class="club-body<?= $clubAtNotifications ? ' club-body--notifications' : '' ?>">
     <a class="club-skip" href="#club-main">跳到正文</a>
@@ -27,7 +32,12 @@ $clubHeaderUnread = max(0, (int) ($data['notificationUnreadCount'] ?? 0));
             </a>
             <nav class="club-channel-tabs" aria-label="书友圈频道">
                 <button class="club-channel-tab club-channel-tab--disabled" type="button" data-club-coming-soon="关注功能暂未开放" aria-label="关注功能暂未开放">关注</button>
-                <?php if ($clubVisible): ?><a class="club-channel-tab" href="/club/"<?= !$clubAtNotifications ? ' aria-current="page"' : '' ?>>广场</a><?php endif; ?>
+                <?php if ($clubVisible): ?>
+                    <a class="club-channel-tab" href="/club/"<?= !$clubAtNotifications && !$clubAtPackets ? ' aria-current="page"' : '' ?>>广场</a>
+                    <?php if ($clubAtPackets || sh_red_packet_available()): ?>
+                        <a class="club-channel-tab" href="/club/?tab=redpacket"<?= $clubAtPackets ? ' aria-current="page"' : '' ?>>红包</a>
+                    <?php endif; ?>
+                <?php endif; ?>
             </nav>
             <div class="club-header-actions">
                 <a class="club-search-link" href="<?= sh_club_e(pbcode('so')) ?>" aria-label="搜索书名或作者">

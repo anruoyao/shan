@@ -1,0 +1,42 @@
+.rp-page {
+    margin: 0;
+    min-height: 100vh;
+    background: #f2f3f8;
+    color: #303137;
+    font: 16px/1.6 "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+.rp-page *, .rp-page *::before, .rp-page *::after { box-sizing: border-box; }
+.rp-page :is(input, button, textarea) { font: inherit; }
+.rp-page:has(dialog[open]) { overflow: hidden; }
+.rp-help, .rp-error {
+    width: min(460px, calc(100% - 32px));
+    padding: 22px;
+    border: 0;
+    border-radius: 14px;
+    color: #333743;
+    background: #fff;
+    font-size: 14px;
+    line-height: 1.65;
+}
+.rp-help { max-height: 84vh; overscroll-behavior: contain; }
+.rp-help:not([open]) { display: none; }
+.rp-help::backdrop { background: #17192380; }
+.rp-error { margin: 12vh auto 0; }
+.rp-help h2, .rp-error h1 { margin: 0; font-size: 19px; text-align: center; }
+.rp-help dl { display: grid; grid-template-columns: auto 1fr; gap: .85em 1em; margin: 0; padding: 1em 0; border-block: 1px solid #edeef3; }
+.rp-help dt { font-weight: 600; color: #b93838; }
+.rp-help dd { margin: 0; }
+.rp-help button, .rp-error a {
+    display: block;
+    margin-top: 1em;
+    padding: 10px;
+    width: 100%;
+    border: 0;
+    border-radius: 99px;
+    background: #40495e;
+    color: white;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+}

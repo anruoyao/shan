@@ -4,6 +4,7 @@ global $dsql;
 $sh_pb = $this->getVar('pbarr');
 $sh_book_id = intval($sh_pb['id']);
 require_once ROOT_PATH . '/include/paragraph-comment.fun.php';
+require_once ROOT_PATH . '/include/club.fun.php';
 $sh_own_paragraph_comments = sh_recent_own_paragraph_comments($dsql, $sh_book_id, session('pboot_ucode'));
 $sh_scode = intval($sh_pb['scode']);
 $sh_title = $sh_pb['title'];
@@ -90,6 +91,9 @@ if (!empty($GLOBALS['pay_ready'])) {
 						<a class="sh-btn" href="<?php echo sh_e($sh_subscribe_url);?>"<?php echo session('pboot_ucode') ? '' : ' data-auth-required="login"';?>>订阅</a>
 						<?php } ?>
 						<a class="sh-btn" href="<?php echo sh_e($sh_url);?>#catalog">目录</a>
+						<?php if (sh_red_packet_available()) { ?>
+						<a class="sh-btn" href="/redpacket.php?book_id=<?php echo $sh_book_id;?>">发红包</a>
+						<?php } ?>
 						<?php if ($sh_down_txt) { ?>
 						<a class="sh-btn sh-btn--ghost" href="<?php echo pbcode('txt', $sh_scode, $sh_book_id);?>" target="_blank">下载</a>
 						<?php } ?>

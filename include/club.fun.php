@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 use app\home\model\ClubException;
 use app\home\model\ClubModel;
+use app\home\model\RedPacketModel;
 use core\basic\Config;
 
 require_once __DIR__ . '/club-audit.php';
@@ -47,8 +48,19 @@ function sh_club_is_pilot_member(int $memberId): bool
 function sh_club_model(): ClubModel
 {
     static $model;
-    if ($model !== null) {
-        return $model;
+    if ($model === null) {
+        $model = new ClubModel(sh_club_database());
+        $model->setAuditObserver(sh_club_audit_observer('legacy_member_web'));
+    }
+    return $model;
+}
+
+/** 社区和红包共用主库连接；每次业务写入独立提交，不跨模块嵌套事务。 */
+function sh_club_database(): PDO
+{
+    static $connection;
+    if ($connection !== null) {
+        return $connection;
     }
 
     $config = Config::get('database');
@@ -70,12 +82,27 @@ function sh_club_model(): ClubModel
             ]
         );
         $db->exec("SET time_zone = '+08:00'");
-        $model = new ClubModel($db);
-        $model->setAuditObserver(sh_club_audit_observer('legacy_member_web'));
-        return $model;
+        return $connection = $db;
     } catch (PDOException $error) {
         error_log('club: database unavailable (SQLSTATE ' . $error->getCode() . ')');
         throw new ClubException('书友圈暂时不可用，请稍后再试。', 503);
+    }
+}
+
+/** 旧版本或迁移未就绪时隐藏新增入口，不能影响作品详情及广场的原有功能。 */
+function sh_red_packet_available(): bool
+{
+    static $ready;
+    if ($ready !== null) {
+        return $ready;
+    }
+    if (!class_exists(RedPacketModel::class, false) && !is_file(ROOT_PATH . '/apps/home/model/RedPacketModel.php')) {
+        return $ready = false;
+    }
+    try {
+        return $ready = (new RedPacketModel(sh_club_database()))->ready();
+    } catch (Throwable $error) {
+        return $ready = false;
     }
 }
 
@@ -411,10 +438,23 @@ function sh_club_is_return_path(string $path): bool
 function sh_club_is_login_return(string $returnUrl): bool
 {
     $parts = parse_url($returnUrl);
-    return $parts && sh_club_is_return_path($parts['path'] ?? '')
-        && !isset($parts['query']) && !isset($parts['fragment'])
-        && ($origin = sh_member_auth_origin($parts)) !== ''
-        && $origin === sh_member_auth_origin(parse_url(get_http_url()) ?: []);
+    if (!$parts || isset($parts['fragment']) || ($origin = sh_member_auth_origin($parts)) === ''
+        || $origin !== sh_member_auth_origin(parse_url(get_http_url()) ?: [])) {
+        return false;
+    }
+    $path = $parts['path'] ?? '';
+    if (!isset($parts['query'])) {
+        return sh_club_is_return_path($path);
+    }
+    // 仅接受红包页生成的同源 GET 回跳。旧式跨站登录同步会撤销刚签发的社区登录凭证。
+    $query = $parts['query'];
+    if ($path === '/club/') {
+        return preg_match('/\Atab=redpacket(?:&before=[1-9][0-9]{0,18})?\z/', $query) === 1;
+    }
+    return $path === '/redpacket.php' && preg_match(
+        '/\Abook_id=[1-9][0-9]{0,9}(?:&before=[1-9][0-9]{0,18}|&page=types|&page=send&type=(?:share|normal|recommend|favorite|urge|fan))?\z/',
+        $query
+    ) === 1;
 }
 
 function sh_club_requires_password(string $returnUrl): bool
