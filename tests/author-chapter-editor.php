@@ -30,7 +30,10 @@ foreach ($cases as list($stored, $expected)) {
     $formatted = author_chapter_editor_html($stored);
     check_chapter_editor(author_chapter_editor_text($formatted) === $expected, '旧章节应以真实换行和空格回填：' . $stored);
     check_chapter_editor(author_chapter_editor_html($formatted) === $formatted, '再次回填不应叠加换行标记');
+    $visible = preg_replace('/[\s\x{00a0}　]+/u', '', $expected);
+    check_chapter_editor(author_chapter_length($stored) === mb_strlen($visible, 'UTF-8'), '快速计数必须与旧编辑器的可见字符一致');
 }
+check_chapter_editor(author_chapter_length("甲\r\n　B\t\u{00a0}😀") === 3, '纯文本快速计数应跳过各种空白并保留扩展字符');
 check_chapter_editor(author_chapter_length('hello 世界!') === 8, '中英文混排按可见字符计数，不按 UTF-8 字节估算');
 check_chapter_editor(author_chapter_length('<p>甲&amp;乙<br> 123</p>') === 6, '章节统计剔除 HTML 标签、实体解码并忽略空白');
 check_chapter_editor(author_chapter_length('A&#x1F600; B') === 3, '章节统计将实体与扩展 Unicode 字符各计一个');
@@ -59,7 +62,7 @@ check_chapter_editor(strpos(file_get_contents($root . '/include/member/pc/yc_add
 $addTemplate = file_get_contents($root . '/include/member/pc/yc_add.html');
 check_chapter_editor(strpos($addTemplate, '$article?$chapterDraftTitle:\'\'') !== false, '新增章节标题不得默认回填作品标题');
 check_chapter_editor(strpos($addTemplate, '后续新增章节不会自动沿用或提醒之前的预约') !== false, '定时发布区域应提示作者留意已预约时间');
-check_chapter_editor(strpos($addTemplate, 'author-drafts.js?v=20261218-notice') !== false, '自动保存脚本应使用更新后的缓存版本');
+check_chapter_editor(strpos($addTemplate, 'author-drafts.js?v=20261222-cloud-revision') !== false, '自动保存脚本应使用更新后的缓存版本');
 check_chapter_editor(substr_count($addTemplate, 'data-draft-save-state') === 2, '编辑器顶部和底部都应显示保存状态');
 check_chapter_editor(strpos($addTemplate, 'id="chapterDraftPicker"') !== false, '新章节应提供草稿选择弹窗');
 check_chapter_editor(strpos($addTemplate, 'id="draftSaveState" role="status"') !== false, '新增章节编辑器应显示自动保存状态');

@@ -301,48 +301,136 @@ function app_api_author_book_characters($bookId, $book)
     $book['characters'] = array_values((array) ($editor['cards'] ?? array()));
     return $book;
 }
+// Legacy installations index (status,id,xid), not (id,xid). Supply the leading
+// column for range scans, including historical states not known to this App.
+function app_api_author_chapter_statuses(): string
+{
+    $states = array(0, 1, 2, 3, 4);
+    $result = app_api_author_query('select distinct status from ay_article');
+    while ($row = $result->fetch_assoc()) $states[] = (int) $row['status'];
+    $result->free();
+    return implode(',', array_unique($states));
+}
+
+function app_api_author_chapter_counts(array $bookIds, string $statuses): array
+{
+    $counts = array();
+    foreach (array_chunk($bookIds, 100) as $group) {
+        $ids = implode(',', array_map('intval', $group));
+        $result = app_api_author_query("select id,count(*) as n from ay_article
+            where status in ($statuses) and id in ($ids) group by id");
+        while ($row = $result->fetch_assoc()) $counts[(int) $row['id']] = (int) $row['n'];
+        $result->free();
+    }
+    return $counts;
+}
+
 function app_api_author_overview()
 {
     app_api_author_private_headers();
     if (app_api_method() !== 'GET') app_api_fail(405, '请使用 GET 请求');
-    app_api_author_run(function ($uid, $user) {
-        $result = app_api_author_query("select c.*,(select count(*) from ay_article a where a.id=c.id) as chapter_count
-            from ay_content c where c.uid=$uid and c.mcode=18 order by c.update_time desc,c.id desc");
-        $books = array();
-        $stats = array('book_count' => 0, 'chapter_count' => 0, 'word_count' => 0);
-        while ($row = $result->fetch_assoc()) {
-            $card = app_api_author_book_card($row, $user['sign']);
-            $books[] = $card;
-            $stats['book_count']++;
-            $stats['chapter_count'] += $card['chapter_count'];
-            $stats['word_count'] += $card['word_count'];
-        }
-        $result->free();
-        $result = app_api_author_query("select scode,pcode,name from ay_content_sort where status=1 and mcode=18 order by sorting asc,id asc");
-        $categories = array();
-        while ($row = $result->fetch_assoc()) $categories[] = array('id' => (int) $row['scode'], 'parent_id' => (int) $row['pcode'], 'name' => app_api_author_display_text($row['name']));
-        $result->free();
-        return array('books' => $books, 'stats' => $stats, 'categories' => $categories);
-    });
+    app_api_author_run('app_api_author_overview_data');
+}
+
+// Read paths need only the card fields, never the work's long-form content.
+function app_api_author_book_rows(int $uid, ?int $id = null): array
+{
+    global $dsql;
+    $channel = function_exists('sh_app_channel_column_exists') && sh_app_channel_column_exists($dsql, 'master') ? ',app_channel' : '';
+    $scope = $id === null ? 'order by update_time desc,id desc' : "and id=$id limit 1";
+    $result = app_api_author_query("select id,uid,ucode,title,description,ico,status,update_time,author,subscode,scode,subtitle,tags$channel
+        from ay_content where uid=$uid and mcode=18 $scope");
+    $rows = array();
+    while ($row = $result->fetch_assoc()) $rows[(int) $row['id']] = $row;
+    $result->free();
+    if ($id !== null && !$rows) app_api_author_error(404, '作品不存在或无权访问');
+    return $rows;
+}
+
+function app_api_author_overview_data(int $uid, array $user): array
+{
+    $rows = app_api_author_book_rows($uid);
+    $ids = array_keys($rows);
+    $counts = $ids ? app_api_author_chapter_counts($ids, app_api_author_chapter_statuses()) : array();
+    $contracts = author_work_contract_states($uid, $ids, $user['sign']);
+    $books = array();
+    $stats = array('book_count' => count($ids), 'chapter_count' => 0, 'word_count' => 0);
+    foreach ($rows as $id => $row) {
+        $row['chapter_count'] = $counts[$id] ?? 0;
+        $card = app_api_author_book_card($row, $user['sign'], $contracts[$id] ?? 'unknown');
+        $books[] = $card;
+        $stats['chapter_count'] += $card['chapter_count'];
+        $stats['word_count'] += $card['word_count'];
+    }
+    $result = app_api_author_query("select scode,pcode,name from ay_content_sort where status=1 and mcode=18 order by sorting asc,id asc");
+    $categories = array();
+    while ($row = $result->fetch_assoc()) $categories[] = array('id' => (int) $row['scode'], 'parent_id' => (int) $row['pcode'], 'name' => app_api_author_display_text($row['name']));
+    $result->free();
+    return array('books' => $books, 'stats' => $stats, 'categories' => $categories);
 }
 function app_api_author_book()
 {
     app_api_author_private_headers();
     if (app_api_method() === 'POST') app_api_author_run('app_api_author_save_book', true);
     if (app_api_method() !== 'GET') app_api_fail(405, '请使用 GET 或 POST 请求');
-    app_api_author_run(function ($uid, $user) {
-        global $dsql;
-        $id = app_api_author_id(app_api_input('book_id'), '作品ID');
-        $book = app_api_author_book_characters($id, app_api_author_book_card(app_api_author_owned_book($uid, $id), $user['sign']));
-        $updated = sh_article_updated_at_ready($dsql) ? 'a.updated_at' : 'null as updated_at';
-        $result = app_api_author_query("select a.xid,a.id,a.xtitle,a.status,a.content,$updated,
-            (select max(q.update_time) from ay_member_add_update q where q.xid=a.xid) as scheduled_at
-            from ay_article a inner join ay_content c on c.id=a.id where a.id=$id and c.uid=$uid order by a.xid desc");
-        $book['chapters'] = array();
-        while ($row = $result->fetch_assoc()) $book['chapters'][] = app_api_author_chapter_card($row);
+    app_api_author_run('app_api_author_book_detail');
+}
+
+function app_api_author_book_detail(int $uid, array $user): array
+{
+    $id = app_api_author_id(app_api_input('book_id'), '作品ID');
+    $include = app_api_input('include_chapters', '1');
+    $limitValue = app_api_input('chapter_limit', null);
+    $beforeValue = app_api_input('chapter_before', null);
+    if (!in_array($include, array('0', '1', 0, 1), true)) app_api_author_error(400, '章节列表选项无效');
+    $limit = $limitValue === null ? null : app_api_author_id($limitValue, '每页章节数');
+    $before = $beforeValue === null ? null : app_api_author_id($beforeValue, '章节分页游标');
+    if (($limit !== null && $limit > 100) || ($before !== null && $limit === null) || (!(int) $include && $limit !== null)) {
+        app_api_author_error(400, '章节分页参数无效');
+    }
+
+    $row = app_api_author_book_rows($uid, $id)[$id];
+    $statuses = app_api_author_chapter_statuses();
+    $row['chapter_count'] = app_api_author_chapter_counts(array($id), $statuses)[$id] ?? 0;
+    $book = app_api_author_book_characters($id, app_api_author_book_card($row, $user['sign']));
+    $book['chapters'] = array();
+    if (!(int) $include) return $book;
+
+    // Sort only IDs. The extra ID indicates another page and never loads a body.
+    $range = $before === null ? '' : " and xid<$before";
+    $fetch = $limit === null ? '' : ' limit ' . ($limit + 1);
+    $result = app_api_author_query("select xid from ay_article where status in ($statuses) and id=$id$range order by xid desc$fetch");
+    $ids = array();
+    while ($chapter = $result->fetch_assoc()) $ids[] = (int) $chapter['xid'];
+    $result->free();
+    if ($limit !== null) {
+        $more = count($ids) > $limit;
+        if ($more) array_pop($ids);
+        $book['chapter_next_before'] = $more ? end($ids) : null;
+    }
+    // Legacy clients still get the entire list, without buffering all prose at once.
+    foreach (array_chunk($ids, 50) as $batch) {
+        foreach (app_api_author_chapter_cards($uid, $id, $batch) as $card) $book['chapters'][] = $card;
+    }
+    return $book;
+}
+
+function app_api_author_chapter_cards(int $uid, int $id, array $chapterIds): array
+{
+    global $dsql;
+    $updated = sh_article_updated_at_ready($dsql) ? 'a.updated_at' : 'null as updated_at';
+    $ids = implode(',', array_map('intval', $chapterIds));
+    $result = app_api_author_query("select a.xid,a.xtitle,a.status,case when a.status=4 then null else a.content end as content,$updated,
+        q.scheduled_at from ay_article a inner join ay_content c on c.id=a.id
+        left join (select xid,max(update_time) as scheduled_at from ay_member_add_update where xid in ($ids) group by xid) q on q.xid=a.xid
+        where a.xid in ($ids) and a.id=$id and c.uid=$uid and c.mcode=18 order by a.xid desc");
+    $chapters = array();
+    try {
+        while ($row = $result->fetch_assoc()) $chapters[] = app_api_author_chapter_card($row);
+    } finally {
         $result->free();
-        return $book;
-    });
+    }
+    return $chapters;
 }
 function app_api_author_book_category($body, $book)
 {

@@ -386,7 +386,11 @@ function author_chapter_editor_text($html){
 }
 
 function author_chapter_length($content){
-	$text=author_chapter_editor_text(author_chapter_editor_html($content));
+	// 纯文本的换行和空白会在下面统一去掉，无需走旧编辑器的 HTML 解析。
+	$text=(string)$content;
+	if(strpos($text,'<')!==false || strpos($text,'&')!==false){
+		$text=author_chapter_editor_text(author_chapter_editor_html($text));
+	}
 	$text=preg_replace('/[\\s\\x{00a0}　]+/u','',$text);
 	return mb_strlen($text,'UTF-8');
 }
@@ -568,31 +572,60 @@ function member_home_data(){
 	return $data;
 }
 
+// 按章节主键小批量读取当前正文。writing_words 只记录首次提交，改稿后可能不同。
+function author_add_chapter_words(int $uid, array $chapterIds, array &$totals): void {
+	global $dsql;
+	$ids=implode(',',array_map('intval',array_keys($chapterIds)));
+	$rows=$dsql->query("select a.id,a.xid,a.content from ay_article a inner join ay_content c on c.id=a.id
+		where a.xid in ($ids) and a.status in(0,1,2,3) and c.uid=$uid and c.gtype=4 and c.status in(0,1,2)");
+	try{
+		while($row=$rows->fetch_assoc()){
+			$id=(int)$row['id'];
+			if($chapterIds[(int)$row['xid']]!==$id || !$totals[$id]['countable'] || $row['content']===null) continue;
+			$length=author_stored_chapter_length($row['content']);
+			if($length===null){
+				$totals[$id]['countable']=false;
+				$totals[$id]['words']=$totals[$id]['stored'];
+			}else{
+				$totals[$id]['words']+=$length;
+			}
+		}
+	}finally{
+		$rows->free();
+	}
+}
+
 function author_book_word_totals($uid){
 	static $cache=array();
 	global $dsql;
 	$uid=author_object_id($uid);
 	if(!$uid) return array();
 	if(isset($cache[$uid])) return $cache[$uid];
-	$rows=$dsql->query("select c.id as book_id,c.subscode,a.xid,a.content from ay_content c left join ay_article a on a.id=c.id and a.status in(0,1,2,3) where c.uid=$uid and c.gtype=4 and c.status in(0,1,2)");
+	$rows=$dsql->query("select id,subscode from ay_content where uid=$uid and gtype=4 and status in(0,1,2)");
 	$totals=array();
 	while($row=$rows->fetch_assoc()){
-		$bookId=(int)$row['book_id'];
-		if(!isset($totals[$bookId])){
-			$totals[$bookId]=array('words'=>0,'stored'=>(int)$row['subscode'],'countable'=>true);
-		}
-		if($row['content']!==null){
-			$length=author_stored_chapter_length($row['content']);
-			if($length===null){
-				$totals[$bookId]['countable']=false;
-			}else{
-				$totals[$bookId]['words']+=$length;
-			}
-		}
+		$totals[(int)$row['id']]=array('words'=>0,'stored'=>(int)$row['subscode'],'countable'=>true);
 	}
 	$rows->free();
-	foreach($totals as $bookId=>$total){
-		if(!$total['countable']) $totals[$bookId]['words']=$total['stored'];
+	// 先用旧库的 (status,id,xid) 覆盖索引找章节，避免每本书都扫描整个章节表。
+	foreach(array_chunk(array_keys($totals),100) as $books){
+		$ids=implode(',',$books);
+		$chapters=$dsql->query("select id,xid from ay_article where status in(0,1,2,3) and id in ($ids)");
+		$batch=array();
+		try{
+			while($chapter=$chapters->fetch_assoc()){
+				$id=(int)$chapter['id'];
+				if(!$totals[$id]['countable']) continue;
+				$batch[(int)$chapter['xid']]=$id;
+				if(count($batch)===32){
+					author_add_chapter_words($uid,$batch,$totals);
+					$batch=array();
+				}
+			}
+		}finally{
+			$chapters->free();
+		}
+		if($batch) author_add_chapter_words($uid,$batch,$totals);
 	}
 	$cache[$uid]=$totals;
 	return $totals;
@@ -1556,7 +1589,6 @@ function biglist(){
 		$xxx=rtrim($xxx,',');
 	}
 	if($my=='yc'){
-		author_book_word_totals($uid);
 		$x=$dsql->one("select sign from ay_member where ucode=$uid limit 1",1);
 		$sign=(int)($x['sign'] ?? 0);
 		$dd=$dsql->all("select id,status from ay_content where status in(0,1,2) and uid=$uid order by id desc",1);
