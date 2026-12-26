@@ -3555,8 +3555,8 @@ function money_fun(){
                     if ($db->affected_rows !== 1) {
                         throw new DomainException('金币不足或提现账户已变更，请刷新后重试');
                     }
-                    epay_sql($db, "INSERT INTO ay_member_money (uid,status,ding,je,jb,lx,pay,id,create_time)
-                        VALUES ($uid,1,'$ding','$price',$coins,'5','0','$account','$time')");
+                    epay_sql($db, "INSERT INTO ay_member_money (uid,status,ding,je,jb,lx,pay,id,create_time,tip)
+                        VALUES ($uid,1,'$ding','$price',$coins,'5','0','$account','$time','')");
                     epay_sql($db, 'COMMIT');
                 } catch (Throwable $exception) {
                     epay_sql($db, 'ROLLBACK');

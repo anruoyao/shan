@@ -280,8 +280,8 @@ function epay_create_order($uid, $amount, $channel, $bookId = 0, $cardId = 0)
         if (!$reserved) {
             throw new RuntimeException('无法分配充值订单号');
         }
-        epay_sql($db, "INSERT INTO ay_member_money (uid,status,ding,je,jb,lx,pay,id,create_time)
-            VALUES ($uid,1,'$ding','$price',$coins,'$channel','0',$bookId,'$time')");
+        epay_sql($db, "INSERT INTO ay_member_money (uid,status,ding,je,jb,lx,pay,id,create_time,tip)
+            VALUES ($uid,1,'$ding','$price',$coins,'$channel','0',$bookId,'$time','')");
         epay_sql($db, 'COMMIT');
     } catch (Throwable $error) {
         epay_sql($db, 'ROLLBACK');

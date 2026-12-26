@@ -109,14 +109,17 @@ namespace {
     }
     mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
     $db = epay_db();
+    $db->query("SET SESSION sql_mode=CONCAT_WS(',',NULLIF(@@SESSION.sql_mode,''),'STRICT_TRANS_TABLES')");
     if (!$temporary) {
         payment_check(0, (int) $db->query('SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()')->fetch_assoc()['n'], '测试库必须为空');
     }
     $create = $temporary ? 'CREATE TEMPORARY TABLE' : 'CREATE TABLE';
     $db->query("$create ay_member (ucode INT PRIMARY KEY, status INT DEFAULT 1, jinbi INT UNSIGNED DEFAULT 0,
+        sign INT DEFAULT 3, payxx VARCHAR(255) NOT NULL DEFAULT '{697}{697}',
         mka INT DEFAULT 0, mka_date VARCHAR(64) NOT NULL DEFAULT '', validdate DATETIME NOT NULL) ENGINE=InnoDB");
     $db->query("$create ay_member_money (idx INT AUTO_INCREMENT PRIMARY KEY, uid INT, status INT, ding VARCHAR(20),
-        je DECIMAL(10,2), jb INT UNSIGNED, lx VARCHAR(1), pay VARCHAR(1), id VARCHAR(255), create_time DATETIME, KEY (uid), KEY (ding)) ENGINE=InnoDB");
+        je DECIMAL(10,2), jb INT UNSIGNED, lx VARCHAR(1), pay VARCHAR(1), id VARCHAR(255), create_time DATETIME,
+        tip VARCHAR(255) NOT NULL, KEY (uid), KEY (ding)) ENGINE=InnoDB");
     $db->query("$create ay_tg_jinbi (id INT AUTO_INCREMENT PRIMARY KEY, tgid INT, uid INT,
         jinbi INT UNSIGNED, uid_ INT, je DECIMAL(10,2), ding VARCHAR(20), update_time DATETIME) ENGINE=InnoDB");
     foreach (array('20261209_epay_orders.sql', '20261209_epay_orders.sql', '20261209_epay_orders_rollback.sql') as $file) {
@@ -139,6 +142,7 @@ namespace {
 
     $_SESSION['tg'] = '3-2-' . md5('32' . $locoysafe);
     $order = epay_create_order(1, '69.71', 2);
+    payment_check('', $db->query("SELECT tip FROM ay_member_money WHERE ding='{$order['ding']}'")->fetch_row()[0], '充值订单备注初始为空');
     payment_check(null, epay_order($order['ding'], 2), '拒绝读取他人订单');
     $row = epay_order($order['ding'], 1);
     payment_check(0, epay_order_card($row), '普通金币订单与会员卡编码冲突时按元数据识别');
@@ -161,8 +165,8 @@ namespace {
     payment_check('review', epay_settle(payment_result($next, 'fixture-01')), '渠道交易号仅能绑定一张订单');
     payment_check('0', (string) epay_order($next['ding'])['pay'], '冲突时保留待付款状态');
 
-    $db->query("INSERT INTO ay_member_money (uid,status,ding,je,jb,lx,pay,id,create_time)
-        VALUES (1,1,'2026120912010111',1.05,105,'2','3','0',NOW())");
+    $db->query("INSERT INTO ay_member_money (uid,status,ding,je,jb,lx,pay,id,create_time,tip)
+        VALUES (1,1,'2026120912010111',1.05,105,'2','3','0',NOW(),'')");
     $legacy = epay_order('2026120912010111');
     payment_check('review', epay_settle(payment_result($legacy, 'fixture-legacy')), '旧异常单需要人工核对历史余额');
     payment_check(6971, payment_balance(1), '旧异常单不能自动重复入账');
@@ -177,13 +181,35 @@ namespace {
     payment_check(30 * 86400, (int) $end - (int) $begin, '会员时长采用订单快照');
     payment_check(7076, (int) $member['jinbi'], '会员卡只发放会员权益');
 
-    $db->query("INSERT INTO ay_member_money (uid,status,ding,je,jb,lx,pay,id,create_time)
-        VALUES (1,1,'2026120912010122',1,25,'5','0','account{697}name',NOW())");
-    $withdrawal = $db->insert_id;
+    // 走实际提现入口，避免手工构造的订单掩盖严格模式下漏写必填字段的问题。
+    define('ROOT_PATH', dirname(__DIR__));
+    function is_mobile() { return false; }
+    function pbcode() { return '#'; }
+    function error($message) { throw new RuntimeException($message); }
+    class WithdrawalSubmitted extends RuntimeException {}
+    function success($message) { throw new WithdrawalSubmitted($message); }
+    require_once ROOT_PATH . '/include/member/include/member.fun.php';
+    $dsql = new class {
+        public function one($sql) { return epay_db()->query($sql)->fetch_assoc(); }
+    };
+    $pay_ = 'tx';
+    $tx2rmb = 1;
+    $tx2sxf = '1%';
+    $_SESSION['pboot_ucode'] = 1;
+    $_POST = array('pay01' => 'account', 'pay02' => 'name', 'pay03' => 'fixture', 'pay04' => 'fixture', 'je' => '1', 'jb' => '200');
+    try {
+        money_fun();
+        throw new LogicException('提现未返回提交结果');
+    } catch (WithdrawalSubmitted $result) {
+        payment_check(6876, payment_balance(1), '提现申请冻结金币');
+    }
+    $request = $db->query("SELECT idx,tip FROM ay_member_money WHERE uid=1 AND lx='5'")->fetch_assoc();
+    payment_check('', $request['tip'], '提现订单备注初始为空');
+    $withdrawal = $request['idx'];
     payment_check(false, epay_cancel_order(2, $withdrawal, true), '拒绝取消他人提现');
     payment_check(true, epay_cancel_order(1, $withdrawal, true), '待处理提现取消成功');
     payment_check(false, epay_cancel_order(1, $withdrawal, true), '提现不能重复退回');
-    payment_check(7101, payment_balance(1), '只退回一笔冻结金币');
+    payment_check(7076, payment_balance(1), '只退回一笔冻结金币');
 
     $_SESSION['tg'] = '3-2-' . md5('32' . $locoysafe);
     $rollback = epay_create_order(1, '1.00', 2);
@@ -196,7 +222,7 @@ namespace {
     } catch (mysqli_sql_exception $exception) {
         payment_check(1264, $exception->getCode(), '触发预期的入库异常');
     }
-    payment_check(7101, payment_balance(1), '失败时回滚充值金币');
+    payment_check(7076, payment_balance(1), '失败时回滚充值金币');
     payment_check(698, payment_balance(2), '失败时回滚推广金币');
     payment_check('0', (string) epay_order($rollback['ding'])['pay'], '失败时回滚订单状态');
     $db->query("UPDATE ay_epay_order SET promotion_id=3 WHERE ding='{$rollback['ding']}'");
