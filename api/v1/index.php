@@ -20,6 +20,7 @@ require_once __DIR__ . '/app/auth.php';
 require_once __DIR__ . '/app/content.php';
 require_once __DIR__ . '/app/book_reviews.php';
 require_once __DIR__ . '/app/club.php';
+require_once __DIR__ . '/app/redpacket.php';
 require_once __DIR__ . '/app/member_profile.php';
 require_once __DIR__ . '/app/public_profile.php';
 require_once __DIR__ . '/app/author.php';

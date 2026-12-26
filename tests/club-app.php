@@ -21,6 +21,10 @@ if (PHP_SAPI === 'cli-server') {
     {
         return 'http://127.0.0.1:' . (int) $_SERVER['SERVER_PORT'] . '/';
     }
+    function wapbase(string $mode = ''): string
+    {
+        return pcbase();
+    }
     require $repo . '/core/basic/Config.php';
     require $repo . '/apps/home/model/ClubException.php';
     require $repo . '/apps/home/model/ClubModel.php';
@@ -56,6 +60,12 @@ if (PHP_SAPI === 'cli-server') {
     };
     require $repo . '/api/v1/app/bootstrap.php';
     require $repo . '/api/v1/app/club.php';
+    if (str_starts_with(app_api_route(), 'redpacket/')) {
+        require $repo . '/apps/home/model/RedPacketException.php';
+        require $repo . '/apps/home/model/RedPacketModel.php';
+        require $repo . '/apps/home/model/RedPacketFeed.php';
+        require $repo . '/api/v1/app/redpacket.php';
+    }
     require $repo . '/api/v1/app/messages.php';
     app_api_dispatch();
 }
@@ -100,7 +110,7 @@ function clubAppHttp(string $url, array|string|null $body = null, array $headers
     return [curl_getinfo($curl, CURLINFO_RESPONSE_CODE), substr($response, 0, $headerSize), substr($response, $headerSize)];
 }
 
-function clubAppRegression(PDO $db, string $root, string $base): void
+function clubAppRegression(PDO $db, string $root, string $base, bool $packets): void
 {
     checkInteraction((int) $db->query("SELECT COUNT(*) FROM ay_member WHERE id IN (5021,5022) AND username LIKE 'lab!_app!_%' ESCAPE '!'")->fetchColumn() === 2,
         'App-only synthetic member fixtures loaded');
@@ -129,6 +139,12 @@ function clubAppRegression(PDO $db, string $root, string $base): void
         }
         return $result['data'];
     };
+
+    if ($packets) {
+        require_once __DIR__ . '/app-redpacket.php';
+        testAppPackets($db, $root, $call, $author, $actor);
+        return;
+    }
 
     $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL1sAAAAASUVORK5CYII=', true);
     $gif = base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', true);
@@ -328,7 +344,7 @@ try {
     if (!str_contains((string) fgets($pipes[2]), 'Development Server')) {
         throw new RuntimeException('PHP fixture Web server did not start');
     }
-    clubAppRegression($db, $root, 'http://' . $address);
+    clubAppRegression($db, $root, 'http://' . $address, ($argv[1] ?? '') === '--redpacket');
 } finally {
     if (is_resource($server)) {
         proc_terminate($server);
