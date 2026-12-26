@@ -1,5 +1,13 @@
 # 数据库升级
 
+## 2026-12-26 App 作品红包与充值、提现兼容修复
+
+- **已有网页红包的站点无需执行 SQL。** App 共用下文的红包账本、资格规则和退款任务，不增加第二份调度。先确认网页红包可用、每分钟退款任务正常；新环境先按下文安装网页红包。
+- 先发布 `api/v1/app/redpacket.php`，再更新 `api/v1/index.php`，最后更新 `api/v1/app/bootstrap.php`。通过 `/api/v1/index.php?r=redpacket/feed` 和 `redpacket/rank&rank=books`（或 `users`）读取列表和榜单。`redpacket/send`、`redpacket/claim` 用 POST JSON，令牌只放在 `Authorization: Bearer …` 或 `X-Token` 请求头。检查响应体 `code` 和 `Cache-Control: private, no-store`，不要只看 HTTP 200。
+- 仅撤销 App 接入时先撤路由，再恢复入口，待旧请求结束后移出新增处理文件。**不要回滚账本、已入账金币或退款任务**。若要停用整个红包功能，下文的网页停写步骤还须同时停用这两个 App 写接口，包括支持的 PATH_INFO 入口。
+- `pay/epay/orders.php` 和 `include/member/include/member.fun.php` 在创建充值和提现订单时显式写入空 `tip`，兼容严格模式下无默认值的非空备注列。无需修改表定义或历史订单。线上两处已修复，回退 App 时保留此修复。
+- 回归仅用一次性 MySQL 8.4：按下文网页夹具准备全新库，额外导入 `sql/20261203_app_api.sql`，配置测试端口和密码后执行 `php tests/club-app.php --redpacket`（调用 `tests/app-redpacket.php`）。另用独立空库和测试套接字执行 `php tests/epay.php /tmp/shbook-epay-test.XXXXXX/mysql.sock`；省略套接字只测金额、渠道和验签，不覆盖订单写入。
+
 ## 2026-12-26 读者首页访问提速（已在新生产机应用）
 
 **范围**：PC 首页横幅、WAP 首页和公共图片传输。作者端及编辑端代码、渠道、稿费、支付、App 数据接口和书籍正文均未改动。仅修正 `ay_ad.id=104` 的七组图片与跳转地址，改用本站 HTTPS（其中两张图原指向旧 IP），路径和目标作品不变。未改表结构。**生产机已修复，不需要再跑 SQL。**
