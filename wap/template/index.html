@@ -45,97 +45,6 @@
     <?php } else { ?>
     <p class="wap-home-empty">该频道暂无作品</p>
     <?php } ?>
-    <div id="gallery" class="gallery" w="1200" h="311">
-        <div id="D1pic1" class="fPic">
-            <?php
-			function xxx_Scroll_(){
-				global $dsql;
-				$dd=$dsql->all("select adbody from ay_ad where adstatus='1' and id=103 limit 1",1,usedbname());
-				foreach($dd as $xx)
-				{
-					$xxx=$xx['adbody'];
-					$ii++;
-					if($ii==1){
-						preg_match_all('/src=\"(.*?)\"/',$xxx,$arr);
-						$img=$arr[1][0];
-						if($img){
-							if(strstr($img,'http')){
-								$x=explode('//',$img);
-								$x=$x[1];
-								$img=strstr($x,'/');
-								$img=ltrim($img,'/');
-							}else{
-								$img=ltrim($img,'/');
-							}
-							if($img){
-								$img=ROOT_PATH.'/wap/'.$img;
-								if(file_exists($img)){
-								    $info = getimagesize($img);
-								    $width  = $info[0];
-								    $height = $info[1];
-								}
-							}
-						}
-					}
-				}
-				if($xxx){
-					$width=1079;
-					$height=640;
-					$xxx=str_replace('<a','<div class="fcon"><a',$xxx);
-					$xxx=str_replace('</a>','</a></div>',$xxx);
-					$xxx.='
-					<script>
-						document.getElementById("gallery").setAttribute("w","'.$width.'");
-						document.getElementById("gallery").setAttribute("h","'.$height.'");
-					</script>';
-				}else{
-					$xxx='<style>.huan1{display:none}</style>';
-				}
-				return $xxx;
-			}
-        	echo xxx_Scroll_();
-	        ?>
-        </div>
-        <div class="fbg">
-            <div class="D1fBt" id="D1fBt"></div>
-        </div>
-    </div>
-    <script type="text/javascript" src="style/js/koala.min.1.5.js"></script>
-    <script type="text/javascript">
-    var x = document.getElementById("D1pic1").getElementsByTagName('div');
-    var len = x.length;
-    if (len) {
-        var w_ = document.getElementById("gallery").offsetWidth;
-        var w = document.getElementById("gallery").getAttribute('w');
-        var h = document.getElementById("gallery").getAttribute('h');
-        var h_ = w_ * h / w;
-        document.getElementById("gallery").style.height = h_ + 'px';
-        var btn = '';
-        for (i = 1; i <= len; i++) {
-            if (i == 1) {
-                var x = ' class="current"';
-            } else {
-                var x = '';
-            }
-            btn += '<a href="javascript:" hidegallery="true" target="_self"' + x + '><i>' + i + '</i></a>';
-        }
-        document.getElementById("D1fBt").innerHTML = btn;
-        Qfast.add('widgets', { path: "style/js/terminator2.2.min.js", type: "js", requires: ['fx'] });
-        Qfast(false, 'widgets', function() {
-            K.tabs({
-                id: 'gallery', //焦点图包裹id
-                conId: "D1pic1", //** 大图域包裹id
-                tabId: "D1fBt",
-                tabTn: "a",
-                conCn: '.fcon', //** 大图域配置class
-                auto: 1, //自动播放 1或0
-                effect: 'fxspeed', //效果配置
-                eType: 'click', //** 鼠标事件
-                interval: 2000 //** 停顿时间
-            })
-        })
-    }
-    </script>
     <nav class="home-nav wap-home-shortcuts" aria-label="快捷导航">
         <a href="<?php echo sh_wap_catalog_e(sh_wap_catalog_url(0, array('channel' => $sh_wap_home['channel'])));?>" class="guide-nav-a">
             <i class="icon icon-sort" aria-hidden="true"></i>
@@ -211,6 +120,28 @@
         <?php } ?>
     </section>
     <?php foreach ($sh_wap_home['recommendations'] as $sh_wap_placement => $sh_wap_shelf) { require __DIR__ . '/home-recommendation.html'; } ?>
+    <script>
+    (function () {
+        // 浏览器原生懒加载仍会预取横向书架深处的封面。仅加载接近可视区域的卡片。
+        var covers = document.querySelectorAll('img[data-home-cover]');
+        function loadCover(image) {
+            image.src = image.getAttribute('data-home-cover');
+            image.removeAttribute('data-home-cover');
+        }
+        if (typeof window.IntersectionObserver !== 'function') {
+            Array.prototype.forEach.call(covers, loadCover);
+            return;
+        }
+        var observer = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+                if (!entry.isIntersecting) return;
+                observer.unobserve(entry.target);
+                loadCover(entry.target);
+            });
+        }, { rootMargin: '320px 0px', scrollMargin: '0px 160px' });
+        Array.prototype.forEach.call(covers, function (image) { observer.observe(image); });
+    })();
+    </script>
     <div class="money">
         <center>
             <?php echo axd(26);?>

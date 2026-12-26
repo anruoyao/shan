@@ -1,7 +1,9 @@
 <?php
 function sh_wap_home_legacy_description($value)
 {
-    return str_replace(array("\t", ' ', '　'), '', sh_book_description_text($value));
+    // 首页卡片最多展示两行；详情页和 App 仍使用完整的原始数据。
+    $text = str_replace(array("\t", ' ', '　'), '', sh_book_description_text($value));
+    return mb_strimwidth($text, 0, 144, '…', 'UTF-8');
 }
 
 // 首页推荐位在 WAP 与 App 共用，按全站人工标记选书。

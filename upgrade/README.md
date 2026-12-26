@@ -1,5 +1,22 @@
 # 数据库升级
 
+## 2026-12-26 读者首页访问提速（已在新生产机应用）
+
+**范围**：PC 首页横幅、WAP 首页和公共图片传输。作者端及编辑端代码、渠道、稿费、支付、App 数据接口和书籍正文均未改动。仅修正 `ay_ad.id=104` 的七组图片与跳转地址，改用本站 HTTPS（其中两张图原指向旧 IP），路径和目标作品不变。未改表结构。**生产机已修复，不需要再跑 SQL。**
+
+### 发布和回退
+
+1. 以 `078bef3` 为代码基线，核对服务器上五个文件的摘要后备份。`wap/template/index.html` 去掉隐藏的旧图库，按视口加载推荐图；`wap/template/header_index.html` 提供占位及禁用 JS 时的样式；`wap/template/home-recommendation.html` 保留畅销区直接加载、其他推荐区按需加载和无脚本回退；`wap/include/home.fun.php` 与 `wap/template/home-categories.html` 只限制首页卡片简介长度。五个文件按原路径覆盖，先发布首页加载器再发布推荐卡片，保留属主和权限。WAP 入口直接引用这些模板，生产编译目录检查无匹配项，不动其他页面缓存。不生成静态首页。
+2. 仅在恢复旧版数据的环境：先单独备份该广告记录，再用 MySQL 客户端在对应站点库执行 [正向 SQL](sql/20261226_home_banner_https.sql)。语句要求启用状态及变更前内容摘要完全匹配；影响 0 行时先确认是否已应用或已被编辑，不要去掉条件。该表为 MyISAM，不能依赖事务回滚。回退用 [反向 SQL](sql/20261226_home_banner_https_rollback.sql)，同样校验摘要；回退会重新引入旧图源，仅在确需还原该条数据时执行。已在 MySQL 8.4 的独立连接临时表副本上验证：正向两次影响 1、0 行，反向两次影响 1、0 行，逐次摘要正确。线上只执行过一次定向修复。
+3. **新生产机专有配置，不随代码覆盖**：Nginx 启用 HTTP/2 和 TLS 会话复用，按 `Accept` 和 Dart 客户端类型选择 WebP，缺预览时返回原图；不缓存动态首页或 API。仅对 Windows 匿名 GET `/wap/` 且来源为本站 `/wap`、无参数、无 Cookie 及 Authorization 的同类突发流量共享 1 次/秒、额外突发 4 次的保护，超量返回 429。Android 安装包前 256 KiB 不限，之后单请求 128 KiB/s。网卡已恢复原来的 `fq` + BBR，没有固定总限速。预览放在 `/var/cache/shbook-covers-v2`，由 `shbook-preview-refresh.path` 监听现有封面、头像和作者图片目录变动，受限服务以 `www` 运行，原件不改。新增分类或年月子目录时要更新监听路径；更换站点根目录时同步调整生成器和监听路径。需要补建时运行 `systemctl start shbook-preview-refresh.service` 并检查服务日志。新图或不适合转换的图片可能继续返回原图，已缓存的预览有效期一天。
+4. **生产回退**：新机私有备份在 `/www/backup/shbook-net-20261226.XHimJoRT/`。先核对线上没有后续变更；只退前端时从该目录按原路径恢复 `before-lazy-home-recommendation.html`、`before-lazy-header_index.html`、`orig-index.html`、`orig-home-categories.html`、`orig-home.fun.php`（去掉备份前缀），或使用同版基线文件。仅撤销图片及 Nginx 策略时，先备份现状，再将原 `shbook-migration-20261222.conf` 恢复到 `/www/server/panel/vhost/nginx/`，使用 `/www/server/nginx/sbin/nginx -t` 确认通过后才 `-s reload`，然后 `systemctl disable --now shbook-preview-refresh.path`。有后续改动时仅逆向合并本次差异，不能直接覆盖。保留预览与备份，禁止删除上传目录。广告可独立回退。
+
+### 验证与剩余风险
+
+- 上线前五个生产文件与基线逐字节一致，正向和反向 `git apply --check` 及实际补丁均验证。PHP 8.3 语法、`tests/wap-home-payload.php`、`tests/reader-home-slides.php`、`tests/wap-catalog-page.php` 在隔离默认配置下通过。本机私有配置开启书友圈，与目录用例默认关闭的前提不同，未为测试修改业务开关。
+- 匿名访问 `https://shbook.top`，PC 和 WAP 均验证首页、详情及公开章节返回 200；样例 PC `/?pbcode/contents/22/9069.html`、`/?pbcode/article/14586/`，WAP `/wap/?pbcode/contents/11/9896.html`、`/wap/?pbcode/article/36894/`。真实 Chromium 交互验证轮播、滚动、分类切换，无可见坏图及 JS 错误。关闭脚本和不支持观察器的回退用本地样例测试。App 按 Dart 请求 `/api/v1/index.php?r=home` 及 `&channel=girl`，校验频道、返回码与封面内容，不代表真机全流程。未登录或操作后台。
+- 最终公网四轮，主文档/接口总耗时中位数 PC 0.64 s、WAP 0.84 s、男频 1.17 s、女频 0.50 s。2026-12-26 19:17:13–19:22:08（北京时间）排除回环，主访问日志 715 条，无 429、499 或 5xx；此窗口没有再次撞上同规模突发，不等于高峰保障。此前同类数百地址并发时有明显 TCP 重传，服务商出口容量及线路稳定性仍需关注。限流只做过小规模回环验证，匹配该特征的正常用户在高峰也可能收到 429。
+
 ## 2026-12-26 作品红包（PC / WAP / 书友圈）
 
 **范围**：读者端。作者端、编辑端、渠道分发与结算均未涉及。红包使用站内金币 `ay_member.jinbi`；不产生稿费、打赏或积分，不改旧表定义。游客可浏览，发放和领取须使用启用的注册账号。只展示上架作品，单书列表包括本人和其他书友的记录。两榜按发放本金扣除实际退款后的累计金额排序，各取前 50 名。

@@ -18,7 +18,7 @@
             <?php foreach (array_slice($sh_wap_category_rows, 0, 2) as $sh_wap_category_book) {
                 $sh_wap_category_title = sh_wap_catalog_text($sh_wap_category_book['title']);
                 $sh_wap_category_author = sh_public_author_name(sh_wap_catalog_text($sh_wap_category_book['author']));
-                $sh_wap_category_description = sh_book_description_text($sh_wap_category_book['description']);
+                $sh_wap_category_description = mb_strimwidth(sh_book_description_text($sh_wap_category_book['description']), 0, 144, '…', 'UTF-8');
             ?>
             <a class="wap-home-categories__book" href="<?php echo sh_wap_catalog_e(pbcode('book', intval($sh_wap_category_book['id'])));?>">
                 <img src="<?php echo sh_wap_catalog_e(ico($sh_wap_category_book['ico'], 1));?>" alt="" width="60" height="80" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='style/image/empty.jpg'">
