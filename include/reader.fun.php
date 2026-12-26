@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/rank.fun.php';
+require_once __DIR__ . '/book-description.fun.php';
 
 if (!function_exists('sh_author_is_private')) {
     function sh_author_is_private($author) { return false; }
@@ -65,8 +66,7 @@ function sh_time_ago($datetime)
 
 function sh_short($text, $len = 90)
 {
-    $text = trim(str_replace(array("\r", "\n", "\t", '&nbsp;'), ' ', strip_tags((string) $text)));
-    $text = preg_replace('/\s+/u', ' ', $text);
+    $text = sh_book_description_text($text);
     if (function_exists('mb_substr')) {
         if (mb_strlen($text, 'UTF-8') > $len) {
             return mb_substr($text, 0, $len, 'UTF-8') . '…';

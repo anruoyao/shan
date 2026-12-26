@@ -12,8 +12,7 @@
                 $sh_wap_banner_category = $sh_wap_home['categories'][intval($sh_wap_banner_book['scode'])];
                 $sh_wap_banner_category_name = isset($sh_wap_banner_category['name']) ? $sh_wap_banner_category['name'] : '';
                 $sh_wap_banner_byline = trim($sh_wap_banner_category_name . ' / ' . $sh_wap_banner_author, ' /');
-                $sh_wap_banner_description = preg_replace('/\s+/u',' ',trim(strip_tags((string)$sh_wap_banner_book['description'])));
-                if ($sh_wap_banner_description === null) $sh_wap_banner_description = '';
+                $sh_wap_banner_description = sh_book_description_text($sh_wap_banner_book['description']);
                 $sh_wap_banner_url = pbcode('book',$sh_wap_banner_id);
                 $sh_wap_banner_active = ($sh_wap_banner_index === 0);
             ?>

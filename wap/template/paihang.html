@@ -27,8 +27,7 @@
                     $sh_wap_rank_title = decode_string($sh_wap_rank_book['title']);
                     $sh_wap_rank_author = sh_public_author_name(decode_string($sh_wap_rank_book['author']));
                     $sh_wap_rank_cover = ico($sh_wap_rank_book['ico'],1);
-                    $sh_wap_rank_description = preg_replace('/\s+/u',' ',trim(strip_tags(decode_string($sh_wap_rank_book['description']))));
-                    if ($sh_wap_rank_description === null) $sh_wap_rank_description = '';
+                    $sh_wap_rank_description = sh_book_description_text($sh_wap_rank_book['description']);
                     if (function_exists('mb_substr')) $sh_wap_rank_description = mb_substr($sh_wap_rank_description,0,66,'UTF-8');
                     else $sh_wap_rank_description = substr($sh_wap_rank_description,0,132);
                     $sh_wap_rank_metric = '';

@@ -1,6 +1,7 @@
 <?php
 global $uid,$my,$page,$QUERY_STRING_ARR,$is4wap;
 require_once dirname(__DIR__,2).'/book-contract-state.fun.php';
+require_once dirname(__DIR__,2).'/book-description.fun.php';
 require_once __DIR__.'/author-audit.fun.php';
 require_once __DIR__.'/member-payment-audit.fun.php';
 $x=$_SERVER['QUERY_STRING'] ?? '';
@@ -179,7 +180,9 @@ function author_draft_save($uid,$bookId,$xid,$title,$content,$authorSay='',$draf
         if($revisionReady && $expectedRevision===null) return false;
         $sqlKey=author_sql_text($createKey);
         $bodyFormatReady=author_draft_body_format_ready();
-        $row=$dsql->one("select id,title,content,author_say,picker_muted,revision,body_format from ay_author_chapter_draft where uid=$uid and book_id=$bookId and create_key=$sqlKey limit 1");
+        $revisionField=$revisionReady?'revision':'0 as revision';
+        $formatField=$bodyFormatReady?'body_format':'0 as body_format';
+        $row=$dsql->query("select id,title,content,author_say,picker_muted,$revisionField,$formatField from ay_author_chapter_draft where uid=$uid and book_id=$bookId and create_key=$sqlKey limit 1")->fetch_assoc();
         if($row){
             $actualRevision=(int)($row['revision'] ?? 0);
             if($expectedRevision===0 && $actualRevision===1 && (int)($row['body_format'] ?? 0)===0
@@ -216,7 +219,8 @@ function author_draft_rows($uid){
     $sql="select $fields,$muted,d.xid,$legacyRevision,0 as body_format from ay_author_draft d left join ay_content c on c.id=d.book_id and c.uid=d.uid where d.uid=$uid";
     if($ready){
         $bodyFormat=author_draft_body_format_ready()?'d.body_format':'0 as body_format';
-        $sql.=" union all select $fields,d.picker_muted,0 as xid,d.revision,$bodyFormat from ay_author_chapter_draft d left join ay_content c on c.id=d.book_id and c.uid=d.uid where d.uid=$uid";
+        $revision=author_draft_revision_ready()?'d.revision':'1 as revision';
+        $sql.=" union all select $fields,d.picker_muted,0 as xid,$revision,$bodyFormat from ay_author_chapter_draft d left join ay_content c on c.id=d.book_id and c.uid=d.uid where d.uid=$uid";
     }
     return $dsql->all($sql.' order by updated_at desc,id desc',1);
 }
@@ -239,7 +243,8 @@ function author_draft_plain_text($content,$bodyFormat=0){
 function author_draft_editor_content($content,$bodyFormat=0){
     if((int)$bodyFormat!==1) return (string)$content;
     $text=str_replace(array("\r\n","\r"),"\n",(string)$content);
-    return nl2br(htmlspecialchars($text,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'),false);
+    // 移动端只改标题时会原样保存 HTML，不能同时保留 <br> 和换行符。
+    return str_replace("\n",'<br>',htmlspecialchars($text,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8'));
 }
 
 function author_draft_words($content,$bodyFormat=0){
@@ -259,7 +264,8 @@ function author_draft_find($uid,$draftId){
     $table=$draftId?author_draft_table($draftId):null;
     if(!$uid || !$table) return null;
     $fields=$table==='ay_author_chapter_draft'?'*,0 as xid':'*';
-    return $dsql->one("select $fields from $table where uid=$uid and id=$draftId limit 1",1);
+    // 保存后立即回填版本，避免从库延迟让下一次自动保存误报冲突。
+    return $dsql->query("select $fields from $table where uid=$uid and id=$draftId limit 1")->fetch_assoc();
 }
 
 function author_draft_audit_summary($draft){
@@ -1648,8 +1654,15 @@ function biglist(){
 	$xxx=big_list($xxx);
 	return $xxx;
 }
+function member_book_description_html($text,$limit=0){
+	if($limit && mb_strlen($text,'UTF-8')>$limit){
+		$text=mb_substr($text,0,$limit,'UTF-8').'…';
+	}
+	return htmlspecialchars($text,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');
+}
 function big_list($data=null,$js=null){
 	global $dsql,$my,$page;
+	$xxx=$xxxx='';
 	if(!$data){
 		if(defined('AUTHOR_LAYOUT') && $my=='yc'){
 			return '<div class="aw-empty">'.aw_icon('book').'<span>还没有作品，发布第一部作品吧。</span><a class="aw-btn aw-btn--primary aw-btn--sm" href="'.pbcode('member','yc_add').'">'.aw_icon('plus').'发布作品</a></div>';
@@ -1704,7 +1717,7 @@ function big_list($data=null,$js=null){
 	foreach($arr as $xx){
 		$x=explode('-',$xx);
 		$id=$x[0];
-		$xid=$x[1];
+		$xid=$x[1] ?? 0;
 		if(!$id || !is_numeric($id)){
 			$id=0;
 		}
@@ -1726,13 +1739,9 @@ function big_list($data=null,$js=null){
 			continue;
 		}
 		$ico=$x['ico'];
-		$description=$x['description'];
-		$description=strip_tags($description);
-		$description=trim($description);
-		$description=substr_both($description,0,145);
-		$description.=' ...';
-		$description=trim($description);
 		$mcode=$x['mcode'];
+		$descriptionText=sh_book_description_text($x['description']);
+		$description=member_book_description_html($descriptionText,$mcode==18?100:145);
 		$author=$x['author'];
 		if(!$author){
 			$author='无';
@@ -1768,8 +1777,7 @@ function big_list($data=null,$js=null){
 				$content=$description;
 			}
 		}else if($mcode==18){
-			$description=substr_both($description,0,100);
-			$description.='...';
+			$new=$sq='';
 			if($my!='yc'){
 				$x=$dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid desc limit 1",1);
 				$xid2=$x['xid'];
@@ -1781,8 +1789,7 @@ function big_list($data=null,$js=null){
 					$xtitle=sh_chapter_visible_title($dsql,$xid);
 					if($xtitle!==null){
 						$sq='<br><span>书签：</span><a class="n" href="'.pbcode('article',$xid).'" title="'.$xtitle.'" target="_blank">'.$xtitle.'</a>';
-						$description=substr_both($description,0,50);
-						$description.='...';
+						$description=member_book_description_html($descriptionText,50);
 					}
 				}
 			}
@@ -1947,9 +1954,7 @@ function big_list($data=null,$js=null){
 			$status_text=$status==1?'已通过':($status==2?'审核中':'未通过');
 			$status_class=$status==1?'is-ok':($status==2?'is-pending':'is-bad');
 			$cover=$ico?ico($ico):ico();
-			$excerpt=trim(strip_tags($description));
 			$title_aw=htmlspecialchars($title,ENT_QUOTES,'UTF-8');
-			$excerpt_aw=htmlspecialchars($excerpt,ENT_QUOTES,'UTF-8');
 			$name_aw=htmlspecialchars($name,ENT_QUOTES,'UTF-8');
 			$author_aw=htmlspecialchars($author,ENT_QUOTES,'UTF-8');
 			$edit_url=author_book_url('yc_edit',$id);
@@ -1980,7 +1985,7 @@ function big_list($data=null,$js=null){
 			$xxx.='<div class="aw-work-card__body">';
 			$xxx.='<div class="aw-work-card__top"><a class="aw-work-card__title" id="title'.$id.'" href="'.$url.'"'.$tar.'>'.$title_aw.'</a><span class="aw-badge '.$status_class.'">'.$status_text.'</span></div>';
 			$xxx.='<div class="aw-work-card__meta"><span><a href="'.pbcode('category',$scode).'" target="_blank">'.$name_aw.'</a></span><span>作者 '.$author_aw.'</span><span>'.$visits.' 次访问</span></div>';
-			$xxx.='<p class="aw-work-card__desc">'.($excerpt_aw?:'暂无简介').'</p>';
+			$xxx.='<p class="aw-work-card__desc">'.($description!==''?$description:'暂无简介').'</p>';
 			$xxx.='<div class="aw-work-card__actions">'.$actions.'</div>';
 			$xxx.='</div></li>';
 			$content='';
@@ -2037,6 +2042,7 @@ function big_list($data=null,$js=null){
 	return $xxx;
 }
 function memberpage($pagenum=null,$prepg=null,$my=null,$nextpg=null,$OnePAGE_NUM=null,$total=null,$page=null){
+	$c=$del='';
 	!$pagenum?$prepg='':'';
 	if($prepg){
 		if($prepg==1){
@@ -2432,9 +2438,7 @@ function ycbook($book){
 	$scode=(int)$book['scode'];
 	$author=$book['author'];
 	$update_time=$book['update_time'];
-	$description=$book['description'];
-	$description=strip_tags($description);
-	$description=trim($description);
+	$description=member_book_description_html(sh_book_description_text($book['description']));
 	$ico=$book['ico'];
 	$status=$book['status'];
 	if($status!=1 && $ico && !defined('AUTHOR_LAYOUT')){
@@ -2463,13 +2467,12 @@ function ycbook($book){
 		$title_aw=htmlspecialchars($title,ENT_QUOTES,'UTF-8');
 		$name_aw=htmlspecialchars($name,ENT_QUOTES,'UTF-8');
 		$author_aw=htmlspecialchars($author,ENT_QUOTES,'UTF-8');
-		$desc_aw=htmlspecialchars($description,ENT_QUOTES,'UTF-8');
 		$xxx='<div class="aw-book-summary">';
 		$xxx.='<a class="aw-book-summary__cover" href="'.$url.'" title="'.$title_aw.'"'.$tar.'><img crs="'.$ico.'" src="template/tpl/image/blank.gif" onerror="this.src=&#39;uploads/empty.jpg&#39;" alt="'.$title_aw.'"></a>';
 		$xxx.='<div class="aw-book-summary__body">';
 		$xxx.='<div class="aw-book-summary__top"><h2>'.$title_aw.'</h2><span class="aw-badge '.$status_class.'">'.$status_text.'</span></div>';
 		$xxx.='<div class="aw-book-summary__meta"><span>栏目：'.$name_aw.'</span><span>作者：'.$author_aw.'</span><span>更新：'.$update_time.'</span></div>';
-		$xxx.='<p class="aw-book-summary__desc">'.($desc_aw?:'暂无简介').'</p>';
+		$xxx.='<p class="aw-book-summary__desc">'.($description!==''?$description:'暂无简介').'</p>';
 		$xxx.='<div class="aw-book-summary__actions"><a class="aw-btn aw-btn--sm" href="'.$url_edit.'">'.aw_icon('edit').'编辑作品</a><a class="aw-btn aw-btn--sm aw-btn--ghost" href="'.pbcode('member','yc').'">返回作品列表</a></div>';
 		$xxx.='</div></div>';
 		return $xxx;

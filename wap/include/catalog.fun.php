@@ -1,5 +1,6 @@
 <?php
 require_once dirname(__DIR__,2).'/include/book-contract-state.fun.php';
+require_once dirname(__DIR__,2).'/include/book-description.fun.php';
 if (!function_exists('sh_author_is_private')) {
     function sh_author_is_private($author) { return false; }
 }
@@ -214,7 +215,7 @@ function sh_wap_catalog_book($book)
     $book['url'] = pbcode('book', intval($book['id']));
     $book['title'] = sh_wap_catalog_text($book['title']);
     $book['author'] = sh_public_author_name(sh_wap_catalog_text($book['author']));
-    $book['description'] = sh_wap_catalog_text($book['description']);
+    $book['description'] = sh_book_description_text($book['description']);
     $book['cover'] = ico($book['ico'], 1);
     $book['category'] = isset($categories[intval($book['scode'])]) ? $categories[intval($book['scode'])]['name'] : '';
     $book['words'] = intval($book['subscode']) >= 10000 ? round(intval($book['subscode']) / 10000, 1) . '万字' : intval($book['subscode']) . '字';

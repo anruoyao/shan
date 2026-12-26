@@ -1,7 +1,7 @@
 <?php
 function sh_wap_home_legacy_description($value)
 {
-    return str_replace(array("\t", ' ', '　'), '', sh_wap_catalog_text($value));
+    return str_replace(array("\t", ' ', '　'), '', sh_book_description_text($value));
 }
 
 // 首页推荐位在 WAP 与 App 共用，按全站人工标记选书。

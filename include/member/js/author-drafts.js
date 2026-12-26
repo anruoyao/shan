@@ -1,12 +1,11 @@
 (function () {
     'use strict';
-    var activeEditor;
+    var readContent;
     var config;
     var timer;
     var dirty = false;
     var saving = false;
     var revision = 0;
-    var boundTarget;
     var submitted = false;
     var pendingSave;
     var waitingToSubmit = false;
@@ -26,7 +25,7 @@
     function save() {
         if (submitted || saving) return;
         var title = fieldValue('yctitle').trim();
-        var content = activeEditor.getData();
+        var content = readContent();
         if (!title || !content.replace(/<[^>]*>|&(?:nbsp|#0*160|#x0*a0);/gi, '').trim()) {
             setState('填写标题和正文后自动保存');
             return;
@@ -39,8 +38,8 @@
         body.set('book_id', config.bookId);
         body.set('draft_xid', config.xid || '');
         body.set('draft_id', config.draftId || '');
-        if (config.draftId) body.set('draft_revision', config.draftRevision || 0);
-        else body.set('draft_create_key', fieldValue('draft_create_key'));
+        body.set('draft_revision', config.draftRevision || 0);
+        if (!config.draftId) body.set('draft_create_key', fieldValue('draft_create_key'));
         body.set('title', title);
         body.set('content', content);
         body.set('author_say', fieldValue('author_say'));
@@ -90,19 +89,50 @@
         if (!saving) timer = window.setTimeout(save, 3000);
     }
 
-    function bindEditorInput() {
+    // 部分手机不支持 CKEditor 3。正文未改时保留原排版，改过的纯文本按编辑器格式保存。
+    function bindPlainEditor(field) {
+        var original = field.value;
+        if (field.hasAttribute('data-draft-text')) field.value = field.getAttribute('data-draft-text');
+        var initial = field.value;
+        function getData() {
+            if (field.value === initial) return original;
+            return field.value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+        }
+        field.addEventListener('input', schedule);
+        field.addEventListener('compositionend', schedule);
+        field.form.addEventListener('formdata', function (event) { event.formData.set(field.name, getData()); });
+        return getData;
+    }
+
+    function bindRichEditor(editor) {
         // CKEditor 3 的正文位于 iframe，普通输入不会触发 editor.change。
-        var target = activeEditor.document && activeEditor.document.$;
-        if (boundTarget === target) return;
-        if (boundTarget) {
-            boundTarget.removeEventListener('input', schedule);
-            boundTarget.removeEventListener('compositionend', schedule);
+        var boundTarget;
+        function bindEditorInput() {
+            var target = editor.document && editor.document.$;
+            if (boundTarget === target) return;
+            if (boundTarget) {
+                boundTarget.removeEventListener('input', schedule);
+                boundTarget.removeEventListener('compositionend', schedule);
+            }
+            boundTarget = target;
+            if (target) {
+                target.addEventListener('input', schedule);
+                target.addEventListener('compositionend', schedule);
+            }
         }
-        boundTarget = target;
-        if (target) {
-            target.addEventListener('input', schedule);
-            target.addEventListener('compositionend', schedule);
+        editor.on('change', schedule);
+        editor.on('afterCommandExec', function (event) {
+            if (event.data.name !== 'source' && event.data.name !== 'maximize') schedule();
+        });
+        editor.on('contentDom', bindEditorInput);
+        bindEditorInput();
+        // 源码模式的文本框在编辑器容器内，切换时会被重新创建。
+        function onSourceInput(event) {
+            if (event.target.classList.contains('cke_source')) schedule();
         }
+        editor.container.$.addEventListener('input', onSourceInput);
+        editor.container.$.addEventListener('compositionend', onSourceInput);
+        return function () { return editor.getData(); };
     }
 
     function openPicker() {
@@ -148,24 +178,12 @@
     window.AuthorDrafts = {
         init: function (editor, draftConfig) {
             if (!draftConfig.enabled) return;
-            activeEditor = editor;
             config = draftConfig;
-            var form = editor.element.$.form;
+            var contentField = document.getElementById('yccontent');
+            var form = contentField.form;
+            readContent = editor ? bindRichEditor(editor) : bindPlainEditor(contentField);
             var saveButton = document.getElementById('saveDraftButton');
             if (saveButton) saveButton.addEventListener('click', function () { window.clearTimeout(timer); save(); });
-            editor.on('change', schedule);
-            editor.on('afterCommandExec', function (event) {
-                if (event.data.name !== 'source' && event.data.name !== 'maximize') schedule();
-            });
-            editor.on('contentDom', bindEditorInput);
-            bindEditorInput();
-            // 源码模式的文本框在编辑器容器内，切换时会被重新创建。
-            var container = editor.container.$;
-            function onSourceInput(event) {
-                if (event.target.classList.contains('cke_source')) schedule();
-            }
-            container.addEventListener('input', onSourceInput);
-            container.addEventListener('compositionend', onSourceInput);
             ['yctitle', 'author_say'].forEach(function (name) {
                 var field = form.querySelector('[name="' + name + '"]');
                 if (field) field.addEventListener('input', schedule);

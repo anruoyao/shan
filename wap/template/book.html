@@ -1,7 +1,7 @@
 <?php
 require_once(dirname(__FILE__).'/../include/book-detail.fun.php');
 if (!isset($sh_wap_book_detail)) $sh_wap_book_detail = sh_wap_book_detail_defaults();
-$sh_wap_book_intro = sh_wap_book_detail_text($description);
+$sh_wap_book_intro = sh_book_description_text($description, true);
 require_once(dirname(__FILE__).'/header_inner.html');
 ?>
 <style type="text/css">

@@ -941,8 +941,8 @@ class MemberController extends Controller
 
     public function yc_add()
     {
-        global $dsql,$page,$id,$article,$scode,$title,$content,$author_say,$draftId,$chapterDraftTitle,
-            $draftSavedAt,$draftPickerRows,$draftCreateKey,$newBookCharacters;
+        global $dsql,$page,$id,$article,$scode,$title,$content,$author_say,$draftId,$draftRevision,$chapterDraftTitle,
+            $draftSavedAt,$draftPickerRows,$draftCreateKey,$draftPlainText,$newBookCharacters;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -995,6 +995,7 @@ class MemberController extends Controller
         $draftSavedAt='';
         $draftPickerRows=array();
         $draftCreateKey='';
+        $draftPlainText='';
         $chapterDraftTitle='';
         $content='';
         $author_say='';
@@ -1007,7 +1008,9 @@ class MemberController extends Controller
             $draftId=(int)$draft['id'];
             $draftRevision=(int)($draft['revision'] ?? 0);
             $chapterDraftTitle=$draft['title'];
-            $content=author_draft_editor_content($draft['content'],(int)($draft['body_format'] ?? 0));
+            $bodyFormat=(int)($draft['body_format'] ?? 0);
+            $content=author_draft_editor_content($draft['content'],$bodyFormat);
+            $draftPlainText=author_draft_plain_text($draft['content'],$bodyFormat);
             $author_say=$draft['author_say'];
             $draftSavedAt=$draft['updated_at'];
         }elseif($article && ($_SERVER['REQUEST_METHOD'] ?? 'GET')==='GET' && author_draft_picker_ready()){
