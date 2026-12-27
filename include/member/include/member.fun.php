@@ -534,6 +534,8 @@ function author_topbar($mode='author'){
 			$xxx.='<a class="aw-topbar__cta" href="'.pbcode('member','money').'">'.aw_icon('wallet').'充值中心</a>';
 		}else{
 			$xxx.='<a class="aw-topbar__cta" href="'.pbcode('member','yc_add').'">'.aw_icon('plus').'发布作品</a>';
+			require_once __DIR__.'/author-inbox.fun.php';
+			$xxx.='<a class="aw-inbox-shortcut" href="'.pbcode('member','tg').'" aria-label="通知中心">'.aw_icon('bell').sh_inbox_badge($dsql,(int)$uid).'</a>';
 		}
 		$xxx.='<a class="aw-userchip" href="'.pbcode('member',$isMember?'index':'ucenter').'" title="'.($isMember?'个人中心':'作者中心').'">';
 		$xxx.='<img crs="'.$headpic.'" src="template/tpl/image/blank.gif" onerror="this.src=&#39;uploads/empty.jpg&#39;" alt="'.$nickname.'">';
@@ -1216,7 +1218,7 @@ function hb($my=1){
 	return $xxx;
 }
 function lnav(){
-	global $my,$is4wap,$pay_ready,$memberadd,$DISPLAY_COM;
+	global $my,$is4wap,$pay_ready,$memberadd,$DISPLAY_COM,$dsql;
 	$uid=session('pboot_ucode');
 	$x=' class="cur"';
 	$arr=array();
@@ -1307,6 +1309,9 @@ function lnav(){
 		$xxx='<nav class="aw-nav" aria-label="作者中心导航">';
 		$xxx.='<p class="aw-nav__label">工作台</p><ul>';
 		$xxx.=$item('home',$url[1],'home','概览');
+		require_once __DIR__.'/author-inbox.fun.php';
+		$badge=$uid && is_object($dsql) ? sh_inbox_badge($dsql,(int)$uid) : '';
+		$xxx.=$item('tg',$needLogin?$loginUrl:pbcode('member','tg'),'bell','通知中心'.$badge,$needLogin);
 		$xxx.='</ul>';
 		$xxx.='<p class="aw-nav__label">创作中心</p><ul>';
 		$xxx.=$item('yc',$needLogin?$loginUrl:$url[6],'book','我的作品',$needLogin);

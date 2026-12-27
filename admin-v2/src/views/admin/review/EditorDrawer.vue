@@ -288,6 +288,7 @@
     topicsVersion?: string
     topicWarning?: string
     cover?: string
+    uid: number
     ucode: string
     body: string
     author_say: string
@@ -442,7 +443,9 @@
             schedule: ` 预约时间改为 ${schedule.value}（北京时间）。`
           } as Record<string, string>
         )[action] ?? (update ? ` 本次将更新 ${Object.keys(changes.value).length} 项。` : '')
-      if (!(await confirmAction(`${title}「${label}」？${extra}`))) return
+      const notice =
+        action === 'promote' && row.uid > 4 ? '变更成功后，系统会通过站内信通知作者。' : ''
+      if (!(await confirmAction(`${title}「${label}」？${extra}${notice}`))) return
       op.value = await sendCommand(path.value, { version: row.version, action, ...change })
       if (op.value.state === 'success') refresh()
     } finally {

@@ -8,7 +8,7 @@ defined('IS_INDEX') || exit('Forbidden');
 /** Optional native adapter. A content response can issue a proof, but never counts as a visit. */
 final class ShanNativePulse
 {
-    private const SCREENS = ['home','categories','category/store','books','search','rank','catalog',
+    private const SCREENS = ['ping','home','categories','category/store','books','search','rank','catalog',
         'club/feed','club/topic','shelf/list','book','chapter'];
 
     public static function enabled(): bool

@@ -96,6 +96,12 @@ class CommentController extends Controller
             );
             
             if ($this->model->addComment($data)) {
+                if ($status && !$data['pid'] && !$data['puid'] && $data['uid']) {
+                    // 全局 $dsql 与 Model 并非同一连接，必须在写日志前从原写连接取主评 ID。
+                    require_once ROOT_PATH . '/include/author-comment-notice.fun.php';
+                    sh_author_notice_review($this->model, (int) $this->model->insertId(), (int) $contentid,
+                        (int) $data['uid'], (int) session('pboot_ucode'))?->auditReader($this->model, true);
+                }
                 session('lastsub', time()); // 记录最后提交时间
                 $this->log('文章' . $contentid . '评论提交成功！');
                 if ($this->config('comment_send_mail') && $this->config('message_send_to')) {

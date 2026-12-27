@@ -1,11 +1,11 @@
 # 后台 V2 · 启用、统计、异常复核与回退
 
-版本：2026-12-27 / 029。**New 已切换至蓝白版，实际开通情况和该版退回流程见[发布记录](../upgrade/README.md)。** 以下为通用核对单，不能在已迁移的环境重做初始化。其他环境应先按目标表结构和最小权限复现。对外分发、代付、作者同意、程序升级和数据库恢复均非本手册的操作。旧后台继续并存，不能整站覆盖。
+版本：030。**New 各版本的开通情况和退回流程见[发布记录](../upgrade/README.md)。** 以下为通用核对单，不能在已迁移的环境重做初始化。其他环境应先按目标表结构和最小权限复现。对外分发、代付、作者同意、程序升级和数据库恢复均非本手册的操作。旧后台继续并存，不能整站覆盖。
 
 ## 1　制品与变更顺序
 
 1. 以实际目标代码为准，核对本轮和同期其他开发的差异；本机实施基线 `9fde124`。先固定前一版构建和 PHP 文件，备份 V2 库、旧站相关表、原始合同文件、模板与站点配置。实测有 MyISAM，单靠 InnoDB 事务快照不能保证一致；正式备份需另有停写窗口或引擎适用的备份方式，先证明可恢复。**不要**把本地测试库、测试身份、私有配置、旧发布包、文档、日志或本地运行目录打进网站包。
-2. 独立 V2 库，MySQL 8.4、时钟同步；空库先 `database/001_admin_v2.sql`，再按编号 `004` 到 `029` 的 SQL；已知完整 `010` 基线从 `011` 开始。先验证前置表，缺失则补前置迁移，不能仅按最大文件号判断。`002`、`003`、`099` 及 Compose **仅限本机测试**，会重置测试账号或写夹具。迁移账号与运行账号分离；检查 `007`、`017` 建索引的锁和空间，勿在 Web 请求中执行 DDL。空库实测两遍均 25 张 V2 表、96 个权限、内置超管 96 项、0 个用户；已有库不按此数量删减。
+2. 独立 V2 库，MySQL 8.4、时钟同步；空库先 `database/001_admin_v2.sql`，再按编号 `004` 到 `030` 的 SQL；已知完整 `010` 基线从 `011` 开始。先验证前置表，缺失则补前置迁移，不能仅按最大文件号判断。`002`、`003`、`099` 及 Compose **仅限本机测试**，会重置测试账号或写夹具。迁移账号与运行账号分离；检查 `007`、`017` 建索引的锁和空间，勿在 Web 请求中执行 DDL。030 在 029 的 96 个权限上新增 `authors.message`，不增 V2 表；切换前须在**业务库**建通知表、配齐各写身份授权，见[分库增量](../upgrade/README.md#作者通知中心与-v2-站内信030)。
 3. 需要审稿回收、会员归档或段评处置时，另在**旧业务库**核对并应用[独立增量](../upgrade/README.md)。未启用时不要求这三张新表。只增表，不改原表字段。核对既有章节首发与预约、稿费月表、合同、书友圈及转发、段评举报的前置升级；不要凭缺表自动初始化旧业务或补历史记录。
 4. 先安装 API 与依赖的共用 PHP 服务、旧站辅助文件，再切原控制器、模板/静态脚本，最后切 V2 前端。PHP 8.3 + `pdo_mysql`、`mbstring`、`zlib`；保留旧站所用 `mysqli`；合同需 DOM/Zip，素材需 GD 和 WebP，原生端采集需 sodium。原业务流程继续用本站版本，不替换合同或重写稿费公式。服务端目录结构须保持相对路径。
 5. 在 `admin-v2` 用项目锁文件及 pnpm 构建：`VITE_BASE_URL=/admin-v2/ VITE_API_URL='' pnpm build`。只挂载 `dist/` 到 `/admin-v2/`，哈希路由的基础页为 `/admin-v2/`，`/api/v2/admin/` 转 `admin-v2-api/public/index.php`，保留原 `REQUEST_URI`、方法、Authorization、Host、HTTPS 标志。`/pulse.php` 为独立站点入口，App 使用原 `/api/v1/index.php`。禁止将 API 源码、迁移、测试、归档目录、合同目录或项目根目录按静态文件公开。不要覆盖旧 `/admin.php` 或重定向全部旧业务。
@@ -23,10 +23,12 @@
 |旧 PHP 审计 `ADMIN_V2_AUDIT_DSN`、`ADMIN_V2_AUDIT_DB_USER`、`ADMIN_V2_AUDIT_DB_PASSWORD`|指向 V2 库，仅事件 INSERT、链头 SELECT 和必要指针列 UPDATE；不同于交接账号。旧业务提交后尽力记录，故障不能变成业务重试。|
 |归档 CLI `ADMIN_V2_ARCHIVE_DSN`、`ADMIN_V2_ARCHIVE_DB_USER`、`ADMIN_V2_ARCHIVE_DB_PASSWORD`|只给作业。链头读取/锁定，过期事件 SELECT/DELETE，归档 SELECT/INSERT，作业回执 INSERT。`ADMIN_V2_ARCHIVE_DIR` 指站外私有目录；Web 若需下载只给目录组读，见 [归档说明](README.md)。|
 |作者启停 `ADMIN_V2_LEGACY_WRITE_DSN`、`ADMIN_V2_LEGACY_WRITE_DB_USER`、`ADMIN_V2_LEGACY_WRITE_DB_PASSWORD`|仅 `ay_member.status` 更新、身份和范围核对列读取。独立默认关。|
-|三项展示 `ADMIN_V2_LEGACY_BOOK_WRITE_DSN`、`ADMIN_V2_LEGACY_BOOK_WRITE_DB_USER`、`ADMIN_V2_LEGACY_BOOK_WRITE_DB_PASSWORD`|仅 `ay_content.istop/isrecommend/isheadline` 更新和范围核对列读取。独立默认关。|
+|三项展示 `ADMIN_V2_LEGACY_BOOK_WRITE_DSN`、`ADMIN_V2_LEGACY_BOOK_WRITE_DB_USER`、`ADMIN_V2_LEGACY_BOOK_WRITE_DB_PASSWORD`|`ay_content.istop/isrecommend/isheadline` 更新、标题及范围核对列读取、`ay_author_notice` 插入。独立默认关。|
 |模块业务写 `ADMIN_V2_<模块>_ENABLED`、`_DSN`、`_USER`、`_PASSWORD`|例如 `ADMIN_V2_EDITORIAL_USER`，不是 `_DB_USER`。各配不同非 root 账号，DSN 与旧站只读 DSN **逐字相同**，用同一权威主库，不能用延迟只读副本。不要与 V2、旧只读、三标记或启停账号混用。实际按下表裁剪所需表和列；不要授文件、建表、删库、任意跨库访问权。|
 
 业务数据范围按[动作表](ACTIONS.md)核对。授权表是上限，不代表每个成员均应获授。写入入口当前配置只检查部分账号间的差异，八个模块相互独立的数据库身份仍须由部署方逐个核准。
+
+站内信：除三项展示身份，`CONTRACTS`、`EDITORIAL`、`ROYALTIES`、`MEMBERS` 各自对业务库 `ay_author_notice` 增授 INSERT，不授正文查询。核对送达、隐藏和旧表异常处理时遵循[升级说明](../upgrade/README.md)。
 
 作者档案头像、作品详情封面读取旧库的 `ay_member.headpic` 和 `ay_content.ico`。仅在原只读连接补缺少的列级 SELECT，不给初审写身份追加权限。确认与管理后台同源的 `/uploads/thumb/`、`/uploads/empty/`、`/uploads/media/avatars/`、`/uploads/author/` 和 `/static/upload/` 可按原规则读取公开图片，不能放开整个上传目录。缺图或不符合站内路径规则时显示占位，不改原图和业务记录。回退版本后只撤销本次新增的列授权。
 
@@ -72,11 +74,18 @@
 - 在核准环境检查 PC/WAP 公共页脚、会员、书友圈、搜索、作品、章节和连续加载；静态页面、无会话模板、未接入客户端、隐私退出和禁用脚本均无覆盖。确保 `PbootSystem` 会话能跨渲染与同源 `POST /pulse.php` 读取，模板不共享缓存；只接收服务端签发的 4 小时页面凭条，每会话最多保留 24 份，AJAX 正文续章通过响应头 `X-Shan-View` 传递。脚本不传账号、书号、余额、正文或完整 URL。服务端从匹配的会话确定身份及作品。
 - 在站点隐私入口提供 `/static/pulse-privacy.html` 并核对当地告知/同意要求。DNT、GPC、本站选择退出均应不计；验收时用专用浏览器测试，不能把后台面板访问算作读者。Web 接收返回 204 **不证明入库**，看「运行与复核」最近入账与 `insights` 覆盖，监控拒绝率和延迟，不记录请求体。采集失败不应影响购买或正文分发。
 
-### App 协议（PHP 已接入；没有随仓库交付的 Flutter 工程）
+### App 协议与 Flutter 接入
 
-1. 另开 `SH_PULSE_APP_ENABLED=1` 并确认 sodium。已同意统计的原生客户端在正常可见页面 GET 上附 `X-Shan-Activity: 1`；支持 home、categories、category/store、books、search、rank、catalog、club/feed、club/topic、shelf/list、book 和 chapter。仅原有真实鉴权头，不在 URL 传个人信息。预取、后台下载、锁章不报。
+1. 在总开关基础上另开 `SH_PULSE_APP_ENABLED=1` 并确认 sodium。客户端位于独立的 `novel_platform` 工程。默认不参加，启动遮罩结束后读取本机选择；首页提供入口，可随时在「个人中心 → 设置 → 站内阅读统计」修改。仅原生端参加时发送 `X-Shan-Activity: 1`；登录沿用原鉴权头，不在 URL 传个人信息。预取、后台下载、锁章不报。
 2. 成功页面响应可附 `X-Shan-View`。游客还需保存首次返回的 `X-Shan-Visitor`，之后每次请求原样回传；最长 30 天。不要向日志写入这些头。无凭条则不采集。登录/退出或换账号时丢弃旧页面凭条，重新获取，不合并历史匿名轨迹。
 3. **实际出现在前台后**向 `/api/v1/index.php?r=activity` POST `application/json`，保持相同身份和参与头，正文仅 `{"view":"服务端返回值","seq":1,"seconds":0}`。序号正整数递增，非正文始终 0 秒；可读正文每 30 秒至多计 30 秒。后台、空闲、离开或隐私关闭要暂停，不能离线累积补传。客户端不得凭成功响应推断入库或自动重试。校验用 [native-pulse](tests/native-pulse.php)，不是已安装客户端的证明。
+4. `home`、`categories`、`category/store`、`books`、`search`、`rank`、`catalog`、`club/feed`、`club/topic`、`shelf/list` 的可见浏览可取通用凭条；本地书架等没有新请求时，用 `ping` 取得零时长凭条。作品以 `book` 成功且已渲染为准。服务端仍兼容 `chapter`，本版客户端不用正文下载计数，而用已鉴权的 `chapter/paragraph-comments` 段评概要 GET 获取章节凭条，因此读缓存也不必为统计重复下载正文。没有权限、正文为空、有锁定提示或只获取评论列表都不签发章节凭条。带凭条响应 `private, no-store`，业务 JSON 不增加标识或正文。凭条最长 4 小时；断网、无凭条、旧接口或采集失效时宁缺不补。
+5. 发布先核对 `api/v1/app/` 的 [activity](../api/v1/app/activity.php)、[bootstrap](../api/v1/app/bootstrap.php)、[content](../api/v1/app/content.php)、[paragraph_comments](../api/v1/app/paragraph_comments.php) 四处配套变更，检查反代允许所需请求头和响应头且不记录值。之后在独立工程构建、真机验收并分发新版。总览切「App」核对访问、作品打开、章节打开和单书有效时长；对照未参加、预取、付费墙、切后台、换账号和退出。旧包、未同意和离线阅读不在统计中，不能从服务端开关推断实际覆盖率。回退先关 `SH_PULSE_APP_ENABLED`，不影响 Web、进度或购买；恢复上一组配套 PHP，不清空历史汇总。
+
+### 审计页面升级与回退
+
+- 管理端先更新 [App](src/App.php) 的审计列表入口和 [AuditActors](src/AuditActors.php)，再发布管理台静态包。`ay_v2_admin_links` 映射 V2 稳定编号到旧管理员并核对编码、创建时间和关联时间；原后台按 `ay_user.id`，作者与会员按 `ay_member.ucode` 及注册时间核对。仅用已有只读身份，不要给旧站写权或口令列权限。角色、责编和区域约束先于展示；查不到可核实的安全名称则退回身份和编号。
+- 演练 `php tests/offline-suite.php audit-actors` 和管理台目录下 `pnpm exec tsx --test tests/audit-labels.test.ts`。核对同号不同来源、改名、联系方式、区域和撤权，按中文操作查询后展开原始事件码。中文标签和账号名均为查询时显示，回退只还原配套管理 API 与前端，不需修改链头、历史数据或归档。
 
 ### 聚合和时间
 

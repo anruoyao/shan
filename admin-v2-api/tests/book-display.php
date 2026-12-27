@@ -36,6 +36,7 @@ require dirname(__DIR__) . '/src/HttpException.php';
 require dirname(__DIR__) . '/src/Audit.php';
 require dirname(__DIR__) . '/src/Rbac.php';
 require dirname(__DIR__) . '/src/Archive.php';
+require dirname(__DIR__) . '/src/AuthorNotice.php';
 require dirname(__DIR__) . '/src/BookDisplay.php';
 
 final class BookDisplayFixtureFailure extends RuntimeException
@@ -144,6 +145,9 @@ function bookDisplayCreateLegacy(PDO $root, string $schema, string $engine): voi
     bookDisplayCheck(in_array($engine, ['InnoDB', 'MyISAM'], true), 'known fixture engine');
     $root->exec("CREATE DATABASE $identifier CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci");
     $db = bookDisplayConnect(BOOK_DISPLAY_ENDPOINT . $schema . ';charset=utf8mb4', 'root', (string) getenv('MYSQL_ROOT_PASSWORD'));
+    if ($engine === 'InnoDB') {
+        bookDisplayApplyMigration($db, dirname(__DIR__, 2) . '/upgrade/sql/author_notice.sql');
+    }
     $ownerType = $engine === 'InnoDB' ? 'VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin' : 'BIGINT UNSIGNED';
     $db->exec("CREATE TABLE ay_content (
         id BIGINT UNSIGNED NOT NULL,
@@ -387,10 +391,11 @@ try {
     $root->exec('GRANT SELECT, INSERT ON ' . bookDisplayIdentifier($v2Schema) . '.ay_v2_audit_events TO ' . $v2Account);
     $root->exec('GRANT SELECT, INSERT, UPDATE ON ' . bookDisplayIdentifier($v2Schema) . '.ay_v2_book_display_operations TO ' . $v2Account);
     $root->exec('GRANT SELECT ON ' . bookDisplayIdentifier($legacySchema) . '.ay_content TO ' . $readAccount);
-    $root->exec('GRANT SELECT (id, uid, mcode, istop, isrecommend, isheadline) ON '
+    $root->exec('GRANT SELECT (id, uid, mcode, title, istop, isrecommend, isheadline) ON '
         . bookDisplayIdentifier($legacySchema) . ".ay_content TO $writeAccount");
     $root->exec('GRANT UPDATE (istop, isrecommend, isheadline) ON '
         . bookDisplayIdentifier($legacySchema) . ".ay_content TO $writeAccount");
+    $root->exec('GRANT INSERT ON ' . bookDisplayIdentifier($legacySchema) . ".ay_author_notice TO $writeAccount");
     $root->exec('GRANT SELECT (id, uid, mcode, istop, isrecommend, isheadline) ON '
         . bookDisplayIdentifier($myisamSchema) . ".ay_content TO $myisamAccount");
     $root->exec('GRANT UPDATE (istop, isrecommend, isheadline) ON '
@@ -441,8 +446,8 @@ try {
     bookDisplayCheck($service->settings($actors['assigned'], '11004')['flags']['headline'] === null,
         'invalid legacy binary flag is represented as null');
     $startSnapshot = bookDisplaySnapshot($fixture);
-    $operations = [];
-    foreach ([['pinned', 'istop'], ['recommended', 'isrecommend'], ['headline', 'isheadline']] as [$flag, $column]) {
+    $notices = $fixture->prepare('SELECT id, author_uid, kind, book_id, book_title, sender_name, body FROM ay_author_notice WHERE event_key=?');
+    foreach (['pinned' => '置顶', 'recommended' => '推荐', 'headline' => '头条'] as $flag => $label) {
         $operationId = bin2hex(random_bytes(16));
         $result = $service->change($actors['self'], '11001', [
             'operationId' => $operationId, 'ownerId' => '701001', 'flag' => $flag, 'expected' => 0, 'value' => 1,
@@ -451,13 +456,24 @@ try {
             && $result['bookId'] === '11001' && $result['ownerId'] === '701001' && $result['flag'] === $flag
             && $result['expected'] === 0 && $result['value'] === 1 && $result['observedValue'] === 1
             && is_string($result['message']) && is_string($result['updatedAt']), $flag . ' applied operation DTO');
-        $operations[$flag] = $operationId;
         $beforeReplay = $writer->flagUpdates;
         $replay = $service->change($actors['self'], '11001', [
             'operationId' => $operationId, 'ownerId' => '701001', 'flag' => $flag, 'expected' => 0, 'value' => 1,
         ]);
         bookDisplayCheck($replay['state'] === 'applied' && $writer->flagUpdates === $beforeReplay,
             $flag . ' replay does not issue a second legacy CAS');
+        $notices->execute(['v2:' . $operationId]);
+        $rows = $notices->fetchAll();
+        bookDisplayCheck(count($rows) === 1 && (int) $rows[0]['author_uid'] === 701001 && $rows[0]['kind'] === 'placement'
+            && (int) $rows[0]['book_id'] === 11001 && $rows[0]['book_title'] === 'Synthetic book one'
+            && $rows[0]['sender_name'] === $actors['self']['username'] && $rows[0]['body'] === '已开启「' . $label . '」。',
+            $flag . ' creates one notice for the book owner, including after replay');
+        $delivery = $db->prepare("SELECT detail_json FROM ay_v2_audit_events WHERE action='author.notice.placement'
+            AND object_type='author_notice' AND object_id=? AND author_id='701001' AND book_id='11001' AND result='success'");
+        $delivery->execute([(string) $rows[0]['id']]);
+        $details = $delivery->fetchAll(PDO::FETCH_COLUMN);
+        bookDisplayCheck(count($details) === 1 && json_decode($details[0], true) === ['operationId' => $operationId],
+            $flag . ' replay never duplicates delivery audit');
         if ($flag === 'pinned') {
             bookDisplayExpectHttp(fn() => $service->change($actors['self'], '11001', [
                 'operationId' => $operationId, 'ownerId' => '701001', 'flag' => 'recommended', 'expected' => 0, 'value' => 1,
@@ -555,7 +571,30 @@ try {
         'failed intent leaves legacy flag unchanged');
     $staleCount->execute([$intentId]);
     bookDisplayCheck((int) $staleCount->fetchColumn() === 0, 'failed intent rolls back operation row');
+    bookDisplayCheck((int) $fixture->query('SELECT COUNT(*) FROM ay_author_notice')->fetchColumn() === 3,
+        'rejected, stale, conflicting and failed intent operations never send notices');
+    bookDisplayCheck((int) $db->query("SELECT COUNT(*) FROM ay_v2_audit_events WHERE action='author.notice.placement'")->fetchColumn() === 3,
+        'conflicts and failures cannot create delivery audit events');
 
+    $stage = 'notice failure rolls back the display CAS';
+    $noticeTrigger = 'bd_notice_' . $suffix;
+    $root->exec('CREATE TRIGGER ' . bookDisplayIdentifier($legacySchema) . '.' . bookDisplayIdentifier($noticeTrigger)
+        . ' BEFORE INSERT ON ' . bookDisplayIdentifier($legacySchema) . ".ay_author_notice FOR EACH ROW
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='synthetic notice failure'");
+    $createdTriggers[] = [$legacySchema, $noticeTrigger];
+    $failedNoticeId = bin2hex(random_bytes(16));
+    bookDisplayExpectHttp(fn() => $service->change($actors['self'], '11001', [
+        'operationId' => $failedNoticeId, 'ownerId' => '701001', 'flag' => 'pinned', 'expected' => 1, 'value' => 0,
+    ]), 503, 'notice insert failure');
+    bookDisplayDropTrigger($root, $legacySchema, $noticeTrigger);
+    bookDisplayCheck(!$writer->inTransaction() && (int) $fixture->query('SELECT istop FROM ay_content WHERE id=11001')->fetchColumn() === 1
+        && (int) $fixture->query('SELECT COUNT(*) FROM ay_author_notice')->fetchColumn() === 3,
+        'notice failure rolls back the flag and releases the transaction');
+    $beforeReconcile = $writer->flagUpdates;
+    bookDisplayCheck($service->reconcile($actors['self'], '11001', $failedNoticeId)['state'] === 'uncertain'
+        && $writer->flagUpdates === $beforeReconcile, 'failed notification cannot cause CAS replay');
+
+    $stage = 'outcome audit recovery';
     $outcomeTrigger = 'bd_outcome_' . $suffix;
     $root->exec("CREATE TRIGGER " . bookDisplayIdentifier($v2Schema) . '.' . bookDisplayIdentifier($outcomeTrigger) . " BEFORE INSERT ON "
         . bookDisplayIdentifier($v2Schema) . ".ay_v2_audit_events FOR EACH ROW
@@ -576,6 +615,9 @@ try {
     bookDisplayCheck($reconciled['state'] === 'reconciled' && $reconciled['observedValue'] === 0
         && $writer->flagUpdates === $beforeReconcile && $beforeReconcile === $updateCount + 1,
         'reconcile observes committed CAS without issuing another UPDATE');
+    $notices->execute(['v2:' . $pendingId]);
+    bookDisplayCheck(array_column($notices->fetchAll(), 'body') === ['已撤销「置顶」。'],
+        'one notice commits with the flag despite a pending V2 audit; reconciliation never reissues it');
     bookDisplayCheck($service->inspect($actors['self'], '11001', $pendingId) === $reconciled,
         'operation inspection returns the stored reconciled DTO');
     bookDisplayExpectHttp(fn() => $service->inspect($actors['assigned'], '11001', $pendingId), 404,
@@ -676,6 +718,9 @@ try {
     $httpTerminal = bookDisplayHttpRequest($server, $origin, 'POST', '/api/v2/admin/books/11001/display-operations/' . $httpAppliedId . '/reconcile',
         $actors['self']['token'], [], 200);
     bookDisplayCheck(($httpTerminal['data']['state'] ?? null) === 'applied', 'terminal reconciliation does not write again');
+    $notices->execute(['v2:' . $httpAppliedId]);
+    bookDisplayCheck(array_column($notices->fetchAll(), 'body') === ['已撤销「推荐」。'],
+        'HTTP removal sends one notice despite terminal reconciliation');
     bookDisplayHttpRequest($server, $origin, 'GET', '/api/v2/admin/books/11003/display', $actors['self']['token'], null, 404);
     bookDisplayHttpRequest($server, $origin, 'GET', '/api/v2/admin/books/11001/display', $actors['inactive']['token'], null, 401);
     bookDisplayHttpRequest($server, $origin, 'GET', '/api/v2/admin/books/11001/display', $actors['revoked']['token'], null, 401);

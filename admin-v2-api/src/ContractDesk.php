@@ -139,7 +139,7 @@ final class ContractDesk
     {
         $action=$input['action'] ?? '';
         if (!in_array($action,['start','approve','reject','cancel','manual'],true) || array_diff(array_keys($input),
-            ['action','operationId','version','confirm',...($action==='manual'?['fields']:[])])) {
+            ['action','operationId','version','confirm',...($action==='manual'?['fields']:['message'])])) {
             throw new HttpException(422,'请核对操作类型和输入内容。');
         }
         $fields=$input['fields'] ?? [];
@@ -152,9 +152,10 @@ final class ContractDesk
         if (!$this->eligible($actor,$row,$action)) {
             throw new HttpException(403,'请核对责编、签约状态、旧站身份和文件开关。');
         }
+        $message=$action==='manual' ? null : AuthorNotice::text($input['message'] ?? null);
         return $this->operations->run('CONTRACTS',$actor,$input,'contract.'.$action,$contract?'book_contract':'book',
             (string)($contract?:$book),(string)$book,['books.read','contracts.read',...$needed],
-            function(PDO $pdo,array $current) use ($action,$fields,$input,$book,$contract,$needed,$row) {
+            function(PDO $pdo,array $current) use ($action,$fields,$input,$book,$contract,$needed,$row,$message) {
                 Op::requireInnoDB($pdo,'ay_content','ay_book_contract','ay_member');
                 $pdo->beginTransaction();
                 // Same lock order as legacy start and member removal. Refuse a transferred book.
@@ -168,6 +169,11 @@ final class ContractDesk
                 }
                 if ($action==='manual' && !empty($locked['contract_no']) && !preg_match('/^[A-Za-z0-9_-]{1,50}$/D',$locked['contract_no'])) {
                     throw new HttpException(409,'旧合同编号格式特殊，需人工核实。');
+                }
+                // Stage before any DOCX generation. The driver cannot commit this caller-owned transaction.
+                if ($message!==null) {
+                    $notice=AuthorNotice::send($pdo,$current,(int)$locked['uid'],'contract_'.$action,$input['operationId'],
+                        $message,$book,$locked['title']);
                 }
                 $editor=(int)$current['legacyUcode'];
                 $driver=new ContractDriver($pdo);
@@ -189,7 +195,8 @@ final class ContractDesk
                     throw new \RuntimeException('Contract result needs review.');
                 }
                 $pdo->commit();
-                return ['before'=>['status'=>$locked['status']],'after'=>['status'=>$expected,'contractId'=>$id,'regenerated'=>$action==='manual']];
+                return ['notice'=>$notice ?? null,'before'=>['status'=>$locked['status']],
+                    'after'=>['status'=>$expected,'contractId'=>$id,'regenerated'=>$action==='manual']];
             });
     }
 

@@ -88,18 +88,18 @@
               v-for="action in detail.actions"
               :key="action"
               :type="['reject', 'cancel'].includes(action) ? 'danger' : 'primary'"
-              plain
+              :plain="selected !== action"
               :disabled="busy"
               @click="choose(action)"
               >{{ actions[action] }}</ElButton
             >
           </div>
           <ElForm
-            v-if="manual"
+            v-if="selected === 'manual'"
             label-position="top"
             autocomplete="off"
             :disabled="busy"
-            @submit.prevent="act('manual')"
+            @submit.prevent="act()"
           >
             <p class="record-note"
               >请按核实后的资料完整填写以下五项。保存将重新生成合同，不修改会员档案。</p
@@ -116,6 +116,16 @@
               ><ElButton @click="forget">清除并返回</ElButton></div
             >
           </ElForm>
+          <AuthorMessageForm
+            v-else-if="selected"
+            :key="`${path}:${selected}`"
+            :busy="busy || op?.state === 'pending'"
+            :phrase="phrases[selected]"
+            :danger="selected === 'reject' || selected === 'cancel'"
+            :submit-label="`${actions[selected]}并发送`"
+            @submit="act"
+            @cancel="forget"
+          />
         </section>
       </div>
     </ElDrawer>
@@ -138,6 +148,7 @@
   import { useUserStore } from '@/store/modules/user'
   import type { V2Page } from '@/api/admin-v2'
   import DeskPage from '../DeskPage.vue'
+  import AuthorMessageForm from '../AuthorMessageForm.vue'
   import OperationResult from '../OperationResult.vue'
   import ContractPreview from './ContractPreview.vue'
   import { useConsoleLayout } from '../useConsoleLayout'
@@ -158,7 +169,8 @@
     signed_at: string
     cancelled_at: string
   }
-  type Detail = Row & { actions: string[]; version: string }
+  type Action = keyof typeof actions
+  type Detail = Row & { actions: Action[]; version: string }
   const views = {
     pending: '待确认申请',
     signed: '已签约',
@@ -173,7 +185,7 @@
     pending_author: '待作者确认',
     pending_editor: '待编辑确认'
   }
-  const actions: Record<string, string> = {
+  const actions = {
     start: '向作者发起签约',
     reject: '拒绝申请',
     approve: '确认签约',
@@ -191,7 +203,7 @@
   }
   const empty = () => ({ author_name: '', pen_name: '', mobile: '', qq: '', username: '' })
   const fields = ref(empty()),
-    manual = ref(false),
+    selected = ref<Exclude<Action, 'preview' | 'download'>>(),
     previewing = ref(false)
   const { compact } = useConsoleLayout()
   const desk = ref<InstanceType<typeof DeskPage>>()
@@ -209,6 +221,15 @@
     busy = ref(false),
     op = ref<OpResult>()
   const user = useUserStore()
+  const phrases = computed(() => {
+    const book = `《${detail.value?.title}》`
+    return {
+      start: `您好，诚邀您为${book}签约。请在作者中心核对签约信息，确认无误后再提交。`,
+      approve: `您好，${book}已正式签约。感谢您的信任，期待您的后续创作！`,
+      reject: `您好，${book}的签约申请本次未通过。感谢您的投稿和支持。`,
+      cancel: `您好，${book}的签约已取消。如有疑问，请联系责编。`
+    }
+  })
   const tone = (s: string) =>
     s.startsWith('pending') ? 'warning' : s === 'signed' ? 'success' : 'info'
   function fetchRows(params: object) {
@@ -223,7 +244,7 @@
     void inspect(path.value)
   }
   function forget() {
-    manual.value = false
+    selected.value = undefined
     fields.value = empty()
     previewing.value = false
   }
@@ -245,15 +266,14 @@
     }
     void inspect(path.value)
   }
-  async function choose(action: string) {
+  async function choose(action: Action) {
     const row = detail.value
-    if (!row || busy.value) return
-    if (action === 'manual') {
-      manual.value = true
-      return
-    }
-    if (!['preview', 'download'].includes(action)) {
-      await act(action)
+    if (!row || busy.value || op.value?.state === 'pending') return
+    if (action !== 'preview' && action !== 'download') {
+      if (selected.value !== action) {
+        forget()
+        selected.value = action
+      }
       return
     }
     busy.value = true
@@ -295,9 +315,12 @@
       busy.value = false
     }
   }
-  async function act(action: string) {
+  async function act(message?: string) {
     const d = detail.value
-    if (!d || busy.value || op.value?.state === 'pending') return
+    const action = selected.value
+    if (!d || !action || !d.actions.includes(action) || busy.value || op.value?.state === 'pending')
+      return
+    if (action !== 'manual' && !message) return
     busy.value = true
     try {
       const notice =
@@ -308,16 +331,22 @@
             : action === 'cancel'
               ? '取消后不再按有效签约处理。'
               : ''
+      const delivery =
+        action === 'manual' ? '' : `同时向${d.author || '该作者'}（${d.uid}）发送站内信。`
       if (
-        !(await confirmAction(`${actions[action]}：《${d.title}》 #${d.id}？${notice}`, '复核签约'))
+        !(await confirmAction(
+          `${actions[action]}：《${d.title}》 #${d.id}？${notice}${delivery}`,
+          '复核签约'
+        ))
       )
         return
+      if (!drawer.value || detail.value !== d || selected.value !== action) return
       op.value = await sendCommand(path.value, {
         version: d.version,
         action,
-        ...(action === 'manual' ? { fields: { ...fields.value } } : {})
+        ...(action === 'manual' ? { fields: { ...fields.value } } : { message })
       })
-      if (op.value.state === 'success') saved()
+      if (op.value.state === 'success' && detail.value === d) saved()
     } finally {
       busy.value = false
     }

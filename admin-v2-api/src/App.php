@@ -334,7 +334,12 @@ final class App
             if (preg_match('~^/authors/([1-9][0-9]{0,9})$~D',$path,$match)) {
                 $desk=new AuthorDesk($this->requiredReader(),$this->rbac,$operations);
                 if ($method==='GET') $this->respond(200,'success',$desk->profile($this->user,$match[1],$_GET));
-                if ($method==='POST') $this->operationResult($desk->approve($this->user,$match[1],$this->body()));
+                if ($method==='POST') {
+                    $input=$this->body();
+                    $this->operationResult(($input['action'] ?? '')==='message'
+                        ? $desk->message($this->user,$match[1],$input)
+                        : $desk->approve($this->user,$match[1],$input));
+                }
             }
             if ($method === 'GET' && $path === '/authors') {
                 $this->rbac->requirePermission($this->user, 'authors.read');
@@ -689,7 +694,7 @@ final class App
         $query->bindValue(':limit', $size, PDO::PARAM_INT);
         $query->bindValue(':offset', ($current - 1) * $size, PDO::PARAM_INT);
         $query->execute();
-        $records = $query->fetchAll();
+        $records = (new AuditActors($this->db, $this->legacyDb, $this->rbac, $this->user))->labelPage($query->fetchAll());
         foreach ($records as &$record) {
             $record['occurred_at'] = $this->isoTime((string) $record['occurred_at']);
             $record = $view->project($record);
@@ -928,7 +933,7 @@ final class App
             $add('/admin/dashboard', 'AdminDashboard', '/admin/dashboard', '管理总览', 'ri:home-smile-2-line', 'dashboard.read');
         }
         if ($this->rbac->allows($userId, 'authors.read')) {
-            $add('/admin/authors', 'AdminAuthors', '/admin/authors', '作者管理', 'ri:user-star-line', 'authors.read', ['authors.status.manage']);
+            $add('/admin/authors', 'AdminAuthors', '/admin/authors', '作者管理', 'ri:user-star-line', 'authors.read', ['authors.status.manage','authors.message']);
         }
         if ($this->rbac->allows($userId, 'books.read')) {
             $actions = $this->rbac->allows($userId, BookDisplay::PERMISSION) ? [BookDisplay::PERMISSION] : [];

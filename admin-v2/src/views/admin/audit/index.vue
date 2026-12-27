@@ -3,8 +3,8 @@
     <ElPageHeader content="操作审计" @back="$router.back()" />
     <p class="mt-2 mb-4 text-gray-500"
       >{{ site ? '全站授权范围' : '本人及获授权作品' }} · 近三个月 · 北京时间 · 只读{{
-        superUser ? '' : ' · 已脱敏，仅支持按编号检索对象'
-      }}</p
+        superUser ? '' : ' · 已脱敏'
+      }}<br />显示当前账号名，改名后不代表当时的名称。无法核对时仅显示身份和编号。</p
     >
     <ElCard shadow="never">
       <ElButton
@@ -20,11 +20,24 @@
             v-model="filters.actor"
             clearable
             maxlength="100"
-            :placeholder="superUser ? '姓名或账号编号' : '账号编号'"
+            :placeholder="superUser ? '编号或记录时的名称' : '账号编号'"
         /></ElFormItem>
         <ElFormItem label="当时角色"
-          ><ElInput v-model="filters.role" clearable maxlength="64" placeholder="角色码，如 author"
-        /></ElFormItem>
+          ><ElSelect
+            v-model="filters.role"
+            clearable
+            filterable
+            allow-create
+            default-first-option
+            placeholder="选择角色或输入角色码"
+          >
+            <ElOption
+              v-for="role in roles"
+              :key="role.value"
+              :value="role.value"
+              :label="role.label"
+            /> </ElSelect
+        ></ElFormItem>
         <ElFormItem label="作品"
           ><ElInput
             v-model="filters.book"
@@ -48,12 +61,21 @@
             :placeholder="superUser ? '作者名或编号' : '作者编号'"
         /></ElFormItem>
         <ElFormItem label="操作类型"
-          ><ElInput
+          ><ElSelect
             v-model="filters.action"
             clearable
-            maxlength="100"
-            placeholder="如 book.updated"
-        /></ElFormItem>
+            filterable
+            allow-create
+            default-first-option
+            placeholder="搜索操作或输入事件码"
+          >
+            <ElOption
+              v-for="action in actionOptions"
+              :key="action.value"
+              :value="action.value"
+              :label="action.label"
+            /> </ElSelect
+        ></ElFormItem>
         <ElFormItem label="操作来源"
           ><ElSelect v-model="filters.source" clearable
             ><ElOption
@@ -125,28 +147,24 @@
         <ElEmpty v-if="!loading && !loadError && !rows.length" description="当前筛选范围没有记录" />
         <article v-for="row in rows" :key="row.event_id" class="record">
           <div class="record-head"
-            ><strong>{{ row.description || actionLabel(row.action) }}</strong
+            ><strong>{{ actionLabel(row.action, row.description) }}</strong
             ><ElTag :type="row.result === 'success' ? 'success' : 'warning'">{{
               resultLabel(row.result)
             }}</ElTag></div
           >
-          <div>{{ row.actor_label }} · {{ sourceLabel(row.source) }}</div>
-          <div>{{ row.book_label || row.author_label || row.object_label || '—' }}</div>
-          <div class="record-note">{{ localTime(row.occurred_at) }}</div>
+          <div class="actor"
+            ><bdi v-if="row.actor_name">{{ row.actor_name }}</bdi>
+            <span
+              >{{ row.actor_name_kind === 'nickname' ? '昵称 · ' : '' }}{{ actorLabel(row) }}</span
+            >
+          </div>
+          <div>{{ targetLabel(row) }}</div>
+          <div class="record-note"
+            >{{ sourceLabel(row.source) }} · {{ localTime(row.occurred_at) }}</div
+          >
           <details
             ><summary>查看记录</summary>
-            <p>对象 {{ row.object_type }} {{ row.object_id }} · 操作人 {{ row.actor_id }}</p
-            ><p>角色 {{ row.actor_roles?.join('、') || '—' }}</p> <p>记录 {{ row.event_id }}</p
-            ><p>请求 {{ row.request_id }}</p
-            ><p>操作 {{ row.action }}</p
-            ><p v-if="row.ip_address">来源 {{ row.ip_address }}</p>
-            <template v-if="fields"
-              ><h4>变更前</h4><pre>{{ pretty(row.before_json) }}</pre
-              ><h4>变更后</h4><pre>{{ pretty(row.after_json) }}</pre>
-              <pre v-if="Object.keys(row.detail_json || {}).length">{{
-                pretty(row.detail_json)
-              }}</pre>
-            </template>
+            <EventDetail :row="row" :fields="fields" />
           </details>
         </article>
       </div>
@@ -155,60 +173,41 @@
           ><ElEmpty v-if="!loading && !loadError" description="当前筛选范围没有记录"
         /></template>
         <ElTableColumn type="expand"
-          ><template #default="{ row }"
-            ><div class="event-detail">
-              <div
-                ><b>记录编号</b> {{ row.event_id }}
-                <template v-if="row.ip_address"><b>来源地址</b> {{ row.ip_address }}</template>
-                <b>请求编号</b> {{ row.request_id }}</div
-              >
-              <div
-                ><b>当时角色</b> {{ row.actor_roles?.join('、') || '—' }} <b>对象</b>
-                {{ row.object_type || '—' }} {{ row.object_id || '' }}</div
-              >
-              <div class="detail-description"
-                >{{ row.action }} · {{ row.description || '仅展示操作元数据' }}</div
-              >
-              <ElRow v-if="fields" :gutter="16"
-                ><ElCol :xs="24" :md="12"
-                  ><h4>变更前</h4><pre>{{ pretty(row.before_json) }}</pre></ElCol
-                ><ElCol :xs="24" :md="12"
-                  ><h4>变更后</h4><pre>{{ pretty(row.after_json) }}</pre>
-                </ElCol></ElRow
-              >
-              <details v-if="Object.keys(row.detail_json || {}).length"
-                ><summary>其他记录信息</summary><pre>{{ pretty(row.detail_json) }}</pre>
-              </details>
-            </div></template
-          ></ElTableColumn
-        >
+          ><template #default="{ row }"><EventDetail :row="row" :fields="fields" /></template
+        ></ElTableColumn>
         <ElTableColumn label="发生时间" min-width="180"
           ><template #default="{ row }">{{ localTime(row.occurred_at) }}</template></ElTableColumn
         >
         <ElTableColumn label="操作人" min-width="160"
           ><template #default="{ row }"
-            >{{ row.actor_label }}<small v-if="row.actor_id"> ({{ row.actor_id }})</small></template
+            ><div class="actor">
+              <bdi v-if="row.actor_name" :title="row.actor_name">{{ row.actor_name }}</bdi>
+              <span
+                >{{ row.actor_name_kind === 'nickname' ? '昵称 · ' : ''
+                }}{{ actorLabel(row) }}</span
+              >
+            </div></template
           ></ElTableColumn
         >
         <ElTableColumn label="操作内容" min-width="240" show-overflow-tooltip
           ><template #default="{ row }">{{
-            row.description || actionLabel(row.action)
+            actionLabel(row.action, row.description)
           }}</template></ElTableColumn
         >
         <ElTableColumn label="相关对象" min-width="220" show-overflow-tooltip
-          ><template #default="{ row }">{{
-            row.book_label || row.author_label || row.object_label || '—'
-          }}</template></ElTableColumn
+          ><template #default="{ row }">{{ targetLabel(row) }}</template></ElTableColumn
         >
         <ElTableColumn label="结果" width="100"
           ><template #default="{ row }"
             ><ElTag
               :type="
-                row.result === 'success'
-                  ? 'success'
-                  : row.result === 'denied' || row.result === 'unknown'
-                    ? 'warning'
-                    : 'danger'
+                row.result === 'pending'
+                  ? 'info'
+                  : row.result === 'success'
+                    ? 'success'
+                    : row.result === 'denied' || row.result === 'unknown'
+                      ? 'warning'
+                      : 'danger'
               "
               >{{ resultLabel(row.result) }}</ElTag
             ></template
@@ -238,6 +237,8 @@
   import { fetchV2Audit, type V2AuditEvent } from '@/api/admin-v2'
   import { useUserStore } from '@/store/modules/user'
   import { useConsoleLayout } from '../useConsoleLayout'
+  import { actionLabel, actionOptions, actorLabel, roles, targetLabel } from './labels'
+  import EventDetail from './EventDetail.vue'
 
   defineOptions({ name: 'AdminAudit' })
   const { compact, pager } = useConsoleLayout()
@@ -249,6 +250,8 @@
   const route = useRoute()
   const sources = [
     { value: 'admin_v2', label: '新管理后台' },
+    { value: 'admin_v2_cli', label: '后台维护工具' },
+    { value: 'production_maintenance', label: '系统维护' },
     { value: 'legacy_admin', label: '旧管理后台' },
     { value: 'legacy_author', label: '旧站作者端' },
     { value: 'legacy_app', label: 'App 作者端' },
@@ -331,14 +334,12 @@
     Object.assign(filters, emptyFilters)
     search()
   }
-  const pretty = (value: unknown) => JSON.stringify(value || {}, null, 2)
   const localTime = (value: string) =>
     new Date(value).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
   const sourceLabel = (value: string) =>
-    sources.find((source) => source.value === value)?.label || value || '未知'
+    sources.find((source) => source.value === value)?.label || '其他来源'
   const resultLabel = (value: string) =>
-    results.find((result) => result.value === value)?.label || value || '未知'
-  const actionLabel = (value: string) => value || '操作记录'
+    results.find((result) => result.value === value)?.label || '未知结果'
   watch(
     () => route.fullPath,
     () => {
@@ -370,26 +371,34 @@
 
   .filter-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
     column-gap: 16px;
   }
 
-  .event-detail {
-    padding: 8px 24px;
-    line-height: 1.8;
-    word-break: break-word;
+  .actor {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
-
-  .detail-description {
-    margin: 12px 0;
+  .actor bdi {
+    font-weight: 600;
+    color: var(--el-text-color-primary);
   }
-
-  .event-detail pre {
-    max-height: 320px;
-    padding: 12px;
-    overflow: auto;
-    white-space: pre-wrap;
-    background: var(--el-fill-color-light);
-    border-radius: 6px;
+  .actor bdi + span {
+    display: block;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--el-text-color-secondary);
+  }
+  .record .actor {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+  .record summary {
+    cursor: pointer;
+    min-height: 36px;
+    line-height: 36px;
+    color: var(--el-color-primary);
   }
 </style>

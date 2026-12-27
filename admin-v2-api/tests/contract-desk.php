@@ -40,7 +40,9 @@ $book=random_int(40000000,49000000);
 $uid=random_int(5100000,5900000);
 $code=(int)$actor['legacyUcode'];
 $area=$actor['_legacy']['areas'][0];
-$input=static fn($a,$id)=>['operationId'=>bin2hex(random_bytes(16)),'confirm'=>true,'version'=>$desk->detail($actor,$book,$id)['version'],'action'=>$a];
+$input=static fn($a,$id)=>['operationId'=>bin2hex(random_bytes(16)),'confirm'=>true,'version'=>$desk->detail($actor,$book,$id)['version'],'action'=>$a]
+    + ($a==='manual'?[]:['message'=>"  合成签约回复：$a\r\n请查收 ✉️  "]);
+$notices=static fn()=>$legacy->query("SELECT kind,sender_name,book_title,body FROM ay_author_notice WHERE book_id=$book AND author_uid=$uid ORDER BY id")->fetchAll();
 $submit=static function($a,$id,$data=[]) use ($desk,$actor,$book,$input) {
     $outcome=$desk->submit($actor,$book,$id,$input($a,$id)+$data);
     checkConsole($outcome['state']==='success','submit '.$a);
@@ -51,7 +53,13 @@ checkConsole(!$record() && !$legacy->query("SELECT 1 FROM ay_member WHERE ucode=
 fixtureRow($legacy,'ay_content',['id'=>$book,'uid'=>$uid,'acode'=>$area,'ucode'=>$code,'title'=>'测试专用作品','author'=>'模拟测试笔名','status'=>1,'mcode'=>18]);
 try {
     fixtureRow($legacy,'ay_member',['ucode'=>(string)$uid,'username'=>'fixture'.$uid,'status'=>1,'nickname'=>'模拟测试笔名','xingming'=>'合成甲','usermobile'=>'00000000000','qq'=>'00123']);
+    foreach ([null,[],"　\n\u{200b}","\u{fe0f}","\0",str_repeat('字',2001)] as $invalid) {
+        rejected(422,fn()=>$desk->submit($actor,$book,0,['message'=>$invalid]+$input('start',0)));
+    }
+    checkConsole(!$record() && !$notices(),'bad message never starts contract');
     $submit('start',0);
+    checkConsole($notices()===[['kind'=>'contract_start','sender_name'=>$actor['_legacy']['name'],'book_title'=>'测试专用作品',
+        'body'=>"合成签约回复：start\n请查收 ✉️"]],'normalized message and authenticated editor');
     $r=$record();
     checkConsole($r['status']==='pending_author' && $r['author_agreed_at']===null && $r['editor_agreed_at']!==null,'editor never signs for author');
     rejected(409,fn()=>$desk->detail($actor,$book,0));
@@ -68,6 +76,7 @@ try {
     $request=$input('approve',$id);
     rejected(409,fn()=>$desk->submit($actor,$book,$id,$request));
     checkConsole($record()['editor_agreed_at']===null,'incomplete profile rolls back agreement');
+    checkConsole(count($notices())===2,'incomplete profile rolls back staged letter');
     $legacy->exec("UPDATE ay_member SET email='editorial@example.invalid' WHERE ucode=$uid");
     $preview=$desk->document($actor,$book,$id,'preview');
     checkConsole($preview['source'] === 'draft' && $preview['pages'] && !isset($preview['html'])
@@ -107,11 +116,21 @@ try {
             return ['obsolete'];
         });
     rejected(409, fn() => $concurrent->document($actor, $book, $id, 'preview'));
-    checkConsole(!$db->query("SELECT 1 FROM ay_v2_audit_events WHERE CONCAT(after_json,before_json,detail_json) LIKE '%合成乙%'")->fetchColumn(),'no identity data in audit');
+    $expected=['contract_start','contract_reject','contract_approve'];
+    if ($founder) $expected[]='contract_cancel';
+    checkConsole(array_column($notices(),'kind')===$expected,'one notice per transition, none for historical fields');
+    $delivery=$db->query("SELECT action,object_id FROM ay_v2_audit_events WHERE object_type='author_notice' AND result='success'
+        AND author_id='$uid' AND book_id='$book' ORDER BY id")->fetchAll();
+    checkConsole(array_column($delivery,'action')===array_map(fn($kind)=>'author.notice.'.$kind,$expected)
+        && array_map('intval',array_column($delivery,'object_id'))===array_map('intval',$legacy->query(
+            "SELECT id FROM ay_author_notice WHERE book_id=$book AND author_uid=$uid ORDER BY id")->fetchAll(PDO::FETCH_COLUMN)),
+        'only committed contract messages have matching delivery events');
+    checkConsole(!preg_match('/合成乙|合成签约回复/u',json_encode($db->query('SELECT * FROM ay_v2_audit_events')->fetchAll(),JSON_UNESCAPED_UNICODE)), 'no identity data or reply in audit');
     $legacy->exec("UPDATE ay_content SET uid=uid+1 WHERE id=$book");
     rejected(403,fn()=>$desk->document($actor,$book,$id,'preview'));
     echo 'PASS '.($founder?'founder':'editor')." request, dual consent, rejection, rollback, DOCX, preview, supplement, privacy, transfer, cancellation rules\n";
 } finally {
+    $legacy->exec("DELETE FROM ay_author_notice WHERE book_id=$book AND author_uid=$uid");
     $legacy->exec("DELETE FROM ay_book_contract WHERE book_id=$book AND author_uid=$uid");
     $legacy->exec("DELETE FROM ay_content WHERE id=$book AND ucode=$code");
     $legacy->exec("DELETE FROM ay_member WHERE ucode=$uid AND username='fixture$uid'");

@@ -252,6 +252,9 @@ final class RoyaltyDesk
         }
         $idx=$input['idx'] ?? null;
         if ($action==='add') {
+            // Stage the notice first: a non-transactional legacy ledger must remain the final write.
+            $notice=AuthorNotice::send($pdo,$user,(int)$uid,'royalty',$input['operationId'],
+                '您的 '.$values[0].' 稿费结算单已生成，请前往稿费收入核对明细。',(int)$book,$row['book']['title']);
             $change=Op::query($pdo,'INSERT INTO ay_gf (id,author_uid,yf,mc,je,dy,qd,pt,update_time)
                 SELECT id,uid,?,?,?,?,?,?,? FROM ay_content WHERE id=? AND uid=? AND uid>0 LIMIT 1',[...$values,$book,$uid]);
             $idx=(int)$pdo->lastInsertId();
@@ -272,6 +275,7 @@ final class RoyaltyDesk
         if ($change->rowCount()!==1) {
             throw new HttpException(409,'未更新，可能内容相同或已被他人修改。');
         }
-        return ['before'=>['recordId'=>$idx,'exists'=>$action!=='add'],'after'=>['recordId'=>$idx,'exists'=>$action!=='delete']];
+        return ['notice'=>$notice ?? null,'before'=>['recordId'=>$idx,'exists'=>$action!=='add'],
+            'after'=>['recordId'=>$idx,'exists'=>$action!=='delete']];
     }
 }

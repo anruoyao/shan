@@ -29,15 +29,33 @@
           ><dt>作品荣誉</dt><dd>{{ profile.author_honor || '—' }}</dd
           ><dt>公开介绍</dt><dd class="whitespace-pre-wrap">{{ profile.author_bio || '暂无' }}</dd>
         </dl>
-        <div v-if="profile.canApprove" class="record-actions"
-          ><ElButton
+        <AuthorMessageForm
+          v-if="canMessage && composing"
+          submit-label="核对并发送"
+          :busy="busy || operation?.state === 'pending'"
+          @submit="submit('message', $event)"
+          @cancel="composing = false"
+        />
+        <div v-else-if="profile.canApprove || canMessage" class="record-actions">
+          <ElButton
+            v-if="canMessage"
             type="primary"
-            :loading="busy"
-            :disabled="operation?.state === 'pending'"
-            @click="approve"
-            >通过初审</ElButton
-          ><span class="record-note">变为普通作者，不签署合同。</span></div
-        >
+            plain
+            :disabled="busy || operation?.state === 'pending'"
+            @click="composing = true"
+            >发送站内信</ElButton
+          >
+          <template v-if="profile.canApprove">
+            <ElButton
+              type="primary"
+              :loading="busy"
+              :disabled="operation?.state === 'pending'"
+              @click="submit('approve')"
+              >通过初审</ElButton
+            >
+            <span class="record-note">变为普通作者，不签署合同。</span>
+          </template>
+        </div>
         <template v-if="profile.writing">
           <header class="page-line"
             ><h3 class="record-title">创作日历</h3
@@ -47,7 +65,7 @@
               value-format="YYYY-MM"
               format="YYYY 年 M 月"
               :clearable="false"
-              :disabled="busy"
+              :disabled="busy || composing"
               style="width: 156px"
               @change="reload"
           /></header>
@@ -93,6 +111,7 @@
 <script setup lang="ts">
   import { useRouter } from 'vue-router'
   import { useConsoleQuery, confirmAction, sendCommand, type OpResult } from '@/api/console'
+  import AuthorMessageForm from '../AuthorMessageForm.vue'
   import DetailHeading from '../DetailHeading.vue'
   import OperationResult from '../OperationResult.vue'
   import { useConsoleLayout } from '../useConsoleLayout'
@@ -101,6 +120,7 @@
   const emit = defineEmits<{ closed: []; updated: [] }>()
   const visible = ref(true),
     busy = ref(false),
+    composing = ref(false),
     operation = ref<OpResult>(),
     month = ref('')
   const router = useRouter()
@@ -122,9 +142,13 @@
     month: string
     version: string
     canApprove: boolean
+    canMessage?: boolean
     writing?: { day: string; words: string; chapters: number }[]
     books?: { id: number; title: string; author: string; update_time: string }[]
   }>()
+  const canMessage = computed(
+    () => profile.value?.canMessage === true && String(profile.value.ucode) === props.code
+  )
   const total = computed(() =>
     (profile.value?.writing || []).reduce(
       (sum, d) => ({
@@ -151,25 +175,32 @@
     if (profile.value) month.value = profile.value.month
   }
   function finished() {
+    if (composing.value) {
+      composing.value = false
+      return
+    }
     emit('updated')
     void reload()
   }
-  async function approve() {
+  async function submit(action: 'message' | 'approve', message?: string) {
     const item = profile.value
-    if (!item?.canApprove || busy.value || operation.value?.state === 'pending') return
+    if (!item || busy.value || operation.value?.state === 'pending') return
+    if (action === 'message' ? !canMessage.value || !composing.value || !message : !item.canApprove)
+      return
     busy.value = true
     try {
-      if (
-        !(await confirmAction(
-          `确认将${item.nickname || '该作者'}（${props.code}）从待审转为普通作者？这不会签约或发布任何作品。`
-        ))
-      )
-        return
+      const recipient = `${item.nickname || '该作者'}（${props.code}）`
+      const notice =
+        action === 'message'
+          ? `确认向${recipient}发送这封站内信？`
+          : `确认将${recipient}从待审转为普通作者？这不会签约或发布任何作品。`
+      if (!(await confirmAction(notice)) || !visible.value || profile.value !== item) return
       operation.value = await sendCommand(`/authors/${props.code}`, {
-        action: 'approve',
+        action,
+        ...(action === 'message' ? { message } : {}),
         version: item.version
       })
-      if (operation.value.state === 'success') finished()
+      if (operation.value.state === 'success' && profile.value === item) finished()
     } finally {
       busy.value = false
     }

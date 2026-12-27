@@ -1,5 +1,17 @@
 <?php
 
+require_once __DIR__ . '/author-notice.fun.php';
+
+/** A rolling upgrade without the inbox must not disable existing reader payments.
+ * Once installed, the receipt is part of the same transaction as the immutable event. */
+function sh_score_ticket_notify($dsql, $type, $bookId, $ucode, $requestId, $coins = 0, $authorUid = 0)
+{
+    $ready = sh_score_ticket_row($dsql, "select count(*) as total from information_schema.TABLES where TABLE_SCHEMA=database() and TABLE_NAME in ('ay_author_notice') and TABLE_TYPE='BASE TABLE' and ENGINE='InnoDB'");
+    if (empty($ready['total'])) return;
+    $prefix = $type === 'tip' ? 'tip' : 'vote';
+    return sh_author_notice_reader($dsql, $type, (int)$bookId, (int)$ucode, "$prefix:$ucode:$requestId", $coins, $authorUid, true);
+}
+
 function sh_score_ticket_now($format)
 {
     return (new DateTimeImmutable('now', new DateTimeZone('Asia/Shanghai')))->format($format);
@@ -282,6 +294,7 @@ function sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestI
     }
     $payloadHash = hash('sha256', json_encode(array($action, $type, (int) $bookId), JSON_UNESCAPED_SLASHES));
     $reward = null;
+    $notice = null;
     if ($action === 'checkin') {
         $row = sh_score_ticket_row($dsql, "select checked_in_date from ay_score_ticket_member where ucode=$ucode limit 1 for update");
         if ($row && $row['checked_in_date'] === sh_score_ticket_now('Y-m-d')) {
@@ -371,6 +384,7 @@ function sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestI
                 if (!$consumed || !sh_score_ticket_write_event($dsql, $ucode, $requestId, 'vote', $type, $bookId, 0, -1, $payloadHash)) {
                     throw new RuntimeException('Ticket vote could not be recorded');
                 }
+                $notice = sh_score_ticket_notify($dsql, $type, $bookId, $ucode, $requestId);
             } catch (Throwable $error) {
                 sh_score_ticket_rollback($dsql, $transaction);
                 if ($web) {
@@ -382,6 +396,7 @@ function sh_score_ticket_mutate($dsql, $user, $action, $type, $bookId, $requestI
         }
     }
     sh_score_ticket_commit($dsql, $transaction);
+    $notice?->auditReader($dsql, $web);
     sh_score_ticket_ok(sh_score_ticket_result($dsql, $ucode, $action === 'vote' ? $bookId : 0, $reward), 'ok', $web);
 }
 

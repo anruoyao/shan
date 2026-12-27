@@ -43,6 +43,14 @@ final class AuthorDesk
         return $scope === null ? ($this->rbac->identity?->unified && $actor['_legacy']['founder']) : in_array($code,$scope,true);
     }
 
+    private function canMessage(array $actor, string $code): bool
+    {
+        if ((int)$code <= 4 || !isset($actor['_legacy']) || !Op::ready('MEMBERS')
+            || !$this->rbac->allows((int)$actor['id'],'authors.message')) return false;
+        $scope=$this->rbac->resourceValues($actor,'authors','authors.message');
+        return $scope===null || in_array($code,$scope,true);
+    }
+
     public function profile(array $actor,string $code,array $input): array
     {
         $row=$this->record($this->db,$actor,$code,false);
@@ -51,9 +59,10 @@ final class AuthorDesk
         $row['version']=Op::version($row);
         $row['avatar']=$avatar;
         $row['nickname']=LegacyReadModel::publicName($row['nickname']);
-        $row['canApprove']=$row['sign']===1 && $row['status']==='1' && $this->canApprove($actor,$code)
-            && (!BookAccess::constrainAuthor($actor) || Op::query($this->db,'SELECT 1 FROM ay_content b WHERE b.uid=? AND b.mcode=18 AND '
-                .BookAccess::editor($actor,'b.',true).' LIMIT 1',[$code])->fetchColumn());
+        $canWrite=$row['status']==='1' && (!BookAccess::constrainAuthor($actor) || Op::query($this->db,
+            'SELECT 1 FROM ay_content b WHERE b.uid=? AND b.mcode=18 AND '.BookAccess::editor($actor,'b.',true).' LIMIT 1',[$code])->fetchColumn());
+        $row['canApprove']=$canWrite && $row['sign']===1 && $this->canApprove($actor,$code);
+        $row['canMessage']=$canWrite && $this->canMessage($actor,$code);
         $zone=new DateTimeZone('Asia/Shanghai');
         $month=$input['month'] ?? (new DateTimeImmutable('now',$zone))->format('Y-m');
         if (!is_string($month) || !preg_match('/^20[0-9]{2}-(0[1-9]|1[0-2])$/D',$month)) throw new HttpException(422,'请核对统计月份。');
@@ -73,6 +82,28 @@ final class AuthorDesk
             FROM ay_article a JOIN ay_content b ON b.id=a.id WHERE b.uid=? AND a.status<>4
             AND a.writing_submitted_at>=? AND a.writing_submitted_at<? AND $filter GROUP BY day ORDER BY day DESC",$args)->fetchAll();
         return $row;
+    }
+
+    public function message(array $actor,string $code,array $input): array
+    {
+        if (($input['action'] ?? '')!=='message' || array_diff(array_keys($input),['action','message','operationId','confirm','version'])) {
+            throw new HttpException(422,'请核对站内信参数。');
+        }
+        if (!$this->canMessage($actor,$code)) throw new HttpException(403,'没有向该作者发信的权限。');
+        $message=AuthorNotice::text($input['message'] ?? null);
+        $this->record($this->db,$actor,$code,false);
+        return $this->operations->run('MEMBERS',$actor,$input,'author.message.sent','author',$code,'',
+            ['authors.read','authors.message'],function (PDO $db,array $current) use ($code,$input,$message) {
+                if (!$this->canMessage($current,$code)) throw new HttpException(403,'发信授权已变化。');
+                Op::requireInnoDB($db,'ay_member','ay_content');
+                $db->beginTransaction();
+                $row=$this->record($db,$current,$code,true);
+                Op::compare($row,$input['version'] ?? null);
+                if ($row['status']!=='1') throw new HttpException(409,'作者账号已停用，无法发信。');
+                $notice=AuthorNotice::send($db,$current,(int)$code,'custom',$input['operationId'],$message);
+                $db->commit();
+                return ['notice'=>$notice,'after'=>['sent'=>true]];
+            });
     }
 
     public function approve(array $actor,string $code,array $input): array

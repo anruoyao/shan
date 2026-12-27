@@ -127,7 +127,7 @@ function sh_paragraph_store_image(array $file, int $xid): array
     return array('path' => $path, 'width' => $width, 'height' => $height, 'byte_size' => $stat['size']);
 }
 
-function sh_paragraph_publish($dsql, int $xid, int $idx, int $uid, $text, int $limit, ?array $file): array
+function sh_paragraph_publish($dsql, int $xid, int $idx, int $uid, $text, int $limit, ?array $file, bool $web = true): array
 {
     if ($uid < 1 || $xid < 1 || $idx < 1 || $idx >= SH_PARAGRAPH_COMMENT_DELETED_BIT) {
         throw new ShParagraphCommentException('章节、段落或账号参数有误', 400);
@@ -186,6 +186,8 @@ function sh_paragraph_publish($dsql, int $xid, int $idx, int $uid, $text, int $l
             @unlink($absolute);
         }
     }
+    require_once __DIR__ . '/author-comment-notice.fun.php';
+    sh_author_notice_paragraph($dsql, $id, $xid, $idx, $uid)?->auditReader($dsql, $web);
     return array('id' => $id, 'comment' => $literal === "''" ? '' : hex2bin(substr($literal, 2, -1)),
         'update_time' => $now, 'image' => $image ? sh_paragraph_image_payload($image) : null);
 }

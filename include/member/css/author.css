@@ -2492,6 +2492,22 @@
     font-style: normal;
 }
 
+.author-v2 .aw-inbox-shortcut { display: none; }
+
+.author-v2 .aw-inbox-count {
+    display: inline-block;
+    min-width: 18px;
+    padding: 0 5px;
+    margin-left: 8px;
+    box-sizing: border-box;
+    border-radius: 12px;
+    color: white;
+    background: #d33846;
+    font: 600 11px/18px var(--aw-sans);
+    text-align: center;
+    vertical-align: 1px;
+}
+
 .author-v2 .aw-notice-row > svg {
     width: 15px;
     height: 15px;
@@ -3252,6 +3268,25 @@
         display: none;
     }
 
+    .author-v2:not(.member-v2) .aw-topbar__right { margin-left: auto; }
+    .author-v2 .aw-inbox-shortcut {
+        display: grid;
+        position: relative;
+        width: 38px;
+        height: 42px;
+        place-items: center;
+        color: var(--aw-ink-2);
+    }
+    .author-v2 .aw-inbox-shortcut svg { width: 21px; height: 21px; }
+    .author-v2 .aw-inbox-shortcut .aw-inbox-count {
+        position: absolute;
+        top: 0;
+        right: -5px;
+        border: 2px solid white;
+        padding: 0 4px;
+        line-height: 16px;
+    }
+
     .author-v2 .aw-menu-toggle {
         display: inline-grid;
         place-items: center;
@@ -3548,6 +3583,8 @@
         height: 54px;
         padding: 0 14px;
     }
+
+    .author-v2:not(.member-v2) .aw-topbar__right { gap: clamp(5px, 2vw, 10px); }
 
     .author-v2 .aw-brand {
         gap: 8px;

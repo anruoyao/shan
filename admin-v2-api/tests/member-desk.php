@@ -7,7 +7,7 @@ require __DIR__.'/linked-operator.php';
 $actor = linkedOperator(['/Sort/index','/admin/Member/index','/Member/mod','/Member/order','/Member/tx','/MemberComment/index',
     '/MemberComment/mod','/MemberComment/re','/admin/Member/author','/admin/MemberGroup/index','/MemberGroup/mod'],
     ['books.read','members.read','members.status','members.group','orders.read','members.profile','schema.read','groups.manage',
-    'comments.read','comments.manage','comments.replies','authors.read','authors.review','chapters.read','members.benefits.read','withdrawals.read']);
+    'comments.read','comments.manage','comments.replies','authors.read','authors.review','authors.message','chapters.read','members.benefits.read','withdrawals.read']);
 $op = new ConsoleOperation($db,$rbac,$audit);
 $desk = new MemberDesk($legacy,$rbac,$op);
 $comments = new CommentDesk($legacy,$rbac,$op);
@@ -103,10 +103,32 @@ try {
     checkConsole($view()['version']===$info['version'],'image display does not change approval preconditions');
     $approve=static fn()=>$authors->approve($actor,(string)$uid,$input()+['version'=>$view()['version'],'action'=>'approve']);
     rejected(403,$approve);
+    $message=$input()+['version'=>$info['version'],'action'=>'message','message'=>"你好，风声。\n这是合成单发内容。🖋"];
+    $send=static fn($payload)=>$authors->message($actor,(string)$uid,$payload);
+    checkConsole(!$view()['canMessage'],'read scope alone cannot send');
+    rejected(403,fn()=>$send($message));
     $db->exec("INSERT INTO ay_v2_role_scopes (role_id,resource_type,resource_value,created_at) VALUES(2,'authors','$uid',NOW())");
+    rejected(422,fn()=>$send($message+['sender'=>'伪造姓名']));
+    rejected(422,fn()=>$send(['message'=>"\n\u{200B}"]+$message));
+    checkConsole($view()['canMessage'] && $send($message)['state']==='success','explicit send');
+    rejected(409,fn()=>$send($message));
+    checkConsole($legacy->query("SELECT sender_name,body FROM ay_author_notice WHERE author_uid=$uid AND kind='custom'")->fetchAll()
+        ===[['sender_name'=>$actor['_legacy']['name'],'body'=>$message['message']]],'one private message from authenticated editor');
+    $sent=$db->query("SELECT * FROM ay_v2_audit_events WHERE action='author.message.sent' AND result='success'")->fetchAll();
+    $letter=$legacy->query("SELECT id FROM ay_author_notice WHERE author_uid=$uid AND kind='custom'")->fetchColumn();
+    checkConsole(count($sent)===1 && $sent[0]['source']==='admin_v2' && $sent[0]['actor_type']==='admin'
+        && $sent[0]['actor_id']===(string)$actor['id'] && $sent[0]['author_id']===(string)$uid && $sent[0]['book_id']===''
+        && $sent[0]['object_type']==='author_notice' && $sent[0]['object_id']===(string)$letter
+        && json_decode($sent[0]['detail_json'],true)===['operationId'=>$message['operationId']], 'single, traceable delivery, no second success on replay');
     checkConsole($view()['canApprove'] && $approve()['state']==='success' && $view()['sign']===2,'explicit first review');
     rejected(409,$approve);
-    fixtureRow($legacy,'ay_member_comment',['id'=>$id,'contentid'=>$book,'status'=>'1','comment'=>'测试书评']);
+    rejected(409,fn()=>$send($input()+$message));
+    $reviewer=$id+6000000;
+    checkConsole(!$legacy->query("SELECT 1 FROM ay_member WHERE id=$reviewer OR ucode=$reviewer")->fetchColumn(),'unused reviewer');
+    fixtureRow($legacy,'ay_member',['id'=>$reviewer,'ucode'=>$reviewer,'username'=>'reviewer_'.$reviewer,'status'=>1]);
+    $createdReviewer=true;
+    $legacy->exec("UPDATE ay_content SET status=1 WHERE id=$book");
+    fixtureRow($legacy,'ay_member_comment',['id'=>$id,'contentid'=>$book,'uid'=>$reviewer,'pid'=>0,'puid'=>0,'status'=>'1','comment'=>'测试书评']);
     fixtureRow($legacy,'ay_member_comment_re',['reid'=>$id,'id'=>$id,'status'=>'0','comment'=>'测试回复']);
     fixtureRow($legacy,'ay_member_xidcmt_report',['book_id'=>$book,'comment_id'=>$id,'reason'=>'spam','paragraph'=>8,'comment_text'=>'测试段评']);
     checkConsole($row('report')['reason']==='spam' && !isset($row('report')['reporter_ucode']), 'report snapshot only');
@@ -115,18 +137,33 @@ try {
     checkConsole($row('review')['status']==='0','hide comment');
     rejected(409,fn()=>$comments->submit($actor,'reply',$id,$stale));
     rejected(409,fn()=>$comments->submit($actor,'reply',$id,$change('reply',1)));
+    $firstApproval=$change('review',1);
+    $comments->submit($actor,'review',$id,$firstApproval);
+    $comments->submit($actor,'review',$id,$change('review',0));
     $comments->submit($actor,'review',$id,$change('review',1));
     $comments->submit($actor,'reply',$id,$change('reply',1));
     checkConsole($row('reply')['status']==='1','reply restored');
+    $delivery=$db->query("SELECT * FROM ay_v2_audit_events WHERE action='author.notice.review'")->fetchAll();
+    checkConsole(count($delivery)===1 && $delivery[0]['actor_id']===(string)$actor['id'] && $delivery[0]['actor_type']==='admin'
+        && $delivery[0]['author_id']===(string)$uid && $delivery[0]['book_id']===(string)$book
+        && json_decode($delivery[0]['detail_json'],true)===['operationId'=>$firstApproval['operationId']], 'only the initial approval triggers a delivery');
     $version = $change('review',0);
+    $legacy->exec("UPDATE ay_content SET ucode=0 WHERE id=$book");
+    checkConsole(!$view()['canMessage'],'unassigned work is read only');
+    rejected(404,fn()=>$send($input()+['version'=>$view()['version']]+$message));
     $legacy->exec("UPDATE ay_content SET ucode=777 WHERE id=$book");
     rejected(404,$view);
+    rejected(404,fn()=>$send($input()+$message));
     checkConsole(!$list(),'unassigned scope cannot expose cover');
     rejected(404,fn()=>$comments->submit($actor,'review',$id,$version));
     checkConsole($comments->page($actor,'review',['keyword'=>(string)$book])['total']===0, 'out of scope');
-    checkConsole(!preg_match('/春水桥边|测试书评/u',json_encode($db->query('SELECT * FROM ay_v2_audit_events')->fetchAll(),JSON_UNESCAPED_UNICODE)), 'audit contains no body or nickname');
+    checkConsole((int)$db->query("SELECT COUNT(*) FROM ay_v2_audit_events WHERE object_type='author_notice'")->fetchColumn()===2,
+        'failures and intent entries are not deliveries');
+    checkConsole(!preg_match('/春水桥边|测试书评|合成单发内容/u',json_encode($db->query('SELECT * FROM ay_v2_audit_events')->fetchAll(),JSON_UNESCAPED_UNICODE)), 'audit contains no body or nickname');
     echo "Member support, orders, review/reply moderation and report visibility passed.\n";
 } finally {
+    if (isset($createdReviewer)) $legacy->exec("DELETE FROM ay_member WHERE id=$reviewer AND ucode=$reviewer");
+    $legacy->exec("DELETE FROM ay_author_notice WHERE author_uid=$uid AND (kind='custom' OR book_id=$book)");
     foreach (array_reverse($tables) as $table=>$key) {
         $target = $targets[$table] ?? $id;
         $legacy->exec("DELETE FROM $table WHERE $key=$target");

@@ -15,9 +15,9 @@ final class BookDisplay
 {
     public const PERMISSION = 'books.display.manage';
     private const FLAGS = [
-        'pinned' => ['istop', 'book.top_changed'],
-        'recommended' => ['isrecommend', 'book.recommendation_changed'],
-        'headline' => ['isheadline', 'book.headline_changed'],
+        'pinned' => ['istop', 'book.top_changed', '置顶'],
+        'recommended' => ['isrecommend', 'book.recommendation_changed', '推荐'],
+        'headline' => ['isheadline', 'book.headline_changed', '头条'],
     ];
     private const INTEGER = ['tinyint', 'smallint', 'mediumint', 'int', 'bigint'];
     private const NOT_FOUND = '作品不存在或无权管理。';
@@ -148,11 +148,13 @@ final class BookDisplay
                 $changed = null;
                 if ($fresh) {
                     try {
-                        $changed = $this->write($book, $owner, $flag, (int) $operation['expected_value'], $target);
+                        [$changed, $notice] = $this->write($current, $operation);
                     } catch (PDOException $error) {
                         error_log('admin-v2 book display write unconfirmed ' . (string) $error->getCode());
                         return $this->persistOutcome($current, $operation, 'uncertain', null);
                     }
+                    // Reconciliation observes a flag, not a new delivery. Only the original commit has a receipt.
+                    if ($notice) $this->audit->append($notice->adminEvent($current, $operation['operation_id']));
                 }
                 // Observe a flag only while the book still belongs to the owner recorded at intent time.
                 $observed = $this->book($book, $owner)['flags'][$flag] ?? null;
@@ -281,22 +283,52 @@ final class BookDisplay
         return ['bookId' => $book, 'ownerId' => (string) $row['uid'], 'flags' => $flags];
     }
 
-    private function write(string $book, string $owner, string $flag, int $expected, int $target): bool
+    /** @return array{bool, ?\ShAuthorNoticeReceipt} */
+    private function write(array $current, array $operation): array
     {
         $writer = $this->connection();
-        [$column] = self::FLAGS[$flag];
+        $book = (int) $operation['book_id'];
+        $owner = (string) $operation['owner_id'];
+        $expected = (int) $operation['expected_value'];
+        $target = (int) $operation['target_value'];
+        [$column, , $label] = self::FLAGS[$operation['display_flag']];
         $ownerField = $this->comparison('uid');
         $valueField = $this->comparison($column);
         $statement = $writer->prepare("UPDATE ay_content SET $column=:target WHERE id=:id AND mcode=18 AND $ownerField=:owner AND $valueField=:expected AND $this->editorFilter LIMIT 1");
-        $statement->bindValue(':id', (int) $book, PDO::PARAM_INT);
+        $statement->bindValue(':id', $book, PDO::PARAM_INT);
         $statement->bindValue(':owner', $this->integer('uid') ? (int) $owner : $owner,
             $this->integer('uid') ? PDO::PARAM_INT : PDO::PARAM_STR);
         foreach ([':expected' => $expected, ':target' => $target] as $key => $value) {
             $statement->bindValue($key, $this->integer($column) ? $value : (string) $value,
                 $this->integer($column) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
-        $statement->execute();
-        return $statement->rowCount() === 1;
+        if (!$writer->beginTransaction()) {
+            throw new \RuntimeException('无法开启作品展示写入事务。');
+        }
+        try {
+            $statement->execute();
+            if ($statement->rowCount() !== 1) {
+                return [false, null];
+            }
+            // Snapshot the title while the successful CAS still locks this author's book.
+            $snapshot = $writer->prepare("SELECT uid, title, $column FROM ay_content WHERE id=:id AND mcode=18 AND $this->editorFilter");
+            $snapshot->bindValue(':id', $book, PDO::PARAM_INT);
+            $snapshot->execute();
+            $row = $snapshot->fetch();
+            if (!$row || (string) $row['uid'] !== $owner || self::binary($row[$column]) !== $target) {
+                return [false, null];
+            }
+            $notice = AuthorNotice::send($writer, $current, (int) $owner, 'placement', $operation['operation_id'],
+                ($target === 1 ? '已开启' : '已撤销') . '「' . $label . '」。', $book, (string) $row['title']);
+            if (!$writer->commit()) {
+                throw new \RuntimeException('无法确认作品展示写入已提交。');
+            }
+            return [true, $notice];
+        } finally {
+            if ($writer->inTransaction()) {
+                $writer->rollBack();
+            }
+        }
     }
 
     private function integer(string $column): bool

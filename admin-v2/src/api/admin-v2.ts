@@ -95,6 +95,8 @@ export interface V2AuditEvent {
   actor_type: string
   actor_id: string
   actor_label: string
+  actor_name?: string
+  actor_name_kind?: 'account' | 'nickname'
   actor_roles: string[]
   action: string
   object_type: string

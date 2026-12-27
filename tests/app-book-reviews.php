@@ -11,6 +11,7 @@ $socket = realpath(PHP_SAPI === 'cli' ? ($argv[1] ?? '') : getenv('SHBOOK_REVIEW
 if (!preg_match('~^/tmp/shbook-review-mysql\.[a-zA-Z0-9]+/mysqld\.sock$~D', $socket) || filetype($socket) !== 'socket') {
     throw new RuntimeException('必须指定隔离测试容器的临时 Unix socket');
 }
+putenv('ADMIN_V2_AUDIT_DSN'); // This disposable business fixture must not inherit a site audit connection.
 mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 date_default_timezone_set('Asia/Shanghai');
 $db = new mysqli('localhost', 'root', '', 'book_reviews_test', 0, $socket);
@@ -49,6 +50,7 @@ function apply_review_sql(mysqli $db, string $file): void
 }
 
 define('IS_INDEX', true);
+define('ROOT_PATH', dirname(__DIR__));
 require __DIR__ . '/../api/v1/app/bootstrap.php';
 require __DIR__ . '/../api/v1/app/book_reviews.php';
 
@@ -126,8 +128,9 @@ function review_request(
     return json_decode($raw, true, flags: JSON_THROW_ON_ERROR);
 }
 
-$db->query('create table ay_content (id int unsigned primary key, status char(1), mcode int)');
-$db->query("insert into ay_content values (72,'1',18),(73,'1',18),(74,'0',18),(75,'1',2)");
+$db->query("create table ay_content (id int unsigned primary key, status char(1), mcode int, uid int default 101, title varchar(50) default '夹具作品')");
+$db->query("insert into ay_content (id,status,mcode) values (72,'1',18),(73,'1',18),(74,'0',18),(75,'1',2)");
+apply_review_sql($db, 'author_notice.sql');
 $db->query('create table ay_member (id int unsigned primary key, ucode int unsigned unique, status tinyint,
     username varchar(100), useremail varchar(100), usermobile varchar(32), nickname varchar(100), headpic varchar(250),
     gid int default 0, jinbi int default 0, score int default 0, sign int default 0, validdate varchar(20), mka int, mka_date varchar(50)) default charset=utf8');
@@ -283,6 +286,9 @@ check_review(review_request([], 'participant', $body, method: 'POST')['code'] ==
 $db->query("update ay_member_comment set create_time='2026-01-01' where id=65");
 $public = review_request([], 'participant', $body, method: 'POST');
 check_review($public['code'] === 0 && $public['data']['is_public'] === true, '关闭审核时立即公开');
+$notice = $db->query('select event_key,author_uid,sender_name from ay_author_notice')->fetch_all(MYSQLI_ASSOC);
+check_review(count($notice) === 1 && $notice[0]['event_key'] === 'review:' . $public['data']['id']
+    && (int) $notice[0]['author_uid'] === 101 && $notice[0]['sender_name'] === '乙书友', '只有真实公开主评按令牌身份通知作品作者');
 
 // Test the actual image and persistence, then seed a known answer on the disposable DB
 // to exercise consumption without ever returning the code from the application.
@@ -329,4 +335,5 @@ $hash = app_api_book_review_captcha_hash($threadCaptcha, 'a7tp9', 'participant')
 $db->query("update ay_app_book_review_captcha set code_hash=X'$hash' where uid=4");
 check_review(review_request([], 'participant', ['review_id' => 61, 'text' => '验证后的回复', 'reply_id' => 21,
     'captcha_id' => $threadCaptcha, 'captcha_code' => 'a7TP9'], true, 'POST')['code'] === 0, '回复和引用回复同样可以在 App 验证后发表');
+check_review($db->query('select id from ay_author_notice')->num_rows === 1, '作者自评与读者回复不能增加作者通知');
 echo "PASS: 原生书评索引、头部鉴权、JSON、审核、分页、引用、验证码及共享写入\n";

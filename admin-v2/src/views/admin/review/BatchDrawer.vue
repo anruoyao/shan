@@ -218,9 +218,10 @@
     busy.value = true
     try {
       const items = [...pending.value]
+      const notice = flag.value ? '变更成功的作品会逐本向已绑定的作者发送站内信。' : ''
       if (
         !(await confirmAction(
-          `已逐项核对 ${items.length} 项，确认${name.value}${flag.value ? (target.value ? '开启' : '关闭') : ''}？每项独立提交，已成功的操作不会因后续失败而撤回。`
+          `已逐项核对 ${items.length} 项，确认${name.value}${flag.value ? (target.value ? '开启' : '关闭') : ''}？每项独立提交，已成功的操作不会因后续失败而撤回。${notice}`
         ))
       )
         return

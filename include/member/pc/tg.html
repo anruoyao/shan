@@ -1,50 +1,113 @@
-<html lang="zh-CN">
-
-<head>
-    <meta charset="UTF-8">
-    <link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
-    <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0" name="viewport">
-    <title>通知公告</title>
-    <link rel="stylesheet" type="text/css" href="template/tpl/css/single.css">
-</head>
-
-<body>
-    <div class="hbox">
-        <div class="back" onclick="window.history.go(-1)">
-            <svg t="1777218155256" class="icon" viewBox="0 0 1024 1024" version="1.1" xmlns="http://www.w3.org/2000/svg" p-id="4933" width="26" height="26">
-                <path d="M532.526499 904.817574L139.506311 511.797385 532.526499 118.777197c12.258185-12.258185 12.432147-32.892131-0.187265-45.51052-12.707416-12.707416-32.995485-12.703323-45.511543-0.187265L75.166957 484.739123c-7.120165 7.120165-10.163477 17.065677-8.990768 26.624381-1.500167 9.755178 1.5104 20.010753 8.990768 27.491121l411.660734 411.660734c12.258185 12.258185 32.892131 12.432147 45.511543-0.187265 12.707416-12.707416 12.7023-32.995485 0.187265-45.51052z" p-id="4934"></path>
-            </svg>
+<?php define('AUTHOR_LAYOUT',1);?>
+{include file=../../../include/member/pc/header.html}
+<?php
+global $authorInbox;
+$inbox = $authorInbox;
+$tab = $inbox['tab'];
+$unread = $inbox['unread'];
+$unavailable = !empty($inbox['unavailable']);
+$pending = (int)($inbox['counts'][$tab] ?? 0);
+$actionUrl = sh_inbox_escape(sh_inbox_url($tab, $unread, $inbox['before'], $inbox['after']));
+$csrf = sh_inbox_escape(author_csrf_token());
+$lastDay = '';
+?>
+<section class="inbox" aria-labelledby="inbox-title">
+    <header class="inbox-head">
+        <h1 class="aw-title" id="inbox-title">通知中心</h1>
+        <?php if (!$unavailable && $tab !== 'news'): ?>
+            <?php if ($pending): ?>
+            <form method="post" action="<?php echo $actionUrl;?>">
+                <input type="hidden" name="author_csrf_token" value="<?php echo $csrf;?>">
+                <input type="hidden" name="notice_id" value="<?php echo $inbox['through'];?>">
+                <button class="inbox-link" name="notice_action" value="read_all"><?php echo aw_icon('check');?><?php echo $tab==='all' ? '全部已读' : '本栏已读';?></button>
+            </form>
+            <?php else: ?><span class="inbox-done"><?php echo aw_icon('check');?>没有未读消息</span><?php endif;?>
+        <?php endif;?>
+    </header>
+    <div class="inbox-panel">
+        <nav class="inbox-tabs" aria-label="通知分类">
+        <?php foreach (SH_INBOX_CATEGORIES as $key=>$label):
+            $count = (int)($inbox['counts'][$key] ?? 0); ?>
+            <a href="<?php echo sh_inbox_escape(sh_inbox_url($key));?>"<?php if ($key===$tab):?> aria-current="page"<?php endif;?>>
+                <span><?php echo $label;?><?php if ($count):?><span class="inbox-dot" aria-label="<?php echo $count;?> 条未读"></span><?php endif;?></span>
+            </a>
+        <?php endforeach;?>
+        </nav>
+        <?php if ($tab === 'news'): ?>
+        <article class="inbox-news">
+            <time datetime="2026-09-18">2026 年 9 月 18 日</time>
+            <h2>山海书盟第一届柠檬杯获奖作者公布</h2>
+            <p>本届柠檬杯由山海书盟运营柠檬出资举办，获奖作者获得实体奖品1份。</p>
+            <h3>获奖作者</h3>
+            <dl>
+                <dt>落子的余晖</dt><dd>《人在戒网瘾学校，我看穿了所有人》</dd>
+                <dt>西部风</dt><dd>《断脉封圣》</dd>
+                <dt>北齐千秋几度春</dt><dd>《在历史的角落：不容青史尽成灰》</dd>
+                <dt>许青山</dt><dd>《我的三国从新野开始》</dd>
+                <dt>星夜不朽</dt><dd>《万道狂神》</dd>
+            </dl>
+        </article>
+        <?php elseif ($unavailable): ?>
+        <div class="inbox-empty" role="alert"><?php echo aw_icon('warning');?><h2>消息暂时无法加载</h2>
+            <a class="inbox-link" href="<?php echo $actionUrl;?>">重新加载</a></div>
+        <?php else: ?>
+        <div class="inbox-tools">
+            <span>未读 <strong><?php echo $pending;?></strong></span>
+            <a class="inbox-filter" href="<?php echo sh_inbox_escape(sh_inbox_url($tab, !$unread));?>" aria-label="<?php echo $unread ? '查看全部消息' : '只看未读消息';?>"><span class="inbox-switch<?php if ($unread):?> is-on<?php endif;?>" aria-hidden="true"></span>只看未读</a>
         </div>
-        <div class="tbox">通知公告</div>
+        <?php if (!$inbox['items']): ?>
+        <div class="inbox-empty">
+            <?php echo aw_icon($unread ? 'check' : 'bell');?>
+            <h2><?php echo $unread ? '没有更多未读消息' : '这里暂时没有消息';?></h2>
+            <?php if ($unread || $inbox['before'] || $inbox['after']): ?>
+                <a class="inbox-link" href="<?php echo sh_inbox_escape(sh_inbox_url($tab));?>">查看全部消息</a>
+            <?php else: ?>
+                <p><?php echo ['all'=>'收到编辑来信、结算单或读者互动后，会在这里提醒你。','editor'=>'签约回复、推荐位变更和编辑发来的站内信会出现在这里。','reader'=>'读者投票、打赏、催更或发表评论时，会在这里提醒你。','royalty'=>'收到正式稿费结算单后，会在这里提醒你。'][$tab];?></p>
+            <?php endif;?>
+        </div>
+        <?php endif;?>
+        <?php foreach ($inbox['items'] as $item):
+            $day = substr($item['created_at'], 0, 10);
+            $id = (int)$item['id'];
+            $new = $item['read_at'] === null;
+            [$group, $kind, $icon] = SH_INBOX_KINDS[$item['kind']] ?? ['editor','站内信','bell'];
+            $target = sh_inbox_target($item);
+            $letter = $group==='editor' && $item['kind']!=='placement';
+            if ($lastDay!==$day): $lastDay = $day; ?>
+            <h2 class="inbox-date"><time datetime="<?php echo $day;?>"><?php echo substr($day,0,4).' 年 '.(int)substr($day,5,2).' 月 '.(int)substr($day,8,2).' 日';?></time></h2>
+            <?php endif;?>
+            <article class="inbox-entry inbox-<?php echo $group;?><?php if ($new):?> is-unread<?php endif;?>" id="notice-<?php echo $id;?>">
+                <span class="inbox-stamp"><?php echo aw_icon($icon);?><?php if ($new):?><span class="inbox-dot" aria-label="未读"></span><?php endif;?></span>
+                <div class="inbox-text">
+                    <header class="inbox-meta">
+                        <h3><bdi><?php echo sh_inbox_escape($item['sender_name']);?></bdi></h3>
+                        <span class="inbox-label"><?php echo $kind;?></span>
+                        <time datetime="<?php echo str_replace(' ', 'T', $item['created_at']);?>+08:00"><?php echo substr($item['created_at'], 11, 5);?></time>
+                    </header>
+                    <?php if ($item['book_title']!==''): ?><p class="inbox-book">《<?php echo sh_inbox_escape($item['book_title']);?>》</p><?php endif;?>
+                    <p class="inbox-body<?php if ($letter):?> inbox-letter<?php endif;?>"><?php echo sh_inbox_escape($item['body']);?></p>
+                    <?php if ($target || $new): ?>
+                    <form class="inbox-actions" method="post" action="<?php echo $actionUrl;?>">
+                        <input type="hidden" name="author_csrf_token" value="<?php echo $csrf;?>">
+                        <input type="hidden" name="notice_id" value="<?php echo $id;?>">
+                        <?php if ($target): ?>
+                            <button class="inbox-link" name="notice_action" value="open"><?php echo $target[0];?><?php echo aw_icon('arrow');?></button>
+                        <?php endif;?>
+                        <?php if ($new): ?>
+                            <button class="inbox-link inbox-mark" name="notice_action" value="read"><?php echo aw_icon('check');?>标为已读</button>
+                        <?php endif;?>
+                    </form>
+                    <?php endif;?>
+                </div>
+            </article>
+        <?php endforeach;?>
+        <?php if ($inbox['older'] || $inbox['newer']): ?>
+        <nav class="inbox-pages" aria-label="通知分页">
+            <?php if ($inbox['newer']): ?><a class="inbox-link" href="<?php echo sh_inbox_escape(sh_inbox_url($tab, $unread, 0, $inbox['newer']));?>">上一页</a><?php endif;?>
+            <?php if ($inbox['older']): ?><a class="inbox-link" href="<?php echo sh_inbox_escape(sh_inbox_url($tab, $unread, $inbox['older']));?>">下一页</a><?php endif;?>
+        </nav>
+        <?php endif;?>
+        <?php endif;?>
     </div>
-    <div id="root">
-        <main class="container___38LFz">
-            <article class="article___2IpnO">
-                <div class="editorGroupList___1EdqL male___2NlAP">
-
-
-
-
-
-                    
-                    <div class="editorGroup___U_H3S">
-                        <h2 class="name___qhh_l">2026.9.18   山海书盟第一届柠檬杯获奖作者公布</h2>
-                        <ul class="novelList___1_Rin">
-                            <li class="novelItem___ZU77c">
-                                
-                                </a>
-                            </li>
-                        </ul>
-                        <p class="desc___3-0Pr">
-                            本届柠檬杯由山海书盟运营柠檬出资举办，获奖作者获得实体奖品1份。
-<br>获奖作者：
-<br>落子的余晖，代表作《人在戒网瘾学校，我看穿了所有人》
-<br>西部风，代表作《断脉封圣》
-<br>北齐千秋几度春，代表作《在历史的角落：不容青史尽成灰》
-<br>许青山，代表作《我的三国从新野开始》
-<br>星夜不朽，代表作《万道狂神》
-                        </p>
-                        <ol>
-                            
-                            </li>
-                        </ol>
+</section>
+{include file=../../../include/member/pc/footer.html}

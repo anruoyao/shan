@@ -8,8 +8,8 @@ if (PHP_SAPI !== 'cli') exit(1);
 
 const CASES = [
     'personal-settings', 'legacy-identity', 'unified-identity', 'editorial', 'manuscripts', 'editorial-tools',
-    'club-desk', 'protected-books', 'contract-desk', 'member-desk', 'member-tools',
-    'catalog', 'cms-tools', 'media', 'audit-desk', 'reader-insights', 'native-pulse',
+    'club-desk', 'protected-books', 'contract-desk', 'member-desk', 'member-tools', 'author-inbox',
+    'catalog', 'cms-tools', 'media', 'audit-desk', 'audit-actors', 'reader-insights', 'native-pulse',
 ];
 const DUAL_ROLE = ['manuscripts', 'contract-desk'];
 

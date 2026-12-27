@@ -33,6 +33,14 @@ $data = ['locked'=>false,'book_id'=>11,'chapter_id'=>12,'content'=>'仅测试正
 checkConsole(!ShanNativePulse::issue('chapter',$data,$now), 'opt in required');
 $_SERVER['HTTP_X_SHAN_ACTIVITY'] = '1';
 checkConsole(!ShanNativePulse::issue('chapter',['locked'=>true]+$data,$now) && !ShanNativePulse::issue('pay/status',$data,$now), 'locked or not reading');
+checkConsole(!ShanNativePulse::issue('chapter',['tip'=>'需订阅']+$data,$now)
+    && !ShanNativePulse::issue('chapter',['content'=>'<p> </p>']+$data,$now), 'no paywall or blank body');
+$ping = ShanNativePulse::issue('ping',['name'=>'shbook-app-api'],$now);
+$_SERVER['HTTP_X_SHAN_VISITOR']=$ping['X-Shan-Visitor'];
+$_SERVER['REQUEST_METHOD']='POST';
+checkConsole(!ShanNativePulse::receive(['view'=>$ping['X-Shan-View'],'seq'=>1,'seconds'=>30],$now,$pulse), 'browse cannot earn reading time');
+$_SERVER['REQUEST_METHOD']='GET';
+unset($_SERVER['HTTP_X_SHAN_VISITOR']);
 $proof = ShanNativePulse::issue('chapter',$data,$now);
 checkConsole(isset($proof['X-Shan-Visitor'], $proof['X-Shan-View']) && !(int)$db->query('SELECT COUNT(*) FROM ay_v2_pulse_hours')->fetchColumn(), 'issued response is not a hit');
 $_SERVER['REQUEST_METHOD'] = 'POST';

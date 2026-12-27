@@ -15,7 +15,8 @@
     <link rel="stylesheet" type="text/css" href="include/member/css/auth.css?v=20261201b" />
     <?php if($isAuthPopup):?><link rel="stylesheet" type="text/css" href="template/tpl/css/auth-modal.css?v=20261218" /><?php endif;?>
     <?php if($isFlatLayout):?>
-    <link rel="stylesheet" type="text/css" href="include/member/css/author.css?v=20261217-2dd2b4d" />
+    <link rel="stylesheet" type="text/css" href="include/member/css/author.css?v=20261227-inbox" />
+    <?php if(($GLOBALS['my'] ?? '')==='tg'):?><link rel="stylesheet" href="include/member/css/inbox.css?v=20261227" /><?php endif;?>
     <?php endif;?>
     <?php if($isMemberLayout || defined('READER_SUBSCRIPTION_LAYOUT')):?>
     <link rel="stylesheet" type="text/css" href="include/member/css/reader-pc.css?v=20261217-2dd2b4d" />

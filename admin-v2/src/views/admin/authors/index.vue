@@ -187,6 +187,7 @@
 
     <AuthorProfile
       v-if="inspecting"
+      :key="inspecting"
       :code="inspecting"
       :stages="stages"
       @closed="inspecting = ''"

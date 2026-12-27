@@ -77,6 +77,7 @@ function sh_reader_tip_mutate($dsql, $user, $bookId, $coins, $requestId, $web = 
     try {
         $debited = $dsql->amd("update ay_member set jinbi=jinbi-$coins where id=$memberId and ucode=$ucode and status=1 and jinbi>=$coins limit 1");
         $recorded = $debited && $dsql->amd("insert into ay_reader_tip_event (ucode,request_id,payload_hash,book_id,author_uid,coins,coin_rate,gross_fen,author_fen,created_at) values ($ucode,'$requestId','$hash',$bookId,$authorUid,$coins,'$rate',$gross,$author,'$created')");
+        if ($recorded) $notice = sh_score_ticket_notify($dsql, 'tip', $bookId, $ucode, $requestId, $coins, $authorUid);
     } catch (Throwable $error) {
         sh_score_ticket_rollback($dsql, $transaction);
         sh_reader_tip_fail(503, '打赏暂时失败，请重试', $web);
@@ -89,6 +90,7 @@ function sh_reader_tip_mutate($dsql, $user, $bookId, $coins, $requestId, $web = 
         sh_reader_tip_fail(503, '打赏暂时失败，请重试', $web);
     }
     sh_score_ticket_commit($dsql, $transaction);
+    $notice?->auditReader($dsql, $web);
     sh_score_ticket_ok(sh_score_ticket_result($dsql, $ucode, $bookId, array('action' => 'tip', 'coins' => $coins)), '打赏成功', $web);
 }
 

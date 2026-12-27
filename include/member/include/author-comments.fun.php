@@ -29,7 +29,7 @@ function author_comments_source($uid, $bookId, $type)
         'member' => 'm.ucode=c.uid');
 }
 
-function author_comments_data($dsql, $uid, $bookId, $type, $requestedPage = 1)
+function author_comments_data($dsql, $uid, $bookId, $type, $requestedPage = 1, $focusId = 0)
 {
     $source = author_comments_source($uid, $bookId, $type);
     $where = $source['where'];
@@ -37,7 +37,11 @@ function author_comments_data($dsql, $uid, $bookId, $type, $requestedPage = 1)
         $where .= ' and ' . $source['visible'];
     }
     $from = $source['table'] . ' c ' . $source['join'];
-    $count = $dsql->one("select count(*) as total from $from where $where", 1);
+    // A link from the inbox can outlive page one. Locate it within the same owned, visible set.
+    $focusId = author_object_id($focusId);
+    $position = $focusId ? ",count(case when c.id>$focusId then 1 end) as newer,max(c.id=$focusId) as matched" : '';
+    $count = $dsql->one("select count(*) as total$position from $from where $where", 1);
+    if (!empty($count['matched'])) $requestedPage = 1 + intdiv((int)$count['newer'], 20);
     $total = (int) ($count['total'] ?? 0);
     $pages = max(1, (int) ceil($total / 20));
     $current = min(max(1, author_object_id($requestedPage)), $pages);
@@ -46,7 +50,8 @@ function author_comments_data($dsql, $uid, $bookId, $type, $requestedPage = 1)
         (select count(*) from " . $source['reply'] . " r where r.id=c.id and r.status=1) as replies
         from $from left join ay_member m on " . $source['member'] . "
         where $where order by c.id desc limit $offset,20", 1);
-    return array('type' => $type, 'total' => $total, 'current' => $current, 'pages' => $pages, 'rows' => $rows);
+    return array('type' => $type, 'total' => $total, 'current' => $current, 'pages' => $pages, 'rows' => $rows,
+        'missingFocus' => $focusId && !in_array($focusId, array_map('intval',array_column($rows,'id')), true));
 }
 
 function author_comments_mutate($dsql, $uid, $bookId, $type, $input)
@@ -111,5 +116,5 @@ function author_comments_page($dsql, $uid, $bookId)
         }
         sh_site_notice_success($message, author_book_url('yc_comments', $bookId) . '&type=' . $type, 1);
     }
-    return author_comments_data($dsql, $uid, $bookId, $type, $_GET['comment_page'] ?? 1);
+    return author_comments_data($dsql, $uid, $bookId, $type, $_GET['comment_page'] ?? 1, $_GET['focus'] ?? 0);
 }

@@ -346,9 +346,11 @@
                 : {}
     busy.value = true
     try {
+      const notice =
+        action === 'add' && d.book.uid > 4 ? '新增成功后，系统会通过站内信通知作者。' : ''
       if (
         !(await confirmAction(
-          `《${d.book.title}》 · 作者 ${d.book.uid} · ${d.period}：${texts[action]}？`,
+          `《${d.book.title}》 · 作者 ${d.book.uid} · ${d.period}：${texts[action]}？${notice}`,
           '复核稿费'
         ))
       )

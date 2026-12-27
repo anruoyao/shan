@@ -1,5 +1,17 @@
 # 数据库升级
 
+## 作者通知中心与 V2 站内信（030）
+
+只通知新事件，不回填历史数据。不改变旧后台的操作和发信逻辑。部署前暂停相关写入，备份两库、旧程序及静态资源；不要重跑下方的历史发布流程。
+
+1. **站点业务库**先执行 [author_notice.sql](sql/author_notice.sql)，核实 `ay_author_notice` 为 InnoDB、utf8mb4，`event_key` 唯一，收件人是会员 `ucode`，不是会员记录 `id`。已有同名表先比对结构。**独立 V2 库**在完整 029 之上执行 [030_author_messages.sql](../admin-v2-api/database/030_author_messages.sql)，核对 `authors.message`（共 97 个权限码）。两份 SQL 可重复执行，不可混库。
+2. **最小增量授权**：站点作者页对通知表需要 SELECT、UPDATE (`read_at`)，Web/App 互动写入需要 INSERT。V2 的 `CONTRACTS`、`EDITORIAL`、`LEGACY_BOOK_WRITE`、`ROYALTIES`、`MEMBERS` 各业务写身份只需对通知表追加 INSERT，能看见相应表元数据；三标记写身份还须读取 `ay_content.title`。不为 V2 授通知正文读取、修改或删除权。复核 MEMBERS 已具备作者档案、作品范围读取；书评首次公开的写身份须能按 `ay_member_comment` 的 `id/contentid/uid/pid/puid/status/comment`、`ay_content` 的 `id/mcode/status/uid/title`、`ay_member` 的 `id/ucode/status/nickname/username/useremail/usermobile` 做作者和公开昵称核验。禁止把这些字段返回前端或写入日志。站点须保留相应读取权。
+3. **全站审计**：不增加审计表或迁移。确认 Web 与 App PHP 进程都已注入独立的 `ADMIN_V2_AUDIT_DSN`、`ADMIN_V2_AUDIT_DB_USER`、`ADMIN_V2_AUDIT_DB_PASSWORD`，复用现有受限审计身份，能加载 [审计写入器](../admin-v2-api/src/Audit.php) 与 [通知回执](../include/author-notice-audit.php)。确认站点未开启请求结束才提交的全局事务；读者事件只在已确认提交后尽力记账。监测「作者通知审计未确认」并按通知编号核查，切勿让读者重复投票、扣款或评论。
+4. **按整组发布**：先部署共用 PHP 辅助和业务写入、作者工作台的控制器/模板/CSS 及 Web/App 互动入口，再同步切换 V2 API 和新前端构建；更新模板编译缓存及 PHP 缓存，禁用私有页缓存。旧前端没有签约 `message` 字段，会被新版 API 拒绝。核对[验收路径](../后台V2功能交付与验收清单.md#作者通知中心与站内信030)。
+5. **异常与退版**：按原操作号核对业务和消息（`event_key` 为 `v2:` 加操作号），不重复发信、签约或开单。签约、推荐、自定义信与业务用同一业务库事务；正式单先暂存消息再写原账，若 `ay_gf` 为 MyISAM，宕机或提交异常要人工对单，不能承诺跨引擎或跨库原子性。投票和打赏在通知表就绪后与事件同事务；评论旧表可能非事务，投递失败只记错误，不要求读者重发。监测 PHP 错误和 V2 未决操作。退版先停新写、核清未决项，配套退回程序、模板、资源并刷新缓存，保留通知表、权限码、账单与审计历史，按需撤销新增运行授权，不能用删表退版。
+
+退版后分别执行[业务库保留式核对](sql/author_notice_rollback.sql)、[V2 库保留式核对](../admin-v2-api/database/rollback/030_author_messages.sql)。仅统计，不删除投递记录、操作号或权限。审核通过的书评按 `review:主评编号` 去重，直接互动按原事件键去重，不按 `v2:` 操作号猜测是否送达。
+
 ## 2026-12-27 后台统一账号修订（New 已上线）
 
 **登录请以本节为准，替代 13:38 版本的手工绑定流程。** 北京时间 15:42:49，`7a172ba71142cbc350dba0cc9115f1be3b8cfa04` 已切换。打开 [V2 登录页](https://shbook.top/admin-v2/#/auth/login) 输入原管理员账号密码，或从[原后台](https://shbook.top/admin.php)首页进入。首次使用自动分配审计编号，无须另开账号。不要收藏一次性回跳地址。旧独立密码及其令牌不再接受；人员、密码、角色、区域仍在原后台管理。详见[统一登录说明](../admin-v2-api/RUNBOOK.md#双端开通与撤销)。

@@ -82,6 +82,7 @@
           <span aria-hidden="true">→</span>
           {{ flagText(pendingChange.value) }}。确认后只提交这一个标记。
         </p>
+        <p v-if="Number(pendingChange.ownerId) > 4">变更成功后，系统会通过站内信通知作者。</p>
         <div class="display-confirm__actions">
           <ElButton :disabled="writeBusy" @click="pendingChange = undefined">取消</ElButton>
           <ElButton

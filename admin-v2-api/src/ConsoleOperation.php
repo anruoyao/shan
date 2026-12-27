@@ -121,6 +121,7 @@ final class ConsoleOperation
         $event = ['actor_type'=>'admin', 'actor_id'=>(string) $actor['id'], 'actor_label'=>$actor['display_name'],
             'actor_roles'=>array_column($this->rbac->rolesFor((int) $actor['id']), 'code'), 'object_type'=>$type,
             'object_id'=>$id, 'book_id'=>$bookId, 'detail'=>['operationId'=>$op]];
+        if ($action === 'author.message.sent') $event['author_id'] = $id;
         $this->db->beginTransaction();
         try {
             self::query($this->db, 'INSERT INTO ay_v2_operations(operation_id,actor,action,object_type,object_id,book_id,created_at)
@@ -168,8 +169,12 @@ final class ConsoleOperation
             }
             $state = $rejected ? 'failed' : 'success';
             self::query($this->db, 'UPDATE ay_v2_operations SET state=?,completed_at=UTC_TIMESTAMP(6) WHERE operation_id=?', [$state,$op]);
+            // A manual send is itself the operation. Automatic deliveries accompany the business event.
+            $delivery = !$rejected && isset($change['notice']) ? $change['notice']->adminEvent($current, $op) : null;
+            if ($delivery && $delivery['action'] === $action) $event = $delivery + $event;
             $this->audit->append($event + ['action'=>$action,'result'=>$state,
                 'description'=>$rejected ? '拒绝执行，状态码 ' . $rejected->status : '管理操作已提交。']);
+            if ($delivery && $delivery['action'] !== $action) $this->audit->append($delivery);
             $this->db->commit();
             $outcome['state'] = $state;
         } catch (Throwable $e) {

@@ -11,7 +11,7 @@ require_once dirname(__DIR__, 2) . '/include/chapter-publish.fun.php';
 /** Editorial queue, plain-text proofing and publication. Never expose raw HTML. */
 final class Editorial
 {
-    private const ZONES = ['bjlj','rdjx','hrlz','qljz'];
+    private const ZONES = ['bjlj'=>'编辑力荐','rdjx'=>'热读精选','hrlz'=>'火热连载','qljz'=>'潜力佳作'];
 
     public function __construct(private PDO $reader, private Rbac $rbac, private Op $operations)
     {
@@ -301,13 +301,25 @@ final class Editorial
                     $fields = ['status'];
                 }
                 $after = $this->load($pdo, $current, $book, $chapter, $permission);
-                $safe = array_flip(['status','sorting','first_published_at','app_channel','scode',...self::ZONES]);
+                if ($action === 'promote') {
+                    $placements = [];
+                    foreach ($fields as $field) {
+                        if ((string) $after[$field] !== (string) $input['changes'][$field]) {
+                            throw new HttpException(409, '专区设置未生效，请刷新后再试。');
+                        }
+                        $placements[] = ((int) $after[$field] === 1 ? '已开启' : '已撤销') . '「' . self::ZONES[$field] . '」';
+                    }
+                    $notice = AuthorNotice::send($pdo, $current, (int) $row['uid'], 'placement', $input['operationId'],
+                        implode('，', $placements) . '。', $book, (string) $row['title']);
+                }
+                $safe = array_flip(['status','sorting','first_published_at','app_channel','scode',...array_keys(self::ZONES)]);
                 if (!$chapter && $row['zt'] && in_array($action,['approve','withdraw'],true)) {
                     BookPlacement::publishIndex($pdo,$row,$action==='approve');
                     $fields[]='topic_index';
                 }
                 $pdo->commit();
-                return ['before'=>array_intersect_key($row,$safe), 'after'=>array_intersect_key($after,$safe)+['fields'=>$fields]];
+                return ['notice'=>$notice ?? null, 'before'=>array_intersect_key($row,$safe),
+                    'after'=>array_intersect_key($after,$safe)+['fields'=>$fields]];
             });
     }
 
@@ -351,7 +363,7 @@ final class Editorial
         }
         $limits = $chapter ? ['xtitle'=>255,'sorting'=>0,'body'=>48000]
             : ['title'=>255,'subtitle'=>100,'author'=>30,'keywords'=>200,'sorting'=>0,'cover'=>100,'scode'=>0,'body'=>4000,'description'=>500];
-        if (array_diff(array_keys($changes), $promote ? self::ZONES : array_keys($limits))) {
+        if (array_diff(array_keys($changes), array_keys($promote ? self::ZONES : $limits))) {
             throw new HttpException(422, '存在不允许修改的字段。');
         }
         $values = [];

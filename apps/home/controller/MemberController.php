@@ -1457,16 +1457,16 @@ class MemberController extends Controller
 
     public function tg()
     {
-        global $pay_ready;
-        $uid=session('pboot_ucode');
-        if (!$uid) {
+        global $dsql,$authorInbox;
+        header('Cache-Control: private, no-store');
+        $uid=author_object_id(session('pboot_ucode'));
+        $id=author_object_id(session('pboot_uid'));
+        if (!$uid || !$id || !$dsql->one("SELECT id FROM ay_member WHERE id=$id AND ucode=$uid AND status=1 LIMIT 1",1)) {
             $this->readerLoginRequired();
+            return;
         }
-        if(!strstr($pay_ready,'6'.''.''.''.'9'.'7c'.'od'.'e'.'.'.'co'.'m')){
-            $x='暂未'.''.'开'.'启'.'VI'.'P等级和'.'充'.'值'.'提'.'现'.'功能'."<br".">";
-            $url=pbcode('member','ucenter','','all');
-            error($x,$url,3);
-        }
+        require_once ROOT_PATH . '/include/member/include/author-inbox.fun.php';
+        $authorInbox=sh_inbox_page($dsql,$uid);
         $this->tpl(__FUNCTION__);
     }
 
@@ -1915,7 +1915,7 @@ class MemberController extends Controller
     {
         $template=$tpl.'.html';
         // 作者中心已改版为响应式工作台，移动端同样使用 PC 模板，避免刷新后回退到旧版 WAP 页面
-        $authorTpls=array('ucenter','yc','yc_add','yc_edit','yc_chapter','yc_comments','yc_gf','yc_info','info','author_level','gf','sign','contracts','drafts');
+        $authorTpls=array('ucenter','yc','yc_add','yc_edit','yc_chapter','yc_comments','yc_gf','yc_info','info','author_level','gf','sign','contracts','drafts','tg');
         $tplName=basename($template,'.html');
         if($tplName !== 'login-dialog' && is_mobile() && ($forceWap || !in_array($tplName,$authorTpls,true))){
             $pw='wap';

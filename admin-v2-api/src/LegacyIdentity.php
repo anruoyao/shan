@@ -280,6 +280,7 @@ final class LegacyIdentity
             'royalties.read','analytics.books.read','books.topics.manage','chapters.schedule',
             'books.tags','books.retire','chapters.retire' => $sort,
             'authors.read' => $sort || isset($level['/Member/author']),
+            'authors.message' => $sort, // Only a book editor, not a read-only author directory account.
             'books.app.manage' => $sort && isset($level['/Content/mod']),
             'authors.status.manage' => isset($level['/Member/mod']),
             'authors.review' => isset($level['/Member/author']),

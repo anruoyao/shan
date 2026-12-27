@@ -90,10 +90,10 @@ $hasPayKa=!empty($pay_ka);
 <div class="aw-notice-rows aw-section">
     <a class="aw-notice-row" href="<?php echo pbcode('member','tg');?>">
         <span class="aw-notice-row__icon"><?php echo aw_icon('bell');?></span>
-        <span class="aw-notice-row__body"><strong>通知</strong><em>签约、审核与系统消息</em></span>
+        <span class="aw-notice-row__body"><strong>通知中心<?php echo sh_inbox_badge($dsql,(int)$uid);?></strong><em>编辑来信、稿费与读者互动</em></span>
         <?php echo aw_icon('arrow');?>
     </a>
-    <a class="aw-notice-row" href="<?php echo pbcode('member','tg');?>">
+    <a class="aw-notice-row" href="<?php echo sh_inbox_escape(sh_inbox_url('news'));?>">
         <span class="aw-notice-row__icon"><?php echo aw_icon('comment');?></span>
         <span class="aw-notice-row__body"><strong>公告</strong><em>平台公告与创作活动</em></span>
         <?php echo aw_icon('arrow');?>

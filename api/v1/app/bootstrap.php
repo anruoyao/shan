@@ -34,13 +34,20 @@ function app_api_json($code, $msg = '', $data = null)
     exit;
 }
 
-function app_api_ok($data = null, $msg = 'ok')
+function app_api_ok($data = null, $msg = 'ok', $visibleChapter = null)
 {
     if (is_array($data) && !headers_sent() && ($_SERVER['HTTP_X_SHAN_ACTIVITY'] ?? '') === '1'
         && getenv('SH_PULSE_APP_ENABLED') === '1') {
         try {
             require_once __DIR__ . '/activity.php';
-            foreach (ShanNativePulse::issue(app_api_route(), $data, time()) as $key => $value) {
+            $route = app_api_route();
+            // The native reader also loads the paragraph summary for an already cached
+            // chapter. Use the same authorized server payload; never return its text here.
+            $summary = $route === 'chapter/paragraph-comments' && is_array($visibleChapter);
+            $headers = $summary ? ShanNativePulse::issue('chapter', $visibleChapter, time())
+                : ShanNativePulse::issue($route, $data, time());
+            if ($headers) header('Cache-Control: private, no-store');
+            foreach ($headers as $key => $value) {
                 header($key . ': ' . $value);
             }
         } catch (Throwable $ignored) {

@@ -48,7 +48,7 @@ $id=$user['id'];
 checkConsole($id>3 && $user['username']==='local_test_1' && !$rbac->isSuperAdmin($id),'no username-based merge with the local superuser');
 checkConsole($db->query("SELECT password_hash FROM ay_v2_users WHERE id=$id")->fetchColumn()==='!'
     && !$db->query("SELECT COUNT(*) FROM ay_v2_user_roles WHERE user_id=$id")->fetchColumn(),'no secondary credential or persistent role');
-checkConsole($rbac->allows($id,'books.review') && !$rbac->allows($id,'contracts.manage') && !$rbac->allows($id,'accounts.read')
+checkConsole($rbac->allows($id,'books.review') && $rbac->allows($id,'authors.message') && !$rbac->allows($id,'contracts.manage') && !$rbac->allows($id,'accounts.read')
     && !$rbac->allows($id,'audit.site.read') && !$rbac->allows($id,'analytics.readers.read') && !$rbac->allows($id,'royalties.ledger.manage'),'role boundaries');
 checkConsole((new LegacyReadModel($legacy,$rbac))->books($user,1,20,'')['total']===2,'area and editor scope');
 rejected(403,fn()=>$auth->updateSettings($user,['action'=>'password']));
@@ -58,7 +58,8 @@ $db->beginTransaction();
 rejected(403,fn()=>$rbac->lockActiveWriteActor($user,'books.review'));
 $db->rollBack();
 $user=$auth->authenticate();
-checkConsole($user['username']==='renamed' && $rbac->allows($id,'contracts.manage') && !$rbac->allows($id,'books.review'),'live name and role');
+checkConsole($user['username']==='renamed' && $rbac->allows($id,'contracts.manage') && !$rbac->allows($id,'books.review')
+    && !$rbac->allows($id,'authors.message'),'live name and role');
 $issue(9,'9173'); $_SERVER['HTTP_AUTHORIZATION']=$identity->exchange($rbac)['token'];
 checkConsole($auth->authenticate()['id']===$id,'repeat login keeps original audit ID');
 $legacy->exec('UPDATE ay_user SET status=0 WHERE id=9');

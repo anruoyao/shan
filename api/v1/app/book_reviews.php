@@ -253,7 +253,7 @@ function app_api_book_review_save(array $user, array $input, bool $reply, string
         ? app_api_book_review_id($input['reply_id'], '回复 ID 无效', 2147483647) : 0;
     $status = app_api_book_review_config_off(app_api_site_config('comment_verify', '1')) ? 1 : 0;
     $hex = bin2hex(app_api_book_review_storage($input['text'] ?? null, $reply ? 255 : 360));
-    return app_api_book_review_locked($viewer, static function () use ($dsql, $viewer, $code, $status, $token, $reply, $quote, $target, $input, $hex, $key): array {
+    $saved = app_api_book_review_locked($viewer, static function () use ($dsql, $viewer, $code, $status, $token, $reply, $quote, $target, $input, $hex, $key): array {
         // The cooldown also sees recent web rows for this account, including pending ones.
         $bookScope = APP_BOOK_REVIEW_BOOK;
         $member = "inner join ay_member m on m.id=$viewer and m.ucode=$code and m.status=1";
@@ -295,6 +295,11 @@ function app_api_book_review_save(array $user, array $input, bool $reply, string
         }
         return ['id' => $id, $key => $target, 'is_public' => $status === 1];
     });
+    if (!$reply && $saved['is_public']) {
+        require_once dirname(__DIR__, 3) . '/include/author-comment-notice.fun.php';
+        sh_author_notice_review($dsql, $saved['id'], $target, $viewer, $code)?->auditReader($dsql, false);
+    }
+    return $saved;
 }
 
 function app_api_book_review_private_headers(): void

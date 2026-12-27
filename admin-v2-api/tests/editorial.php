@@ -11,6 +11,7 @@ checkConsole(ConsoleOperation::ready('EDITORIAL'), 'opt into a separate EDITORIA
 $id = random_int(80000000,90000000);
 $xid = $id+1;
 checkConsole(!$legacy->query("SELECT 1 FROM ay_article WHERE xid=$xid OR id=$id")->fetchColumn()
+    && !$legacy->query("SELECT 1 FROM ay_author_notice WHERE book_id=$id")->fetchColumn()
     && !$legacy->query("SELECT 1 FROM ay_member_add_update WHERE xid=$xid")->fetchColumn(), 'reserved fixture IDs');
 $request = static function (string $action, int $child=0, array $changes=[]) use ($super,$id,$edit): array {
     return ['operationId'=>bin2hex(random_bytes(16)), 'action'=>$action, 'changes'=>$changes,'confirm'=>true,
@@ -20,7 +21,8 @@ $commit = static function (array $payload, int $child=0) use ($super,$id,$edit,$
     $result = $edit->submit($super,$id,$child,$payload);
     checkConsole($result['state']==='success' && $ops->status($super,$result['operationId'])['state']==='success', $payload['action']);
 };
-fixtureRow($legacy, 'ay_content',['id'=>$id,'title'=>'海棠','author'=>'山河','ucode'=>9013,'acode'=>'cn','status'=>2,'mcode'=>18]);
+fixtureRow($legacy, 'ay_content',['id'=>$id,'title'=>'海棠','author'=>'山河','uid'=>701013,'ucode'=>9013,'acode'=>'cn','status'=>2,'mcode'=>18,
+    'bjlj'=>0,'rdjx'=>0,'hrlz'=>0,'qljz'=>0]);
 try {
     fixtureRow($legacy, 'ay_article',['xid'=>$xid,'id'=>$id,'xtitle'=>'序章','content'=>'<p>一行文字</p>','status'=>2]);
     $before = $request('approve');
@@ -30,10 +32,42 @@ try {
     rejected(409,fn()=>$edit->submit($super,$id,0,$save));
     rejected(409,fn()=>$edit->submit($super,$id,0,$before));
     rejected(422,fn()=>$edit->submit($super,$id,0,$request('edit',0,['ucode'=>10])));
-    $commit($request('promote',0,['hrlz'=>1,'qljz'=>1]));
+    $promote = $request('promote',0,['hrlz'=>1,'qljz'=>1]);
+    $commit($promote);
+    rejected(409,fn()=>$edit->submit($super,$id,0,$promote));
+    rejected(422,fn()=>$edit->submit($super,$id,0,$request('promote',0,['hrlz'=>1])));
+    $mixed = $request('promote',0,['bjlj'=>1,'rdjx'=>1,'hrlz'=>0,'qljz'=>1]);
+    $commit($mixed);
+    $single = $request('promote',0,['rdjx'=>0]);
+    $commit($single);
+    $legacy->exec("UPDATE ay_content SET uid=4 WHERE id=$id");
+    $commit($request('promote',0,['bjlj'=>0]));
+    $legacy->exec("UPDATE ay_content SET uid=701013 WHERE id=$id");
     $commit($request('approve'));
     $book = $edit->detail($super,$id,0);
     checkConsole($book['title']==='春山海棠' && $book['status']===1 && $book['qljz']===1, 'book edits');
+    $notices = $legacy->query("SELECT author_uid,kind,book_title,sender_name,body,event_key FROM ay_author_notice WHERE book_id=$id ORDER BY id")->fetchAll();
+    checkConsole(count($notices)===3,'one notice per promotion; no notices for other edits, replays, unchanged values or reserved authors');
+    foreach ([$promote,$mixed,$single] as $i=>$payload) {
+        $notice = $notices[$i];
+        checkConsole((int)$notice['author_uid']===701013 && $notice['kind']==='placement' && $notice['book_title']==='春山海棠'
+            && $notice['sender_name']==='local_test_1' && $notice['event_key']==='v2:'.$payload['operationId'], 'promotion notice recipient and snapshot');
+    }
+    checkConsole(array_column($notices,'body')===[
+        '已开启「火热连载」，已开启「潜力佳作」。',
+        '已开启「编辑力荐」，已开启「热读精选」，已撤销「火热连载」。',
+        '已撤销「热读精选」。',
+    ],'only changed zones are listed, with their applied direction');
+    $collision = $request('promote',0,['qljz'=>0]);
+    fixtureRow($legacy,'ay_author_notice',['author_uid'=>701013,'book_id'=>$id,'kind'=>'placement','sender_name'=>'fixture',
+        'body'=>'已存在的测试通知','event_key'=>'v2:'.$collision['operationId']]);
+    rejected(503,fn()=>$edit->submit($super,$id,0,$collision));
+    checkConsole($edit->detail($super,$id,0)['qljz']===1 && $ops->status($super,$collision['operationId'])['state']==='failed',
+        'notice insert failure rolls back promotion and fails the operation');
+    $delivered=$db->query("SELECT detail_json FROM ay_v2_audit_events WHERE action='author.notice.placement'
+        AND author_id='701013' AND book_id='$id' AND result='success' ORDER BY id")->fetchAll(PDO::FETCH_COLUMN);
+    checkConsole(array_map(fn($json)=>json_decode($json,true)['operationId'],$delivered)===array_column([$promote,$mixed,$single],'operationId'),
+        'one receipt per promotion, no receipt for duplicate, reserved author or failed insert');
     $legacy->exec("UPDATE ay_content SET zt=',21,' WHERE id=$id");
     rejected(409,fn()=>$edit->submit($super,$id,0,$request('withdraw')));
     $db->exec("INSERT INTO ay_v2_role_permissions VALUES(2,'books.read',NOW()),(2,'chapters.read',NOW()),(2,'chapters.review',NOW())");
@@ -65,6 +99,7 @@ try {
     rejected(404,fn()=>$ops->status($operator,$pending['operationId']));
     echo "PASS book editing, scope, review, version conflicts, replay, appointment, preservation, privacy and pending result\n";
 } finally {
+    $legacy->exec("DELETE FROM ay_author_notice WHERE book_id=$id AND kind='placement'");
     $legacy->exec("DELETE FROM ay_member_add_update WHERE xid=$xid");
     $legacy->exec("DELETE FROM ay_article WHERE id=$id AND xid=$xid");
     $legacy->exec("DELETE FROM ay_content WHERE id=$id AND ucode=9013");

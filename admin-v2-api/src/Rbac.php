@@ -117,7 +117,7 @@ final class Rbac
         if ($gate === false) {
             throw new HttpException(503, '后台授权配置尚未就绪。');
         }
-        $statement = $this->db->prepare('SELECT id, display_name, legacy_member_ucode FROM ay_v2_users WHERE id=:id AND active=1 LOCK IN SHARE MODE');
+        $statement = $this->db->prepare('SELECT id, username, display_name, legacy_member_ucode FROM ay_v2_users WHERE id=:id AND active=1 LOCK IN SHARE MODE');
         $statement->execute(['id' => (int) ($actor['id'] ?? 0)]);
         $current = $statement->fetch();
         if (!$current) {

@@ -7,6 +7,7 @@ $commentLabels = array('book'=>'书评','chapter'=>'本章说','paragraph'=>'段
 $commentBase = author_book_url('yc_comments',(int)$page);
 ?>
 <style>
+.author-v2 .aw-comment:target { scroll-margin-top: 80px; background: var(--aw-blue-soft); box-shadow: inset 3px 0 var(--aw-blue); }
 .aw-comments-tabs{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px}.aw-comments-tabs a[aria-current="page"]{background:#a23a32;color:#fff}.aw-comment{padding:24px;border-bottom:1px solid #e8e5e0}.aw-comment:last-child{border-bottom:0}.aw-comment-meta{display:flex;gap:12px;flex-wrap:wrap;color:#777;font-size:13px}.aw-comment-text{white-space:pre-wrap;overflow-wrap:anywhere;margin:16px 0;line-height:1.8}.aw-comment-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.aw-comment-reply{margin:16px 0}.aw-comment-reply textarea{display:block;width:100%;max-width:680px;box-sizing:border-box;min-height:90px;border:1px solid #d8d4cc;border-radius:8px;padding:12px;margin-bottom:12px;font:inherit;resize:vertical}.aw-comment-pager{display:flex;gap:16px;align-items:center;justify-content:center;padding:20px}@media(max-width:600px){.aw-comment{padding:16px}.aw-comment-actions .aw-btn{width:auto}.aw-comments-tabs{gap:8px}}
 </style>
 <div class="aw-page-head">
@@ -21,12 +22,13 @@ $commentBase = author_book_url('yc_comments',(int)$page);
 <section class="aw-card aw-section">
 <div class="aw-card__head"><h2 class="aw-card__title"><?php echo $commentLabels[ $commentData['type'] ];?></h2><span class="aw-card__hint">共 <?php echo (int)$commentData['total'];?> 条</span></div>
 <p class="aw-help">移除后评论将从读者端隐藏。书评审核由后台处理，未通过审核的书评仅供查看。</p>
+<?php if(!empty($commentData['missingFocus'])){ ?><p class="aw-help" role="status">通知对应的评论已移除或暂不可见。</p><?php } ?>
 <?php if(!$commentData['rows']){ ?><div class="aw-empty">暂无<?php echo $commentLabels[ $commentData['type'] ];?></div><?php } ?>
 <?php foreach($commentData['rows'] as $commentRow){
 $commentName=trim((string)($commentRow['nickname'] ?? ''));
 if($commentName==='' || filter_var($commentName,FILTER_VALIDATE_EMAIL)){$commentName='读者';}
 ?>
-<article class="aw-comment">
+<article class="aw-comment" id="comment-<?php echo (int)$commentRow['id'];?>">
 <div class="aw-comment-meta"><strong><?php echo author_comment_text($commentName);?></strong><time><?php echo author_comment_text($commentRow['created_at']);?></time><span><?php echo (int)$commentRow['status']===1?'公开':'未通过审核或已移除';?></span></div>
 <?php if($commentData['type']!=='book'){ ?><p class="aw-help"><?php echo author_comment_text($commentRow['xtitle']);?><?php if($commentData['type']==='paragraph'){ ?> · 第 <?php echo (int)$commentRow['idx'];?> 段<?php } ?></p><?php } ?>
 <p class="aw-comment-text"><?php echo author_comment_text($commentRow['comment']);?></p>

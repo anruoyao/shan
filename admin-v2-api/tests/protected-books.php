@@ -67,20 +67,29 @@ try {
     $save('save',['dy'=>'5.80','qd'=>'']);
     checkConsole($detail()['stat']['qd']==='23.19','retain historical channel bill');
     $record=['yf'=>$period,'mc'=>'测试账单','je'=>'123.01','dy'=>'','qd'=>'','pt'=>'1','update_time'=>$date];
+    $notices=static fn()=>$legacy->query("SELECT kind,sender_name,body FROM ay_author_notice WHERE book_id=$book AND author_uid=$uid")->fetchAll();
+    checkConsole(!$notices(),'monthly estimates are not statements');
     $save('add',['record'=>$record]);
+    checkConsole(count($notices())===1 && $notices()[0]['kind']==='royalty' && $notices()[0]['sender_name']===$actor['_legacy']['name']
+        && str_contains($notices()[0]['body'],$period) && !str_contains($notices()[0]['body'],$record['je']),'formal statement, sender, no amounts');
     $entry=$detail()['records'][0];
     checkConsole((int)$entry['author_uid']===$uid,'formal owner snapshot');
     $record['je']='124.02';
     $save('edit',['idx'=>$entry['idx'],'record'=>$record]);
     $save('delete',['idx'=>$entry['idx']]);
     checkConsole(!$detail()['records'],'confirmed removal');
+    checkConsole(count($notices())===1,'no duplicate on edit or deletion');
+    $delivered=$db->query("SELECT object_id FROM ay_v2_audit_events WHERE action='author.notice.royalty' AND result='success'
+        AND author_id='$uid' AND book_id='$book'")->fetchAll(PDO::FETCH_COLUMN);
+    checkConsole($delivered===[(string)$legacy->query("SELECT id FROM ay_author_notice WHERE book_id=$book AND author_uid=$uid")->fetchColumn()],
+        'receipt uses the notice ID, not a bill ID, and only on the formal addition');
     checkConsole(!$db->query("SELECT 1 FROM ay_v2_audit_events WHERE CONCAT(after_json,before_json,detail_json) LIKE '%23.19%'")->fetchColumn(),'no amounts in general audit');
     $legacy->exec("UPDATE ay_content SET ucode=999 WHERE id=$book");
     checkConsole($channels->page($actor,['keyword'=>(string)$book])['total']===0,'editor transfer');
     rejected(404,$detail);
     echo "PASS active map, grant, revoke, replace, conflict, transfer, monthly formula, overrides, bill and formal ledger\n";
 } finally {
-    foreach (['ay_gf_monthly_stat','ay_gf_subscription_event','ay_reader_tip_event','ay_score_ticket_event'] as $table) {
+    foreach (['ay_gf_monthly_stat','ay_gf_subscription_event','ay_reader_tip_event','ay_score_ticket_event','ay_author_notice'] as $table) {
         $legacy->exec("DELETE FROM $table WHERE book_id=$book");
     }
     $legacy->exec("DELETE FROM ay_member_buy WHERE id=$book");

@@ -161,7 +161,7 @@ function app_api_paragraph_comments()
         foreach ($hashes as $number => $hash) {
             $paragraphs[] = array('paragraph' => $number, 'hash' => $hash, 'count' => $counts[$number] ?? 0);
         }
-        app_api_ok(array('paragraphs' => $paragraphs));
+        app_api_ok(array('paragraphs' => $paragraphs), 'ok', $chapter);
     }
 
     if (!isset($hashes[$idx]) || !hash_equals($hashes[$idx], app_api_str('hash'))) {
@@ -255,7 +255,7 @@ function app_api_paragraph_comments()
             }
         }
         try {
-            $saved = sh_paragraph_publish($dsql, $xid, $idx, $viewerId, $text, 200, $file);
+            $saved = sh_paragraph_publish($dsql, $xid, $idx, $viewerId, $text, 200, $file, false);
         } catch (ShParagraphCommentException $exception) {
             app_api_fail($exception->getCode(), $exception->getMessage());
             return;

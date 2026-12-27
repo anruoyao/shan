@@ -663,7 +663,8 @@ function app_api_chapter_payload($xid, $includeNavigation = true)
     $final = preg_replace('/\{\d{1,6}\}/', '', $final);
 
     if (!$includeNavigation) {
-        return array('content' => $final, 'locked' => $locked, 'tip' => $tip);
+        return array('content' => $final, 'locked' => $locked, 'tip' => $tip,
+            'book_id' => $bookId, 'chapter_id' => $xid);
     }
 
     $prev = $dsql->one("select xid from ay_article where status=1 and id=$bookId and xid<$xid order by xid desc limit 1", 1);

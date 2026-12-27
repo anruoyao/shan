@@ -64,11 +64,14 @@
 
 ## 07、20　作者、签约、渠道与稿费
 
+**030 通知增量**：签约 `start/approve/reject/cancel` 必填 `message`，不接受空白；`manual` 不发信。上表三项展示、四个专区实际变动及下表新增正式单自动发信。均沿用对应操作权限，通知表授权与异常处理见[升级说明](../upgrade/README.md)。
+
 签约原归口 `BookContract/index`；写入与文档均需联动身份、`contracts.read` 和书域。`K` = `/contracts/:书/:合同`，未签用 0。`R` = `/royalties/:书`，原归口 Sort 月度及稿费单，写均需联、S、书域、`royalties.read`。这些操作不会发出付款或替作者同意。
 
 |动作|API|权限|开关与结果|证据|
 |---|---|---|---|---|
 |查作者及档案|`/authors`、`/authors/:码`|`authors.read`，S 或 Member/author|读；按授权显示关联书和提交日历|member-desk|
+|单发站内信|`/authors/:码` · message|联、S 或总、`authors.read` + `authors.message`|MEMBERS；启用作者、当前写范围、校验版本；不代填发件人|member-desk、author-inbox|
 |初审通过|`/authors/:码` · approve|总、`authors.review`|MEMBERS；仅启用中 1→2，不签约、不自审|member-desk|
 |启停作者的会员身份|`PUT /authors/:码/status`|Member/mod、`authors.read` + `authors.status.manage`|LEGACY_WRITE；影响会员登录，不改签约状态|author-status|
 |复核账号状态|`/authors/:码/status-operations/:号`，POST 追加 `/reconcile`|原操作者或总，需当前授权|只观察|author-status|
@@ -89,7 +92,7 @@
 |登记月度值|`R` · save|同上|ROYALTIES；按分校验，区分 0 和空值|protected-books|
 |只改渠道值|`R` · save_qd|同上|ROYALTIES；不重算其他值|protected-books|
 |恢复自动订阅值|`R` · reset_dy|同上|ROYALTIES；取消对应手工覆盖|protected-books|
-|新增正式单|`R` · add|仅 R103 或总、`royalties.ledger.manage`|ROYALTIES + LEDGER；按当前作者插入|protected-books|
+|新增正式单|`R` · add|仅 R103 或总、`royalties.ledger.manage`|ROYALTIES + LEDGER；按当前作者插入并通知|protected-books|
 |修订正式单|`R` · edit|同上|同上；核对原行及作者|protected-books|
 |删除正式单|`R` · delete|同上|同上；单条条件删除，不能通过关开关恢复|protected-books|
 
@@ -198,6 +201,7 @@
 |按号查本人的操作|`/operations/:号`|仅发起者|读；不自动重发|editorial、audit-desk|
 |记录交叉复核|`/system/check/:号`|非操作人的总管理员、`system.read`|V2；超过 5 分钟、有工单、只追加结论|audit-desk|
 |查本人事件|`/audit`|`audit.read`|读；限本人 V2 管理员事件，不按旧库同号匹配|audit-desk|
+|审计操作人名称|同上，原授权事件分页后|本人或 `accounts.read`；作者 `authors.read` 加原作者范围；会员 `members.read`，非总管理员仅可见昵称|按来源和账号创建时间核对；当前名称不是历史证据，不授予新事件读取权，不改链或归档|audit-actors、审计词条测试、浏览器|
 |增看作品事件|同上|另需 S、`audit.books.read` 和相应书/章权|读；超过 2,000 本要求指定编号|audit-desk|
 |查全站非渠道元数据|同上|另需总、`audit.site.read`|读；不隐式授予 IP、UA、内容|channel-audit|
 |查状态摘要及操作号|同上|另需总、`audit.fields.read`|读；不扩大行范围|audit-desk|

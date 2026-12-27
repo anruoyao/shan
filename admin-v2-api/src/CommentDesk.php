@@ -209,7 +209,11 @@ final class CommentDesk
                 if (Op::query($pdo,"UPDATE $source SET c.status=?,c.update_time=NOW() WHERE $where",[$status,...$params])->rowCount()!==1) {
                     throw new HttpException(409, '评论或授权已变化，请刷新后重试。');
                 }
-                return ['before'=>['status'=>(int)$row['status']],'after'=>['status'=>$status]];
+                if ($type==='review' && $status===1 && $row['status']==='0') {
+                    require_once dirname(__DIR__,2).'/include/author-comment-notice.fun.php';
+                    $notice=\sh_author_notice_review($pdo,$id,$book);
+                }
+                return ['notice'=>$notice ?? null,'before'=>['status'=>(int)$row['status']],'after'=>['status'=>$status]];
             });
     }
 }
