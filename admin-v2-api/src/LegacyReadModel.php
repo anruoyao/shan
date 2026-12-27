@@ -21,6 +21,25 @@ final class LegacyReadModel
         return preg_match('/@|(?<![0-9])1[3-9][0-9]{9}(?![0-9])/', (string)$name) ? '（联系方式已隐藏）' : (string)$name;
     }
 
+    // 仅返回站内公开图片。旧缩略图文件名含额外的 32 位标记，不能用会回写默认图的 ico()。
+    public static function avatarPath(?string $value): string
+    {
+        return self::imagePath($value, 'uploads/(?:empty|thumb/headpic|media/avatars/[0-9]{4}/[0-9]{2}/[a-f0-9]{2})/'
+            . '|static/upload/image/[0-9]{8}/');
+    }
+
+    public static function coverPath(?string $value): string
+    {
+        return self::imagePath($value, 'uploads/(?:thumb/[0-9]+|author/[0-9]{4}/[0-9]{2}|empty)/'
+            . '|static/upload/(?:[a-z0-9_-]+/)*');
+    }
+
+    private static function imagePath(?string $value, string $folders): string
+    {
+        $pattern = '~\A/?((?:' . $folders . ')[a-z0-9_-]+(?:\.[a-f0-9]{32})?\.(?:jpe?g|png|gif|webp))\z~i';
+        return preg_match($pattern, (string)$value, $match) ? '/' . $match[1] : '';
+    }
+
     public function authors(array $user, int $current, int $size, string $keyword, array $filters = []): array
     {
         $columns = $this->columns('ay_member');
@@ -70,7 +89,7 @@ final class LegacyReadModel
         if (!in_array('mcode', $columns, true)) {
             return ['records' => [], 'current' => $current, 'size' => $size, 'total' => 0, 'connected' => false];
         }
-        $select = array_values(array_intersect(['id', 'title', 'author', 'status', 'uid', 'ucode', 'scode', 'sorting', 'update_time'], $columns));
+        $select = array_values(array_intersect(['id', 'title', 'author', 'status', 'uid', 'ucode', 'scode', 'sorting', 'update_time', 'ico'], $columns));
         if (!in_array('id', $select, true)) {
             return ['records' => [], 'current' => $current, 'size' => $size, 'total' => 0, 'connected' => false];
         }
@@ -147,6 +166,8 @@ final class LegacyReadModel
         foreach ($page['records'] as &$row) {
             // Preserve the exact route identifier even above JavaScript's safe integer range.
             $row['id'] = (string) $row['id'];
+            $row['cover'] = self::coverPath($row['ico'] ?? null);
+            unset($row['ico']);
         }
         unset($row);
         return $page;

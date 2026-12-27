@@ -73,8 +73,11 @@ try {
     $legacy->exec("DELETE FROM ay_role_level WHERE rcode='".$actor['_legacy']['roles'][0]."' AND level='/Member/tx'");
     rejected(403,fn()=>$desk->orders($auth->authenticate(),[],true));
     checkConsole($desk->orders($actor,$filter+['lookup'=>'uid'])['total']==3,'separate recharge permission');
-    fixtureRow($legacy,'ay_content',['id'=>$book,'uid'=>$uid,'ucode'=>$actor['legacyUcode'],'title'=>'孤山','mcode'=>18,'acode'=>$actor['_legacy']['areas'][0]]);
-    $legacy->exec("UPDATE ay_member SET status=1 WHERE id=$id");
+    $digest = str_repeat('ab', 16);
+    $cover = "/uploads/thumb/44/697.$digest.jpeg";
+    $avatar = "uploads/media/avatars/2026/12/ab/$digest.jpg";
+    fixtureRow($legacy,'ay_content',['id'=>$book,'uid'=>$uid,'ucode'=>$actor['legacyUcode'],'title'=>'孤山','mcode'=>18,'acode'=>$actor['_legacy']['areas'][0],'ico'=>$cover]);
+    $legacy->prepare('UPDATE ay_member SET status=1,headpic=? WHERE id=?')->execute([$avatar,$id]);
     $authors=new AuthorDesk($legacy,$rbac,$op);
     $read=new LegacyReadModel($legacy,$rbac);
     checkConsole($read->authors($actor,1,20,(string)$uid,['sign'=>'1'])['total']===1,'author filter');
@@ -82,6 +85,22 @@ try {
     $view=static fn()=>$authors->profile($actor,(string)$uid,['month'=>'2026-09']);
     $info=$view();
     checkConsole(!isset($info['username'],$info['idcard']) && $info['writing'][0]['words']==='1976' && !$info['canApprove'],'daily writing, draft excluded, no implicit review');
+    checkConsole($info['avatar']==='/'.$avatar && !array_key_exists('headpic',$info),'relative avatar normalized, raw field withheld');
+    $list = static fn() => $read->books($actor,1,20,(string)$book)['records'];
+    $entry = $list()[0];
+    checkConsole($entry['cover']===$cover && !array_key_exists('ico',$entry),'legacy cover in scoped book row');
+    foreach (["/uploads/thumb/headpic/ico.$digest.webp",'/uploads/empty/37.gif','/static/upload/image/20261227/123.jpg'] as $path) {
+        checkConsole(LegacyReadModel::avatarPath($path)===$path,'supported avatar layout');
+    }
+    foreach (["/uploads/author/2026/12/$digest.png",'/static/upload/image/20261227/123.jpg',"/static/upload/v2-media/$digest.webp"] as $path) {
+        checkConsole(LegacyReadModel::coverPath($path)===$path,'supported cover layout');
+    }
+    foreach ([null,'','//uploads/empty/3.gif','https://outside.invalid/a.jpg','data:image/png,abc','/uploads/contracts/a.png',
+        '/static/upload/image/20261227/../b.jpg','/uploads/empty/2.svg','/uploads/empty/2.gif?x=1',"/uploads/empty/3.gif\n"] as $path) {
+        checkConsole(LegacyReadModel::avatarPath($path)==='' && LegacyReadModel::coverPath($path)==='','missing or non-public image');
+    }
+    $legacy->exec("UPDATE ay_member SET headpic='/uploads/empty/1.gif' WHERE id=$id");
+    checkConsole($view()['version']===$info['version'],'image display does not change approval preconditions');
     $approve=static fn()=>$authors->approve($actor,(string)$uid,$input()+['version'=>$view()['version'],'action'=>'approve']);
     rejected(403,$approve);
     $db->exec("INSERT INTO ay_v2_role_scopes (role_id,resource_type,resource_value,created_at) VALUES(2,'authors','$uid',NOW())");
@@ -102,6 +121,7 @@ try {
     $version = $change('review',0);
     $legacy->exec("UPDATE ay_content SET ucode=777 WHERE id=$book");
     rejected(404,$view);
+    checkConsole(!$list(),'unassigned scope cannot expose cover');
     rejected(404,fn()=>$comments->submit($actor,'review',$id,$version));
     checkConsole($comments->page($actor,'review',['keyword'=>(string)$book])['total']===0, 'out of scope');
     checkConsole(!preg_match('/春水桥边|测试书评/u',json_encode($db->query('SELECT * FROM ay_v2_audit_events')->fetchAll(),JSON_UNESCAPED_UNICODE)), 'audit contains no body or nickname');

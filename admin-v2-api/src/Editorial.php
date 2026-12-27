@@ -176,7 +176,7 @@ final class Editorial
             if (!empty($user['_legacy']['founder']) && BookPlacement::enabled('assign') && $this->can($user,$book,'books.assign')) {
                 $row['editors']=BookPlacement::editors($this->reader,$row['acode']);
             }
-            $row['cover']=preg_match('~^/static/upload/[a-zA-Z0-9_/-]+\.(?:jpe?g|png|webp)$~iD',(string)$row['ico']) ? $row['ico'] : '';
+            $row['cover']=LegacyReadModel::coverPath($row['ico']);
             $row['canTag']=isset($user['_legacy']) && BookTags::enabled() && $row['canEdit'] && $this->can($user,$book,'books.tags');
             $row['categories']=$row['canEdit'] && (!$row['tags'] || $row['canTag']) ? array_values(array_filter(Manuscripts::categories($this->reader,$user),
                 static fn(array $item):bool=>$item['acode']===$row['acode'])) : [];

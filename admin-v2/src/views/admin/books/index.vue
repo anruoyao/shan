@@ -190,30 +190,53 @@
     <ElDrawer
       :model-value="!!detail"
       title="作品详情"
-      :size="compact ? '100%' : '440px'"
+      :size="compact ? '100%' : '500px'"
       @close="detail = undefined"
     >
-      <article v-if="detail" class="record">
-        <h2 class="record-title">{{ detail.title || '未命名作品' }}</h2>
-        <div>作者：{{ detail.author || '未署名' }}（{{ detail.uid || '—' }}）</div>
-        <div>作品编号：{{ detail.id }} · {{ statusText(detail.status) }}</div>
-        <div>栏目：{{ detail.scode || '—' }} · 责编编号：{{ detail.ucode || '—' }}</div>
-        <div class="record-note">最近更新：{{ detail.update_time || '—' }}</div>
-        <div class="record-actions">
-          <ElButton type="primary" @click="editor?.open(detail.id)">资料与审核</ElButton>
-          <ElButton v-if="permits('analytics.books.read')" @click="stats?.open(String(detail.id))"
+      <article v-if="detail" class="shan-admin desk-info">
+        <DetailHeading kind="book" :src="detail.cover" :name="detail.title" :code="detail.id">
+          <p
+            >作者：{{ detail.author || '未署名'
+            }}<span v-if="Number(detail.uid)">（{{ detail.uid }}）</span></p
+          >
+          <template #status>
+            <ElTag :type="String(detail.status) === '1' ? 'success' : 'warning'">{{
+              statusText(detail.status)
+            }}</ElTag>
+          </template>
+        </DetailHeading>
+        <dl class="desk-field">
+          <dt>栏目编号</dt><dd>{{ detail.scode || '—' }}</dd> <dt>责编编号</dt
+          ><dd>{{ Number(detail.ucode) ? detail.ucode : '未分配' }}</dd> <dt>最近更新</dt
+          ><dd>{{ detail.update_time || '—' }}</dd>
+        </dl>
+        <h3 class="record-title mt-3">作品操作</h3>
+        <div class="record-actions book-actions">
+          <ElButton type="primary" :icon="EditPen" @click="editor?.open(detail.id)"
+            >资料与审核</ElButton
+          >
+          <ElButton
+            v-if="permits('analytics.books.read')"
+            :icon="DataLine"
+            @click="stats?.open(String(detail.id))"
             >作品数据</ElButton
           >
-          <ElButton v-if="canReadChapters" @click="openChapters(detail)">查看目录</ElButton>
-          <ElButton v-if="canCreateChapter" @click="draft?.open(detail.id)">新增章节</ElButton>
+          <ElButton v-if="canReadChapters" :icon="Reading" @click="openChapters(detail)"
+            >查看目录</ElButton
+          >
+          <ElButton v-if="canCreateChapter" :icon="DocumentAdd" @click="draft?.open(detail.id)"
+            >新增章节</ElButton
+          >
           <ElButton
             v-if="canManageDisplay && detail.displayManageable"
+            :icon="SetUp"
             @click="openDisplaySettings(detail)"
             >展示设置</ElButton
           >
           <ElButton
             v-for="item in related"
             :key="item.path"
+            :icon="item.icon"
             @click="relatedPage(item.path, detail.id)"
             >{{ item.title }}</ElButton
           >
@@ -407,6 +430,17 @@
     type V2Chapter,
     type V2ChapterReviewPreview
   } from '@/api/admin-v2'
+  import {
+    Connection,
+    DataLine,
+    DocumentAdd,
+    EditPen,
+    Reading,
+    SetUp,
+    Stamp,
+    Wallet
+  } from '@element-plus/icons-vue'
+  import DetailHeading from '../DetailHeading.vue'
   import BookDisplayDialog from './BookDisplayDialog.vue'
   import EditorDrawer from '../review/EditorDrawer.vue'
   import BookInsights from '../dashboard/BookInsights.vue'
@@ -448,9 +482,9 @@
   const router = useRouter()
   const related = computed(() =>
     [
-      { path: 'contracts', title: '签约' },
-      { path: 'channels', title: '渠道授权' },
-      { path: 'royalties', title: '稿费' }
+      { path: 'contracts', title: '签约', icon: Stamp },
+      { path: 'channels', title: '渠道授权', icon: Connection },
+      { path: 'royalties', title: '稿费', icon: Wallet }
     ].filter((o) => permits(o.path + '.read'))
   )
   function relatedPage(path: string, id: string | number) {
@@ -708,6 +742,18 @@
 <style scoped>
   .page-wrap {
     padding: 4px;
+  }
+
+  .book-actions.record-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .book-actions .el-button {
+    min-width: 0;
+    min-height: 44px;
+    padding-inline: 6px;
+    line-height: 1.4;
   }
 
   .book-link {

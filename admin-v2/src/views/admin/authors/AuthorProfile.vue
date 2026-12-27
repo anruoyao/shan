@@ -12,17 +12,20 @@
       >
       <OperationResult v-model="operation" @success="finished" />
       <template v-if="profile">
-        <div class="record-head"
-          ><h2 class="record-title">{{ profile.nickname || '未署名' }} · {{ profile.ucode }}</h2
-          ><ElTag>{{ stages[profile.sign] || '其他' }}</ElTag></div
+        <DetailHeading
+          kind="author"
+          :src="profile.avatar"
+          :name="profile.nickname"
+          :code="profile.ucode"
         >
-        <dl class="desk-field"
-          ><dt>会员账号</dt
-          ><dd
-            >{{ profile.status === '1' ? '已启用' : '已停用' }} ·
-            {{ profile.register_time }} 注册</dd
+          <template #status
+            ><ElTag>{{ stages[profile.sign] || '其他' }}</ElTag></template
           >
-          <dt>作者称号</dt><dd>{{ profile.author_title || '—' }}</dd
+        </DetailHeading>
+        <dl class="desk-field">
+          <dt>会员账号</dt><dd>{{ profile.status === '1' ? '已启用' : '已停用' }}</dd>
+          <dt>注册时间</dt><dd>{{ profile.register_time || '—' }}</dd> <dt>作者称号</dt
+          ><dd>{{ profile.author_title || '—' }}</dd
           ><dt>作品荣誉</dt><dd>{{ profile.author_honor || '—' }}</dd
           ><dt>公开介绍</dt><dd class="whitespace-pre-wrap">{{ profile.author_bio || '暂无' }}</dd>
         </dl>
@@ -90,6 +93,7 @@
 <script setup lang="ts">
   import { useRouter } from 'vue-router'
   import { useConsoleQuery, confirmAction, sendCommand, type OpResult } from '@/api/console'
+  import DetailHeading from '../DetailHeading.vue'
   import OperationResult from '../OperationResult.vue'
   import { useConsoleLayout } from '../useConsoleLayout'
   const { compact } = useConsoleLayout()
@@ -107,6 +111,7 @@
     load
   } = useConsoleQuery<{
     nickname: string
+    avatar?: string
     sign: number
     ucode: number
     status: string

@@ -37,6 +37,7 @@ export interface V2Book {
   id: string | number
   title?: string
   author?: string
+  cover?: string
   status?: string | number
   uid?: string
   scode?: string

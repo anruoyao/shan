@@ -24,8 +24,11 @@ final class AuthorDesk
             $where .= ' AND EXISTS(SELECT 1 FROM ay_content b WHERE b.mcode=18 AND b.uid=ay_member.ucode AND '
                 . BookAccess::editor($actor,'b.',$write) . ($write ? ' FOR UPDATE' : '') . ')';
         }
+        // 头像只用于展示。未授此列时仍可查看档案，不给初审写账号追加读取权。
+        $photo = !$write && $db->query("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+            AND TABLE_NAME='ay_member' AND COLUMN_NAME='headpic'")->fetchColumn() ? ',headpic' : '';
         if (($allowed!==null && !in_array($code,$allowed,true)) || !($row = Op::query($db,
-            "SELECT id,ucode,nickname,status,sign,author_bio,author_title,author_honor,register_time FROM ay_member
+            "SELECT id,ucode,nickname,status,sign,author_bio,author_title,author_honor,register_time$photo FROM ay_member
              WHERE $where" . ($write ? ' FOR UPDATE' : ''), [$code])->fetch())) {
             throw new HttpException(404,'该作者不在当前管理范围内。');
         }
@@ -43,7 +46,10 @@ final class AuthorDesk
     public function profile(array $actor,string $code,array $input): array
     {
         $row=$this->record($this->db,$actor,$code,false);
+        $avatar = LegacyReadModel::avatarPath($row['headpic'] ?? null);
+        unset($row['headpic']);
         $row['version']=Op::version($row);
+        $row['avatar']=$avatar;
         $row['nickname']=LegacyReadModel::publicName($row['nickname']);
         $row['canApprove']=$row['sign']===1 && $row['status']==='1' && $this->canApprove($actor,$code)
             && (!BookAccess::constrainAuthor($actor) || Op::query($this->db,'SELECT 1 FROM ay_content b WHERE b.uid=? AND b.mcode=18 AND '
