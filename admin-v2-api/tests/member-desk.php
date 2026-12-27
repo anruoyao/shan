@@ -110,7 +110,14 @@ try {
     $db->exec("INSERT INTO ay_v2_role_scopes (role_id,resource_type,resource_value,created_at) VALUES(2,'authors','$uid',NOW())");
     rejected(422,fn()=>$send($message+['sender'=>'伪造姓名']));
     rejected(422,fn()=>$send(['message'=>"\n\u{200B}"]+$message));
-    checkConsole($view()['canMessage'] && $send($message)['state']==='success','explicit send');
+    // 另一连接正在核对作品；发信也只需要共享读锁，不能请求作品写锁。
+    $legacy->beginTransaction();
+    try {
+        $legacy->query("SELECT id FROM ay_content WHERE id=$book LOCK IN SHARE MODE")->fetchColumn();
+        checkConsole($view()['canMessage'] && $send($message)['state']==='success','explicit send with concurrent shared ownership lock');
+    } finally {
+        $legacy->rollBack();
+    }
     rejected(409,fn()=>$send($message));
     checkConsole($legacy->query("SELECT sender_name,body FROM ay_author_notice WHERE author_uid=$uid AND kind='custom'")->fetchAll()
         ===[['sender_name'=>$actor['_legacy']['name'],'body'=>$message['message']]],'one private message from authenticated editor');

@@ -66,7 +66,7 @@ pnpm dev --host 127.0.0.1
 
 ## 作者站内信
 
-- `GET /authors/:ucode` 档案返回 `canMessage`。`POST /authors/:ucode` 使用 `action: "message"`、字符串 `message`、当前 `version`、32 位小写十六进制 `operationId` 及 `confirm: true`；不接受其他收件人或发件人字段。需 `authors.read` + `authors.message`、MEMBERS 和实时作者写范围。签约、推荐与正式结算的自动通知沿用各自操作权限，不需要单发权限。
+- `GET /authors/:ucode` 档案返回 `canMessage`。`POST /authors/:ucode` 使用 `action: "message"`、字符串 `message`、当前 `version`、32 位小写十六进制 `operationId` 及 `confirm: true`；不接受其他收件人或发件人字段。需 `authors.read` + `authors.message`、MEMBERS 和实时作者写范围。事务内对作者行加写锁、对责编归属的作品行加共享读锁；不要给 MEMBERS 增授作品写权。签约、推荐与正式结算的自动通知沿用各自操作权限，不需要单发权限。
 - `POST /contracts/:书/:合同` 的 `start`、`approve`、`reject`、`cancel` 增加必填 `message`，`manual` 只补旧资料，不接收此字段。正文均为 1–2000 个 Unicode 码点的纯文本，换行归一，拒绝空白和仅含不可见字符。发件人由后端从重新核验的账号取得，审计不存正文。网络结果不明时查原操作号，不得换号盲发。
 - `/?member/tg/` 由原站会员会话鉴权。GET 只读；标记和跳转须 POST 与作者 CSRF。签约、七个展示位、正式单及自定义来信使用 [业务库通知表](../upgrade/sql/author_notice.sql)，Web/App 读者互动用站点业务连接投递；审计另用下文所述受限 `ADMIN_V2_AUDIT_*` 连接，不复用 V2 API 身份。
 - **操作审计**：单发保留 `author.message.sent.intent` 和 `author.message.sent`，成功结果即送达回执。自动通知的 `author.notice.*` 分为 `contract_start/contract_approve/contract_reject/contract_cancel`、`placement/royalty`、`monthly/recommend/urge/tip/review/paragraph`。成功对象为 `author_notice`，对象编号对应收件箱行，`author_id` 是收件人 `ucode`，涉及作品时填 `book_id`。V2 事件沿用原操作号及已核验操作人（含首次审核公开书评）；Web/App 直接投递以登录会员为触发人。只表示写入收件箱，不代表已读或打款，不记录信件、评论原文或金额。重放、未插入或回滚不产生送达记录。

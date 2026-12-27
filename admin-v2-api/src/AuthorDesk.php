@@ -21,8 +21,9 @@ final class AuthorDesk
         $allowed = $this->rbac->resourceValues($actor,'authors');
         $where = 'ucode=? AND sign<>0';
         if (BookAccess::constrainAuthor($actor)) {
+            // 只锁定归属，防止核验后作品被转派。会员写身份无权修改作品。
             $where .= ' AND EXISTS(SELECT 1 FROM ay_content b WHERE b.mcode=18 AND b.uid=ay_member.ucode AND '
-                . BookAccess::editor($actor,'b.',$write) . ($write ? ' FOR UPDATE' : '') . ')';
+                . BookAccess::editor($actor,'b.',$write) . ($write ? ' LOCK IN SHARE MODE' : '') . ')';
         }
         // 头像只用于展示。未授此列时仍可查看档案，不给初审写账号追加读取权。
         $photo = !$write && $db->query("SELECT 1 FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
