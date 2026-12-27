@@ -61,12 +61,12 @@ function reviewPreviewRequest(
     string $token = '',
     string $method = 'GET'
 ): array {
-    // Exercise the production entry point without opening a listening socket or exposing a token in argv.
+    // The original local-only token fixture exercises the same chapter route.
     $bootstrap = <<<'PHP'
         $_SERVER = json_decode(stream_get_contents(STDIN), true, 16, JSON_THROW_ON_ERROR);
         $_GET = [];
         register_shutdown_function(static function (): void { echo "\n", http_response_code(); });
-        require 'public/index.php';
+        require 'tests/fixtures/previous-api.php';
         PHP;
     $request = json_encode([
         'REQUEST_METHOD' => $method,

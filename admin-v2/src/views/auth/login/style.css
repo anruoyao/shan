@@ -9,7 +9,7 @@
 
   .form {
     @apply mx-auto max-w-[440px] pb-9;
-    padding-top: max(76px, calc((100dvh - 560px) / 2));
+    padding-top: max(92px, calc((100dvh - 406px) / 2));
   }
 
   .title {
@@ -21,7 +21,7 @@
   }
 
   .custom-height {
-    @apply !h-[40px];
+    @apply !h-[46px];
   }
 }
 

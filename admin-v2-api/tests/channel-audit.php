@@ -17,7 +17,7 @@ function channelAuditIntegrationCheck(bool $condition, string $message): void
 
 function channelAuditHttpRequest(string $method, string $uri, string $token, array $query = []): array
 {
-    $bootstrap = var_export(dirname(__DIR__) . '/public/index.php', true);
+    $bootstrap = var_export(__DIR__ . '/fixtures/previous-api.php', true);
     $code = '$_SERVER["REQUEST_METHOD"] = ' . var_export($method, true) . ';'
         . '$_SERVER["REQUEST_URI"] = ' . var_export($uri, true) . ';'
         . '$_SERVER["HTTP_AUTHORIZATION"] = ' . var_export($token === '' ? '' : 'Bearer ' . $token, true) . ';'

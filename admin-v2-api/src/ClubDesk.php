@@ -246,7 +246,7 @@ final class ClubDesk
     {
         $read = $this->detail($actor,$kind,$id);
         if (!$read['writable']) {
-            throw new HttpException(403,'治理需绑定具有书友圈权限的旧管理员，且已启用版务写入。');
+            throw new HttpException(403,'治理需原后台书友圈权限，并开启版务写入。');
         }
         $reportId = $kind==='report' ? (int) $id : null;
         $target = $read['target'];

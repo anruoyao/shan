@@ -7,7 +7,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit(1);
 
 const CASES = [
-    'personal-settings', 'legacy-identity', 'editorial', 'manuscripts', 'editorial-tools',
+    'personal-settings', 'legacy-identity', 'unified-identity', 'editorial', 'manuscripts', 'editorial-tools',
     'club-desk', 'protected-books', 'contract-desk', 'member-desk', 'member-tools',
     'catalog', 'cms-tools', 'media', 'audit-desk', 'reader-insights', 'native-pulse',
 ];

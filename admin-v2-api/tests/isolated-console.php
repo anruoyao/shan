@@ -69,7 +69,9 @@ foreach ([1,2,3] as $n) {
 $db->exec("INSERT INTO ay_v2_roles(id,code,name,data_scope,created_at,updated_at) VALUES
  (1,'super_admin','Admin','all',UTC_TIMESTAMP(),UTC_TIMESTAMP()),(2,'reviewer','Reviewer','assigned',NOW(),NOW()),(3,'staff','Staff','self',NOW(),NOW())");
 $audit = new Audit($db);
-$identity = new LegacyIdentity($db, $legacy, $audit);
+// Historical tests exercise the pre-cutover grants explicitly. The public entry
+// never selects that adapter; unified-identity uses the deployed defaults.
+$identity = new LegacyIdentity($db, $legacy, $audit, defined('TEST_UNIFIED_DIRECTORY'));
 $rbac = new Rbac($db, $audit, $identity);
 $auth = new Auth($db, $audit, $rbac);
 $super = ['id'=>1, 'display_name'=>'验收', 'roles'=>['super_admin']];

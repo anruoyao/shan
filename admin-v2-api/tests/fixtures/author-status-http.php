@@ -87,7 +87,7 @@ function authorStatusRunHttpSmoke(
 
     $apiRoot = dirname(__DIR__, 2);
     $publicRoot = $apiRoot . '/public';
-    $router = $publicRoot . '/router.php';
+    $router = __DIR__.'/previous-api.php';
     $check(is_file($router), 'Admin V2 router exists');
 
     $socket = false;

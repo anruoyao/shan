@@ -127,7 +127,7 @@ final class CommentDesk
         $codes=[...self::permissions($type,true),$report?'comments.resolve':'comments.delete'];
         return $this->operations->run('MEMBERS',$actor,$input,'comment.'.$type.'.'.$action,'comment_'.$type,(string)$id,(string)$book,
             ['books.read',...$codes],function(PDO $db,array $user) use ($type,$id,$book,$codes,$report,$action,$input) {
-                if (empty($user['_legacy'])) throw new HttpException(403,'未绑定旧后台。');
+                if (empty($user['_legacy'])) throw new HttpException(403,'请使用原后台管理员账号重新登录。');
                 [$key,$fields,$source]=self::source($type);
                 $args=[$id,$book];
                 $where="$key=? AND b.id=? AND ".BookAccess::where($this->rbac,$user,$args,...$codes);
@@ -173,7 +173,7 @@ final class CommentDesk
     {
         if (isset($input['action'])) return $this->decide($actor,$type,$id,$input);
         if (!isset($actor['_legacy']) || !in_array($type, ['review','reply'], true)) {
-            throw new HttpException(403, '书评审核需绑定身份，段评举报需使用专项处理动作。');
+            throw new HttpException(403, '书评审核需有效管理员身份，段评举报需使用专项处理动作。');
         }
         $status = $input['status'] ?? null;
         $book = $input['book'] ?? null;
@@ -184,7 +184,7 @@ final class CommentDesk
         return $this->operations->run('MEMBERS',$actor,$input,'comment.'.$type.'.status','comment_'.$type,(string)$id,(string)$book,
             ['books.read',...$permissions], function (PDO $pdo, array $current) use ($type,$status,$input,$book,$id,$permissions) {
                 if (!isset($current['_legacy'])) {
-                    throw new HttpException(403, '请核实绑定身份。');
+                    throw new HttpException(403, '请重新登录以核实管理员身份。');
                 }
                 [$key, $fields, $source] = self::source($type);
                 $params = [$id,$book];

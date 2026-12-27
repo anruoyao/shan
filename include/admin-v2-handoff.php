@@ -77,6 +77,21 @@ final class ShanAdminHandoff
             || strlen($csrf) !== 48 || !is_string($_POST['confirm'] ?? null) || !hash_equals($csrf, $_POST['confirm'])) {
             return false;
         }
+        return self::issue($id, $code);
+    }
+
+    /** Called in the same request as the normal form login, after the session ID rotated. */
+    public static function afterPassword(): bool
+    {
+        if (!self::sameOriginPost() || empty($_SESSION['shan_v2_family']) || empty($_SESSION['shan_v2_confirm'])) {
+            return false;
+        }
+        return self::issue((string) $_SESSION['id'], (string) $_SESSION['ucode']);
+    }
+
+    private static function issue(string $id, string $code): bool
+    {
+        $family = $_SESSION['shan_v2_family'];
         try {
             $_SESSION['shan_v2_confirm'] = bin2hex(random_bytes(24));
             $pass = bin2hex(random_bytes(32));

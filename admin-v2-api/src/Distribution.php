@@ -117,7 +117,7 @@ final class Distribution
         $mode=$input['action'] ?? null;
         $selected=$input['channels'] ?? null;
         if (!isset($actor['_legacy'])) {
-            throw new HttpException(403,'渠道写入需从旧后台绑定身份进入。');
+            throw new HttpException(403,'渠道写入需有效的原后台管理员身份。');
         }
         $args=[$book];
         $scope=BookAccess::where($this->rbac,$actor,$args,'channels.read','channels.manage');
@@ -141,7 +141,7 @@ final class Distribution
         return $this->operations->run('CHANNELS',$actor,$input,'distribution.'.$mode,'book',(string)$book,(string)$book,
             ['books.read','channels.read','channels.manage'],function(PDO $pdo, array $current) use ($book,$input,$selected,$mode) {
                 if (!isset($current['_legacy'])) {
-                    throw new HttpException(403,'请从绑定的旧账号进入。');
+                    throw new HttpException(403,'请使用原后台管理员账号重新登录。');
                 }
                 Op::requireInnoDB($pdo,'ay_content');
                 $map=$this->mapping($pdo);

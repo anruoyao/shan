@@ -124,7 +124,7 @@
               </div>
             </template>
             <p v-else-if="!detail.monthlyWrite" class="record-note"
-              >当前仅可查看，修改需具备权限的绑定身份和月度写入开关。</p
+              >当前仅可查看，修改需要原后台相应权限并开启月度写入。</p
             >
           </template>
           <template v-else>

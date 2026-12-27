@@ -52,6 +52,56 @@ class IndexController extends Controller
     // 异步登录验证
     public function login()
     {
+        $this->passwordLogin(false);
+    }
+
+    /** The password only goes to the existing admin entry, never to the V2 API. */
+    public function v2Login()
+    {
+        header('Cache-Control: private, no-store');
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+        header('Referrer-Policy: no-referrer');
+        if (!\ShanAdminHandoff::sameHost() || ($_SERVER['HTTP_X_SHAN_CONSOLE'] ?? '') !== 'v2'
+            || ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin') !== 'same-origin'
+            || (isset($_SERVER['HTTP_ORIGIN']) && $_SERVER['HTTP_ORIGIN'] !== getenv('ADMIN_V2_BRIDGE_ORIGIN'))) {
+            http_response_code(403);
+            json(0, '请在管理台所属站点登录。');
+        }
+        $form = session('formcheck');
+        if (!is_string($form) || $form === '') {
+            json(0, '登录表单暂不可用，请刷新页面。');
+        }
+        $identity = $this->auditSessionIdentity();
+        $current = $identity && !empty($_SESSION['shan_v2_family']) && !empty($_SESSION['shan_v2_confirm']);
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
+            json(1, ['formcheck'=>$form, 'confirm'=>$current ? $_SESSION['shan_v2_confirm'] : '']);
+        }
+        if (!\ShanAdminHandoff::sameOriginPost() || !is_string($_POST['formcheck'] ?? null)
+            || !hash_equals($form, $_POST['formcheck'])) {
+            http_response_code(403);
+            json(0, '登录表单已更新，请重试。');
+        }
+        $action = $_POST['action'] ?? '';
+        if ($action === 'login' && is_string($_POST['username'] ?? null) && is_string($_POST['password'] ?? null)
+            && strlen($_POST['username']) <= 255 && strlen($_POST['password']) <= 4096) {
+            $this->passwordLogin(true);
+            return;
+        }
+        if ($current && $action === 'resume' && \ShanAdminHandoff::enter((string) $identity['id'], (string) session('ucode'))) {
+            json(1, ['ready'=>true]);
+        }
+        if ($current && $action === 'logout' && is_string($_POST['confirm'] ?? null)
+            && hash_equals($_SESSION['shan_v2_confirm'], $_POST['confirm'])
+            && hash_equals($_SESSION['shan_v2_family'], (string) ($_COOKIE[\ShanAdminHandoff::FAMILY] ?? ''))) {
+            $this->endSession();
+            json(1, ['loggedOut'=>true]);
+        }
+        json(0, '当前登录已失效，请直接输入管理员账号和密码。');
+    }
+
+    private function passwordLogin(bool $console)
+    {
         if (! $_POST) {
             return;
         }
@@ -94,7 +144,11 @@ class IndexController extends Controller
         
         if (! ! $login = $this->model->login($where)) {
             
-            session_regenerate_id(true);
+            if (!session_regenerate_id(true)) {
+                json(0, '无法建立登录会话，请重试。');
+            }
+            // A new password login must not inherit a previous administrator's flag.
+            unset($_SESSION['pwsecurity']);
             session('sid', encrypt_string(session_id() . $login->id)); // 会话标识
             session('M', M);
             
@@ -123,6 +177,13 @@ class IndexController extends Controller
             \ShanAdminHandoff::afterLogin($this->model);
             $this->log('登录成功!');
             $this->auditAuthenticatedSession('auth.login.succeeded');
+            if ($console) {
+                if (!\ShanAdminHandoff::afterPassword()) {
+                    $this->endSession();
+                    json(0, '管理台连接暂不可用，请稍后重试。');
+                }
+                json(1, ['ready'=>true]);
+            }
             json(1, url('admin/Index/home'));
         } else {
             $this->setLoginBlack();
@@ -149,13 +210,18 @@ class IndexController extends Controller
     // 退出登录
     public function loginOut()
     {
+        $this->endSession();
+        location(url('/admin/Index/index'));
+    }
+
+    private function endSession(): void
+    {
         $identity = $this->auditSessionIdentity();
         \ShanAdminHandoff::logout();
         session_unset();
         if ($identity !== null) {
             sh_legacy_admin_auth_audit_append('auth.logout.succeeded', 'success', $identity['id'], $identity['roles']);
         }
-        location(url('/admin/Index/index'));
     }
 
     private function auditAuthenticatedSession(string $action): void

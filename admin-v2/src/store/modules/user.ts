@@ -42,6 +42,7 @@ import { setPageTitle } from '@/utils/router'
 import { resetRouterState } from '@/router/guards/beforeEach'
 import { useMenuStore } from './menu'
 import { StorageConfig } from '@/utils/storage/storage-config'
+import { closeAdminSession } from '@/api/auth'
 
 /**
  * 用户状态管理
@@ -161,8 +162,9 @@ export const useUserStore = defineStore(
           headers: { Authorization: accessToken.value }
         })
         if (!response.ok && response.status !== 401) throw new Error()
+        if (response.ok && info.value.linked) await closeAdminSession()
       } catch {
-        ElMessage.warning('本机已退出，服务端撤销未确认。需要时请联系管理员撤销登录。')
+        ElMessage.warning('本机已退出，未能确认两端都已退出，请检查原后台登录状态。')
       } finally {
         logOut()
       }

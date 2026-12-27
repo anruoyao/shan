@@ -9,14 +9,21 @@ use ShanAdminHandoff as Bridge;
 
 require_once dirname(__DIR__, 2) . '/include/admin-v2-handoff.php';
 
-/** Per-request policy. Old roles constrain (never add to) grants issued by V2. */
+/** The deployed console derives every grant from a verified, live administrator. */
 final class LegacyIdentity
 {
     private ?array $active = null;
-    private const INVALID = '旧后台授权已失效，请从同一站点重新登录旧后台后进入 V2。';
+    private const INVALID = '管理员登录状态已变更，请使用原账号密码重新登录。';
 
-    public function __construct(private PDO $db, private ?PDO $legacy, private Audit $audit)
+    public function __construct(private PDO $db, private ?PDO $legacy, private Audit $audit,
+        public readonly bool $unified = true)
     {
+        // The former provider only exists for historical regression fixtures.
+        // It cannot be selected by a request, deployment switch or production DB.
+        if (!$unified && (!in_array(PHP_SAPI, ['cli','cli-server'], true)
+            || !preg_match('/^shan_admin_v2_test(?:_[a-z0-9_]+)?$/D', (string) $db->query('SELECT DATABASE()')->fetchColumn()))) {
+            throw new \LogicException('The previous account provider is restricted to offline tests.');
+        }
     }
 
     public function linked(int $user): bool
@@ -37,21 +44,33 @@ final class LegacyIdentity
         if (!Bridge::sameOriginPost() || !$this->legacy) {
             throw new HttpException(403, '本站未开启同源旧后台登录。');
         }
-        $family = self::cookieHash(Bridge::FAMILY);
-        $pass = self::cookieHash(Bridge::PASS);
-        Bridge::cookie(Bridge::PASS, '', 1);
-        $this->db->beginTransaction();
+        $this->active = null;
         try {
-            $q = $this->db->prepare('SELECT u.id,u.display_name,h.valid_until FROM ay_v2_handoffs h
+            $family = self::cookieHash(Bridge::FAMILY);
+            $pass = self::cookieHash(Bridge::PASS);
+            Bridge::cookie(Bridge::PASS, '', 1);
+            $this->db->beginTransaction();
+            // Validate and lock the issuer's single-use pass BEFORE resolving a local audit ID.
+            // Never accept an operator ID, username, role or area from a login request.
+            if ($this->unified) {
+                $q = $this->db->prepare('SELECT legacy_id,legacy_ucode,login_count,issued_at,valid_until
+                    FROM ay_v2_handoffs WHERE family_hash=? AND pass_hash=? AND pass_until>UTC_TIMESTAMP(6)
+                    AND revoked_at IS NULL AND valid_until>UTC_TIMESTAMP(6) FOR UPDATE');
+                $q->execute([$family, $pass]);
+                $ticket = $q->fetch();
+                $actor = $ticket ? $this->resolveOperator($ticket) : null;
+            } else {
+                $q = $this->db->prepare('SELECT u.id,u.display_name,h.valid_until FROM ay_v2_handoffs h
                 JOIN ay_v2_admin_links l ON l.legacy_id=h.legacy_id AND l.legacy_ucode=h.legacy_ucode
                 JOIN ay_v2_users u ON u.id=l.user_id AND u.active=1
                 WHERE h.family_hash=? AND h.pass_hash=? AND h.pass_until>UTC_TIMESTAMP(6)
                   AND h.revoked_at IS NULL AND h.valid_until>UTC_TIMESTAMP(6)
                   AND h.issued_at>=l.linked_at AND h.issued_at>=u.updated_at FOR UPDATE');
-            $q->execute([$family, $pass]);
-            $actor = $q->fetch();
+                $q->execute([$family, $pass]);
+                $actor = $q->fetch();
+            }
             if (!$actor) {
-                throw new HttpException(403, '交接已过期、尚未绑定或账号发生变化。请联系管理员核对绑定，重新登录旧后台。');
+                throw new HttpException(403, '本次进入凭证已使用或已过期，请重新进入或直接登录。');
             }
             $user = (int) $actor['id'];
             $token = bin2hex(random_bytes(32));
@@ -63,7 +82,7 @@ final class LegacyIdentity
             $this->db->prepare('UPDATE ay_v2_handoffs SET pass_hash=NULL,pass_until=NULL,token_hash=? WHERE family_hash=?')->execute([$hash, $family]);
             $this->authenticate($user, $hash, $rbac);
             if (!$rbac->permissionCodes($user)) {
-                throw new HttpException(403, '当前账号无交集权限，请联系管理员。');
+                throw new HttpException(403, '当前管理员没有可用权限，请核对原后台角色。');
             }
             $this->db->prepare('INSERT INTO ay_v2_tokens (user_id,token_hash,created_at,expires_at) VALUES (?,?,UTC_TIMESTAMP(6),?)')
                 ->execute([$user, $hash, $expires]);
@@ -79,20 +98,58 @@ final class LegacyIdentity
             $this->active = null;
             if ($e instanceof HttpException) {
                 $this->audit->append(['actor_type'=>'anonymous','actor_label'=>'旧后台登录请求','source'=>'admin_v2',
-                    'action'=>'auth.legacy.denied','object_type'=>'admin_account','result'=>'denied','description'=>'未能核实有效交接及账号授权。']);
+                    'action'=>'auth.legacy.denied','object_type'=>'admin_account','result'=>'denied','description'=>'未能核实有效交接及账号授权。',
+                    'detail'=>['status'=>$e->status]]);
             }
             throw $e;
         }
+    }
+
+    /** The existing token and audit schema references a stable V2 numeric key. Allocate
+     * only this key, not credentials or roles. Never join by name or reuse a local admin. */
+    private function resolveOperator(array $ticket): array
+    {
+        $id = (string) $ticket['legacy_id'];
+        $code = (string) $ticket['legacy_ucode'];
+        $policy = $this->policy(0, $id, $code);
+        if ($policy['count'] !== (int) $ticket['login_count']) {
+            throw new HttpException(401, self::INVALID);
+        }
+        $query = $this->db->prepare('SELECT l.*,u.active FROM ay_v2_admin_links l
+            INNER JOIN ay_v2_users u ON l.user_id=u.id WHERE l.legacy_id=? OR l.legacy_ucode=? FOR UPDATE');
+        $query->execute([$id,$code]);
+        $rows = $query->fetchAll();
+        if ($rows) {
+            $link = $rows[0];
+            if (count($rows)!==1 || (string)$link['legacy_id']!==$id || $link['legacy_ucode']!==$code
+                || $link['legacy_created']!==$policy['created'] || !$link['active'] || $ticket['issued_at']<$link['linked_at']) {
+                throw new HttpException(409, '管理员记录已变更或停用，请联系站点管理员核对。');
+            }
+            $user = (int)$link['user_id'];
+        } else {
+            // The three rows (audit identity, link and session) commit as one. Existing
+            // independent credentials remain unreachable and are never overwritten.
+            $this->db->prepare("INSERT INTO ay_v2_users (username,display_name,password_hash,created_at,updated_at)
+                VALUES (?,?,'!',UTC_TIMESTAMP(6),UTC_TIMESTAMP(6))")
+                ->execute(['@operator:'.bin2hex(random_bytes(16)), '管理员 #'.$id]);
+            $user = (int)$this->db->lastInsertId();
+            $this->db->prepare('INSERT INTO ay_v2_admin_links (user_id,legacy_id,legacy_ucode,legacy_created,linked_at,linked_by)
+                VALUES (?,?,?,?,?,?)')->execute([$user,$id,$code,$policy['created'],$ticket['issued_at'],$user]);
+            $this->audit->append(['actor_type'=>'admin','actor_id'=>(string)$user,'actor_label'=>'管理员 #'.$id,
+                'action'=>'auth.identity.initialized','object_type'=>'admin_account','object_id'=>(string)$user,
+                'description'=>'首次使用统一管理员身份，登记审计编号。','detail'=>['legacy_id'=>$id]]);
+        }
+        return ['id'=>$user,'display_name'=>$policy['name'],'valid_until'=>$ticket['valid_until']];
     }
 
     /** Re-read authoritative membership even when the token itself is still valid. */
     public function authenticate(int $user, string $hash, Rbac $rbac, bool $lock = false): array
     {
         $this->active = null;
-        if (!$this->linked($user)) {
+        if (!$this->unified && !$this->linked($user)) {
             return [];
         }
-        if (!Bridge::sameHost() || !$this->legacy || $rbac->isSuperAdmin($user)) {
+        if (!Bridge::sameHost() || !$this->legacy || (!$this->unified && $rbac->isSuperAdmin($user))) {
             throw new HttpException(401, self::INVALID);
         }
         $q = $this->db->prepare('SELECT l.legacy_id,l.legacy_ucode,l.legacy_created,h.login_count
@@ -119,6 +176,9 @@ final class LegacyIdentity
             $policy['areas'] = [$area];
             $policy['selectedArea'] = $area;
         }
+        if ($this->unified) {
+            $policy['grants'] = self::effective($policy, $this->db->query('SELECT code FROM ay_v2_permissions ORDER BY code')->fetchAll(PDO::FETCH_COLUMN));
+        }
         $this->active = $policy;
         return ['legacyUserId'=>$policy['id'], 'legacyUcode'=>$policy['code'], '_legacy'=>$policy];
     }
@@ -132,16 +192,23 @@ final class LegacyIdentity
         return hash('sha256', $value);
     }
 
+    public function directoryPolicy(string $id, string $code): array
+    {
+        if (!$this->unified) throw new HttpException(403, '未启用统一身份。');
+        return $this->policy(0, $id, $code);
+    }
+
     private function policy(int $user, string $id, string $code): array
     {
         if (!$this->legacy || !preg_match('/^[1-9][0-9]{0,9}$/D', $id) || !preg_match('/^[1-9][0-9]{0,17}$/D', $code)) {
             throw new HttpException(401, self::INVALID);
         }
-        $founder = $user > 0 && $id === '1' && $code === '10001' && getenv('ADMIN_V2_BRIDGE_FOUNDER_USER') === (string) $user;
+        $founder = $id === '1' && $code === '10001' && ($this->unified ||
+            ($user > 0 && getenv('ADMIN_V2_BRIDGE_FOUNDER_USER') === (string) $user));
         if (($id === '1' || $code === '10001') && !$founder) {
-            throw new HttpException(403, '旧内置管理员仅可关联单独核准的非超级管理员账号。');
+            throw new HttpException(403, '内置管理员身份不匹配，请核对原后台记录。');
         }
-        $q = $this->legacy->prepare('SELECT id,ucode,status,create_time,login_count FROM ay_user WHERE ucode=? LIMIT 2');
+        $q = $this->legacy->prepare('SELECT id,ucode,username,status,create_time,login_count FROM ay_user WHERE ucode=? LIMIT 2');
         $q->execute([$code]);
         $rows = $q->fetchAll();
         if (count($rows) !== 1 || (string) $rows[0]['id'] !== $id || (string) $rows[0]['ucode'] !== $code || (int) $rows[0]['status'] !== 1) {
@@ -172,8 +239,25 @@ final class LegacyIdentity
         if (!$areas || (!$founder && (!$roles || !$levels))) {
             throw new HttpException(403, '旧后台未授权有效区域和角色。');
         }
-        return ['userId'=>$user, 'id'=>$id, 'code'=>$code, 'founder'=>$founder, 'levels'=>$levels,
+        return ['userId'=>$user, 'id'=>$id, 'code'=>$code, 'name'=>(string)$rows[0]['username'], 'founder'=>$founder, 'levels'=>$levels,
             'areas'=>$areas, 'roles'=>$roles, 'count'=>(int) $rows[0]['login_count'], 'created'=>(string) $rows[0]['create_time']];
+    }
+
+    /** A V2-only capability with no equivalent legacy action is not a default grant. */
+    public static function effective(array $p, array $codes): array
+    {
+        return array_values(array_filter($codes, static function (string $code) use ($p): bool {
+            if (in_array($code, ['accounts.manage','roles.manage'], true)) return false;
+            if ($p['founder']) return true;
+            return match ($code) {
+                'accounts.read'=>isset($p['levels']['/User/index']),
+                'roles.read'=>isset($p['levels']['/Role/index']),
+                'analytics.site.read'=>isset($p['levels']['/Tj/index']),
+                'analytics.readers.read','audit.archive.read','audit.site.read','audit.fields.read',
+                'audit.channel.read','system.cache','authors.review'=>false,
+                default=>self::permits($p,$code),
+            };
+        }));
     }
 
     public static function permits(array $p, string $permission): bool
@@ -240,6 +324,7 @@ final class LegacyIdentity
     /** Read only one explicitly identified operator, never search by login name. User 0 means new V2 account. */
     public function preview(array $actor, int $user, array $input, Rbac $rbac): array
     {
+        if ($this->unified) throw new HttpException(403, '管理员统一由原后台维护。');
         if (!$rbac->isSuperAdmin((int)$actor['id']) || $user === (int)$actor['id'] || $user < 0) {
             throw new HttpException(403, '只有独立超级管理员可核对其他账号。');
         }
@@ -291,6 +376,7 @@ final class LegacyIdentity
     /** Supply both numeric keys. No username lookup, privilege cloning or implicit creation. */
     public function change(array $actor, int $user, array $input, Rbac $rbac): array
     {
+        if ($this->unified) throw new HttpException(403, '管理员统一由原后台维护。');
         $id = $input['legacyId'] ?? null;
         $code = $input['legacyUcode'] ?? null;
         $unlink = ($input['action'] ?? '') === 'unlink';

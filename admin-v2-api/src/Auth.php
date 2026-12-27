@@ -48,6 +48,9 @@ final class Auth
 
     public function login(string $username, string $password): array
     {
+        if ($this->rbac->identity?->unified) {
+            throw new HttpException(410, '登录入口已更新，请刷新后使用原后台账号登录。');
+        }
         $username = trim($username);
         if ($username === '' || strlen($username) > 64 || $password === '' || strlen($password) > 4096) {
             throw new HttpException(401, '账号或密码不正确。');
@@ -146,7 +149,8 @@ final class Auth
         if (!preg_match('/\A[a-f0-9]{64}\z/D', $header)) {
             throw new HttpException(401, '请先登录新后台。');
         }
-        $linked = $this->rbac->identity ? 'EXISTS(SELECT 1 FROM ay_v2_admin_links l WHERE l.user_id=u.id)' : '0';
+        $linked = $this->rbac->identity?->unified ? '1' : ($this->rbac->identity
+            ? 'EXISTS(SELECT 1 FROM ay_v2_admin_links l WHERE l.user_id=u.id)' : '0');
         $statement = $this->db->prepare(
             'SELECT u.id, u.username, u.display_name, u.email, u.legacy_member_ucode, ' . $linked . ' AS linked
              FROM ay_v2_tokens t INNER JOIN ay_v2_users u ON u.id = t.user_id
@@ -162,6 +166,11 @@ final class Auth
             $user += $this->rbac->identity->authenticate((int) $user['id'], hash('sha256', $header), $this->rbac);
             if ((bool) $user['linked'] !== isset($user['_legacy'])) {
                 throw new HttpException(401, '身份绑定已变化，请重新登录。');
+            }
+            if ($this->rbac->identity->unified) {
+                $user['display_name'] = $user['username'] = $user['_legacy']['name'];
+                $user['email'] = '';
+                $user['legacy_member_ucode'] = null;
             }
         }
         unset($user['linked']);
@@ -180,6 +189,11 @@ final class Auth
     {
         $this->db->beginTransaction();
         try {
+            if ($this->rbac->identity?->unified) {
+                // Retire this handoff even if the browser cannot finish closing the PHP session.
+                $this->db->prepare('UPDATE ay_v2_handoffs SET revoked_at=UTC_TIMESTAMP(6),pass_hash=NULL,pass_until=NULL
+                    WHERE token_hash=? AND revoked_at IS NULL')->execute([$user['_token_hash']]);
+            }
             $statement = $this->db->prepare('UPDATE ay_v2_tokens SET revoked_at = UTC_TIMESTAMP(6) WHERE token_hash = :hash AND revoked_at IS NULL');
             $statement->execute(['hash' => $user['_token_hash']]);
             $this->audit->append([
@@ -203,8 +217,12 @@ final class Auth
         return $this->profile($user) + [
             'legacyRoles'=>$who['roles'] ?? [],
             'legacyGuides'=>$who ? $this->legacyGuides($who,$user['permissions']) : [],
-            'sessions'=>(int)ConsoleOperation::query($this->db,'SELECT COUNT(*) FROM ay_v2_tokens
-                WHERE user_id=? AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP(6)',[$user['id']])->fetchColumn(),
+            'sessions'=>$this->rbac->identity?->unified
+                ? (int)ConsoleOperation::query($this->db,'SELECT COUNT(*) FROM ay_v2_tokens t JOIN ay_v2_handoffs h ON h.token_hash=t.token_hash
+                    WHERE t.user_id=? AND t.revoked_at IS NULL AND t.expires_at>UTC_TIMESTAMP(6) AND h.revoked_at IS NULL
+                      AND h.valid_until>UTC_TIMESTAMP(6) AND h.login_count=?',[$user['id'],$who['count']])->fetchColumn()
+                : (int)ConsoleOperation::query($this->db,'SELECT COUNT(*) FROM ay_v2_tokens
+                    WHERE user_id=? AND revoked_at IS NULL AND expires_at>UTC_TIMESTAMP(6)',[$user['id']])->fetchColumn(),
         ];
     }
 
@@ -235,6 +253,7 @@ final class Auth
     /** Only the current identity. No profile action may change grants, scope, username or legacy credentials. */
     public function updateSettings(array $user, array $data): array
     {
+        if ($this->rbac->identity?->unified) throw new HttpException(403, '请在原后台个人中心统一修改资料和密码。');
         $change = ($data['action'] ?? '') === 'password';
         if (!$change && ($data['action'] ?? '') !== 'profile') throw new HttpException(422,'请选择个人设置操作。');
         $keys = $change ? ['action','current','next'] : ['action','displayName','email'];

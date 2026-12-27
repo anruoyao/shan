@@ -279,7 +279,7 @@ function bookDisplayStartServer(array $environment, string &$origin): mixed
     }
     $process = proc_open(
         [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-S', substr($origin, strlen('http://')),
-            '-t', dirname(__DIR__) . '/public', dirname(__DIR__) . '/public/index.php'],
+            '-t', dirname(__DIR__) . '/public', __DIR__ . '/fixtures/previous-api.php'],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
         $pipes,
         dirname(__DIR__),

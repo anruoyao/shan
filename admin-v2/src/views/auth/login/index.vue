@@ -9,34 +9,40 @@
       <div class="auth-right-wrap">
         <div class="form">
           <h3 class="title">{{ $t('login.title') }}</h3>
-          <p class="sub-title">{{ systemName }}</p>
-          <ElAlert v-if="handoffError" type="warning" :title="handoffError" :closable="false" />
-          <div v-if="legacyAvailable" class="mt-4">
+          <p class="sub-title">使用原后台的管理员账号和密码登录</p>
+          <ElAlert
+            v-if="handoffError"
+            class="mt-4"
+            type="warning"
+            :title="handoffError"
+            :closable="false"
+          />
+          <div v-if="session?.confirm" class="mt-4">
             <ElButton
               class="w-full custom-height"
               plain
               type="primary"
               :loading="loading"
-              @click="openLegacy"
-              >使用旧后台账号</ElButton
+              @click="signIn('resume')"
+              >使用当前已登录的管理员账号</ElButton
             >
-            <p class="mt-2 text-sm text-gray-500"
-              >登录后，在旧后台首页选择「使用当前账号进入 V2 管理台」。</p
-            >
-            <ElDivider>独立账号登录</ElDivider>
+            <ElDivider>或切换账号</ElDivider>
           </div>
           <ElForm
             ref="formRef"
             :model="formData"
             :rules="rules"
             :key="formKey"
-            @keyup.enter="handleSubmit"
+            @submit.prevent="handleSubmit"
             style="margin-top: 25px"
           >
             <ElFormItem prop="username">
               <ElInput
                 class="custom-height"
-                :placeholder="$t('login.placeholder.username')"
+                placeholder="管理员账号"
+                aria-label="管理员账号"
+                name="username"
+                autocomplete="username"
                 v-model.trim="formData.username"
               />
             </ElFormItem>
@@ -46,6 +52,8 @@
                 :placeholder="$t('login.placeholder.password')"
                 v-model="formData.password"
                 type="password"
+                name="password"
+                aria-label="密码"
                 autocomplete="current-password"
                 show-password
               />
@@ -76,22 +84,19 @@
               </p>
             </div>
 
-            <p class="mt-3 text-sm text-gray-500"
-              >仅限独立 V2 账号。已绑定的管理员请从旧后台进入。</p
-            >
-
-            <div style="margin-top: 30px">
+            <div class="mt-3">
               <ElButton
                 class="w-full custom-height"
                 type="primary"
-                @click="handleSubmit"
+                native-type="submit"
                 :loading="loading"
                 v-ripple
               >
-                {{ $t('login.btnText') }}
+                {{ loading ? '正在登录…' : $t('login.btnText') }}
               </ElButton>
             </div>
           </ElForm>
+          <p class="sub-title text-center">两版后台共用账号，无需另行开通</p>
         </div>
       </div>
     </div>
@@ -99,12 +104,10 @@
 </template>
 
 <script setup lang="ts">
-  import AppConfig from '@/config'
   import { useUserStore } from '@/store/modules/user'
   import { useI18n } from 'vue-i18n'
-  import { HttpError } from '@/utils/http/error'
-  import { fetchLogin } from '@/api/auth'
-  import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
+  import { exchangeLogin, fetchLogin, getLoginForm } from '@/api/auth'
+  import type { FormInstance, FormRules } from 'element-plus'
   import { useSettingStore } from '@/store/modules/setting'
 
   defineOptions({ name: 'Login' })
@@ -122,12 +125,10 @@
   const dragVerify = ref()
 
   const userStore = useUserStore()
-  const router = useRouter()
   const route = useRoute()
   const isPassing = ref(false)
   const isClickPass = ref(false)
 
-  const systemName = AppConfig.systemInfo.name
   const formRef = ref<FormInstance>()
 
   const formData = reactive({
@@ -141,119 +142,73 @@
   }))
 
   const loading = ref(false)
-  const legacyAvailable = ref(false)
+  const session = shallowRef<Awaited<ReturnType<typeof getLoginForm>>>()
   const handoffError = ref('')
-  const openLegacy = () => location.assign('/admin.php?p=/Index/home')
   onMounted(async () => {
-    const exchange = route.query.via === 'legacy'
+    if (location.hostname === 'www.shbook.top') {
+      location.replace('https://shbook.top/admin-v2/#/auth/login')
+      return
+    }
+    if (route.query.via === 'legacy') {
+      await signIn('exchange')
+      return
+    }
     try {
-      if (!exchange) {
-        const response = await fetch('/api/v2/admin/auth/options', { cache: 'no-store' })
-        if (response.ok) legacyAvailable.value = (await response.json()).data?.legacy === true
-        return
-      }
-      legacyAvailable.value = loading.value = true
-      const response = await fetch('/api/v2/admin/auth/legacy', {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        redirect: 'error'
-      })
-      const result = await response.json()
-      if (!response.ok || !result.data?.token)
-        throw new Error(result.msg || '账号交接失败，请重新登录旧后台。')
-      userStore.setToken(result.data.token)
+      session.value = await getLoginForm()
+    } catch {
+      handoffError.value = '暂时无法连接原后台，提交时将重新连接。'
+    }
+  })
+
+  async function signIn(kind: 'password' | 'exchange' | 'resume') {
+    if (loading.value) return
+    loading.value = true
+    handoffError.value = ''
+    const redirect = route.query.redirect
+    if (kind === 'exchange') history.replaceState(null, '', location.pathname + '#/auth/login')
+    try {
+      const credentials =
+        kind === 'password'
+          ? { userName: formData.username, password: formData.password }
+          : undefined
+      const result =
+        kind === 'exchange' ? await exchangeLogin() : await fetchLogin(credentials, session.value)
+      formData.password = ''
+      userStore.info = {}
+      userStore.refreshToken = ''
+      userStore.setToken(result.token)
       userStore.setLoginStatus(true)
       userStore.isLock = false
       userStore.lockPassword = ''
       userStore.searchHistory = []
       userStore.getWorktabState.opened = []
       await nextTick()
-      history.replaceState(null, '', location.pathname + '#/')
+      const target = typeof redirect === 'string' && redirect.startsWith('/admin/') ? redirect : '/'
+      history.replaceState(null, '', location.pathname + '#' + target)
       location.reload()
     } catch (e) {
-      if (exchange) {
-        handoffError.value = e instanceof Error ? e.message : '账号交接失败，请重新登录旧后台。'
-        history.replaceState(null, '', location.pathname + '#/auth/login')
-      }
+      handoffError.value =
+        e instanceof Error && !(e instanceof TypeError) ? e.message : '连接失败，请检查网络后重试。'
+      session.value = undefined
+      if (kind === 'password') formData.password = ''
     } finally {
       loading.value = false
+      dragVerify.value?.reset()
+      isClickPass.value = false
     }
-  })
+  }
 
   // 登录
   const handleSubmit = async () => {
     if (!formRef.value || loading.value) return
 
-    try {
-      // 表单验证
-      const valid = await formRef.value.validate()
-      if (!valid) return
-
-      // 拖拽验证
-      if (!isPassing.value) {
-        isClickPass.value = true
-        return
-      }
-
-      loading.value = true
-
-      // 登录请求
-      const { username, password } = formData
-
-      const { token, refreshToken } = await fetchLogin({
-        userName: username,
-        password
-      })
-
-      // 验证token
-      if (!token) {
-        throw new Error('Login failed - no token received')
-      }
-
-      // 存储 token 和登录状态
-      userStore.setToken(token, refreshToken)
-      userStore.setLoginStatus(true)
-
-      // 登录成功处理
-      showLoginSuccessNotice()
-
-      // 获取 redirect 参数，如果存在则跳转到指定页面，否则跳转到首页
-      const redirect = route.query.redirect as string
-      router.push(typeof redirect === 'string' && redirect.startsWith('/admin/') ? redirect : '/')
-    } catch (error) {
-      // 处理 HttpError
-      if (error instanceof HttpError) {
-        // console.log(error.code)
-      } else {
-        // 处理非 HttpError
-        // ElMessage.error('登录失败，请稍后重试')
-        console.error('[Login] Unexpected error:', error)
-      }
-    } finally {
-      loading.value = false
-      resetDragVerify()
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) return
+    if (!isPassing.value) {
+      isClickPass.value = true
+      return
     }
-  }
-
-  // 重置拖拽验证
-  const resetDragVerify = () => {
-    dragVerify.value.reset()
-  }
-
-  // 登录成功提示
-  const showLoginSuccessNotice = () => {
-    // On phones the full-width welcome message hides the new page's actions.
-    if (window.matchMedia('(max-width: 767px)').matches) return
-    setTimeout(() => {
-      ElNotification({
-        title: t('login.success.title'),
-        type: 'success',
-        duration: 2500,
-        zIndex: 10000,
-        message: `${t('login.success.message')}, ${systemName}!`
-      })
-    }, 1000)
+    await signIn('password')
   }
 </script>
 

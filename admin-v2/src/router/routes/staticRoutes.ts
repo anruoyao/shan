@@ -27,13 +27,13 @@ export const staticRoutes: AppRouteRecordRaw[] = [
   {
     path: '/auth/register',
     name: 'Register',
-    component: () => import('@views/auth/register/index.vue'),
+    redirect: '/auth/login',
     meta: { title: 'menus.register.title', isHideTab: true }
   },
   {
     path: '/auth/forget-password',
     name: 'ForgetPassword',
-    component: () => import('@views/auth/forget-password/index.vue'),
+    redirect: '/auth/login',
     meta: { title: 'menus.forgetPassword.title', isHideTab: true }
   },
   {

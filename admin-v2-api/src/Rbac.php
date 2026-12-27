@@ -15,6 +15,14 @@ final class Rbac
 
     public function rolesFor(int $userId): array
     {
+        if ($this->identity?->unified) {
+            $p = $this->identity->context($userId);
+            if (!$p) return [];
+            // A legacy role name must never equal the reserved V2 super-admin marker.
+            $codes = array_map(static fn(string $role): string => 'legacy:'.$role, $p['roles']);
+            if ($p['founder']) array_unshift($codes, 'super_admin');
+            return array_map(static fn(string $code): array => ['code'=>$code], $codes);
+        }
         $statement = $this->db->prepare(
             'SELECT r.id, r.code, r.name, r.data_scope FROM ay_v2_roles r
              INNER JOIN ay_v2_user_roles ur ON ur.role_id = r.id
@@ -26,6 +34,7 @@ final class Rbac
 
     public function permissionCodes(int $userId): array
     {
+        if ($this->identity?->unified) return $this->identity->context($userId)['grants'] ?? [];
         $statement = $this->db->prepare(
             'SELECT DISTINCT rp.permission_code FROM ay_v2_role_permissions rp
              INNER JOIN ay_v2_user_roles ur ON ur.role_id = rp.role_id
@@ -41,7 +50,7 @@ final class Rbac
 
     public function allows(int $userId, string $permission): bool
     {
-        if ($this->isSuperAdmin($userId)) {
+        if (!$this->identity?->unified && $this->isSuperAdmin($userId)) {
             return true;
         }
         return in_array($permission, $this->permissionCodes($userId), true);
@@ -49,6 +58,7 @@ final class Rbac
 
     public function isSuperAdmin(int $userId): bool
     {
+        if ($this->identity?->unified) return $this->identity->context($userId)['founder'] ?? false;
         foreach ($this->rolesFor($userId) as $role) {
             if ($role['code'] === 'super_admin') {
                 return true;
@@ -68,6 +78,10 @@ final class Rbac
         )->fetchColumn();
         if ($roleId === false) {
             throw new HttpException(403, '只有有效超级管理员可以执行此操作。');
+        }
+        if ($this->identity?->unified) {
+            if (!$this->isSuperAdmin($userId)) throw new HttpException(403, '此操作仅限原后台总管理员。');
+            return;
         }
         // Locking reads observe committed revocations even if the request passed
         // its initial permission check before waiting for the shared role lock.
@@ -96,6 +110,9 @@ final class Rbac
         if (!$this->db->inTransaction()) {
             throw new \LogicException('后台业务写入校验需要已开启的事务。');
         }
+        if ($this->identity?->unified && !isset($actor['_token_hash'])) {
+            throw new HttpException(401, '请重新登录。');
+        }
         $gate = $this->db->query("SELECT id FROM ay_v2_roles WHERE code='super_admin' LOCK IN SHARE MODE")->fetchColumn();
         if ($gate === false) {
             throw new HttpException(503, '后台授权配置尚未就绪。');
@@ -117,6 +134,10 @@ final class Rbac
             }
             if ($this->identity) {
                 $current += $this->identity->authenticate((int) $current['id'], $actor['_token_hash'], $this, true);
+                if ($this->identity->unified) {
+                    $current['display_name'] = $current['_legacy']['name'];
+                    $current['legacy_member_ucode'] = null;
+                }
             }
         }
         foreach ($permissions as $permission) {
@@ -139,6 +160,15 @@ final class Rbac
             throw new \InvalidArgumentException('Unsupported content scope resource.');
         }
         $linked = $this->identity?->context((int) $user['id']);
+        if ($this->identity?->unified) {
+            // Only the verified actor can use the old site scope. BookAccess applies
+            // the region, current editor and read-only unassigned-book predicates.
+            if (!$linked || ($user['_legacy'] ?? null) !== $linked
+                || !in_array($permission ?? $resource.'.read', $linked['grants'], true)) {
+                return ['ids'=>[], 'bookOwners'=>[]];
+            }
+            return null;
+        }
         $legacyScope = $linked ? 'EXISTS(SELECT 1 FROM ay_v2_linked_role_scopes ls WHERE ls.role_id=r.id)' : '0';
         $statement = $this->db->prepare(
             "SELECT r.code, r.data_scope, s.resource_value, $legacyScope AS legacy_scope

@@ -156,7 +156,7 @@
         v-if="summary && !summary.writable"
         type="info"
         :closable="false"
-        title="只读模式 · 处置需绑定具备版务权限的旧管理员，并开启书友圈写入。"
+        title="只读模式 · 处置需原后台版务权限，并开启书友圈写入。"
       />
       <ElAlert v-if="failure" type="error" :closable="false" :title="failure" />
       <section class="record-list" v-loading="loading">

@@ -96,6 +96,7 @@ class AdminController extends Controller
         // 免登录可访问页面
         $public_path = array(
             '/admin/Index/index', // 登录页面
+            '/admin/Index/v2Login', // 同源登录表单，仍由原登录方法验证
             '/admin/Index/login' // 执行登录
         );
         
@@ -127,6 +128,7 @@ class AdminController extends Controller
         $public_path = array(
             '/admin/Index/index', // 登录页
             '/admin/Index/home', // 主页
+            '/admin/Index/v2Login', // 允许已登录的管理员切换账号
             '/admin/Index/enterV2', // 仍需原站登录、表单校验及同源一次性交接
             '/admin/Index/loginOut', // 退出登录
             '/admin/Index/ucenter', // 用户中心

@@ -37,7 +37,7 @@ final class AuthorDesk
         if (!isset($actor['_legacy']) || !Op::ready('MEMBERS') || !$this->rbac->allows((int)$actor['id'],'authors.review')
             || (string)($actor['legacy_member_ucode'] ?? '')===$code) return false;
         $scope=$this->rbac->resourceValues($actor,'authors','authors.review');
-        return $scope!==null && in_array($code,$scope,true);
+        return $scope === null ? ($this->rbac->identity?->unified && $actor['_legacy']['founder']) : in_array($code,$scope,true);
     }
 
     public function profile(array $actor,string $code,array $input): array

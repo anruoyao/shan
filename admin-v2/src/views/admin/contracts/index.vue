@@ -80,7 +80,7 @@
           <ElAlert
             v-if="!detail.actions.length"
             type="info"
-            title="当前仅可查看。请核对签约状态、责编归属、旧站绑定身份、文件和写入开关。"
+            title="当前仅可查看。请核对签约状态、责编归属、原后台权限、文件和写入开关。"
             :closable="false"
           />
           <div v-else-if="op?.state !== 'pending'" class="record-actions">

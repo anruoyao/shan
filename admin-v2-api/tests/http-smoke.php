@@ -343,7 +343,7 @@ try {
     $nullDevice = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
     $server = proc_open(
         [PHP_BINARY, '-d', 'display_errors=0', '-d', 'log_errors=0', '-d', 'error_log=' . $nullDevice,
-            '-S', $address, '-t', 'public', 'public/router.php'],
+            '-S', $address, '-t', 'public', 'tests/fixtures/previous-api.php'],
         [0 => ['file', $nullDevice, 'r'], 1 => ['file', $nullDevice, 'w'], 2 => ['pipe', 'w']],
         $pipes,
         dirname(__DIR__),

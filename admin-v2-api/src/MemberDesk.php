@@ -163,7 +163,7 @@ final class MemberDesk
         $action = $input['action'] ?? null;
         $value = $input['value'] ?? null;
         if (!isset($actor['_legacy'])) {
-            throw new HttpException(403, '会员变更需从绑定的旧站身份进入。');
+            throw new HttpException(403, '会员变更需有效的原后台管理员身份。');
         }
         if ($action==='profile') {
             if (!is_string($value) || !preg_match('/^[\p{Han}a-zA-Z0-9_· -]{2,20}$/uD',$value) || $value!==trim($value)

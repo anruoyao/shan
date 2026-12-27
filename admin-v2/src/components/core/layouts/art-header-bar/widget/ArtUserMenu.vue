@@ -23,7 +23,9 @@
             <span class="block text-sm font-medium text-g-800 truncate">{{
               userInfo.nickName || userInfo.userName
             }}</span>
-            <span class="block mt-0.5 text-xs text-g-500 truncate">{{ userInfo.userName }}</span>
+            <span class="block mt-0.5 text-xs text-g-500 truncate">{{
+              userInfo.roles?.includes('super_admin') ? '总管理员' : '统一管理员账号'
+            }}</span>
             <span v-if="userInfo.areas?.length" class="block mt-1 text-xs text-g-500 truncate"
               >工作区域 · {{ userStore.selectedArea || userInfo.areas.join('、') }}</span
             >
@@ -108,7 +110,7 @@
   const loginOut = (): void => {
     closeUserMenu()
     setTimeout(() => {
-      ElMessageBox.confirm(t('common.logOutTips'), t('common.tips'), {
+      ElMessageBox.confirm('退出登录后，本浏览器的新版和原后台都将退出。', t('common.tips'), {
         confirmButtonText: t('common.confirm'),
         cancelButtonText: t('common.cancel'),
         customClass: 'login-out-dialog'

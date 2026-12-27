@@ -105,7 +105,7 @@ final class SystemDesk
             $row = ConsoleOperation::query($this->db,'SELECT actor,action,book_id FROM ay_v2_operations o
                 WHERE o.operation_id=? AND '.self::OVERDUE.' FOR UPDATE',[$id])->fetch();
             if (!$row) throw new HttpException(409,'该记录尚不能复核或已登记结论，请刷新。');
-            if ((int)$row['actor']===(int)$user['id']) throw new HttpException(403,'须由另一位独立超级管理员复核。');
+            if ((int)$row['actor']===(int)$user['id']) throw new HttpException(403,'不能复核自己的操作，请转交人工核对。');
             ConsoleOperation::query($this->db,'INSERT INTO ay_v2_operation_checks(operation_id,reviewer,conclusion,work_order,checked_at)
                 VALUES(?,?,?,?,UTC_TIMESTAMP(6))',[$id,$user['id'],$conclusion,$code]);
             $this->audit->append(['actor_type'=>'admin','actor_id'=>(string)$user['id'],'actor_label'=>$current['display_name'],

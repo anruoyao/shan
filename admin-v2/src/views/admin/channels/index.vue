@@ -38,7 +38,7 @@
       v-else-if="result && !result.writable"
       type="info"
       :closable="false"
-      title="当前只读。请核对绑定身份、授权范围和渠道写入开关。"
+      title="当前只读。请核对原后台权限、作品归属和渠道写入开关。"
     />
     <div v-else-if="result" class="page-line"
       ><ElCheckbox :model-value="all" :disabled="!available.length" @change="selectPage"

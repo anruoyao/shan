@@ -3,36 +3,23 @@
 **2026-12-27｜本地验收，非生产开关表。** 对照[22 组业务结论](../后台V2功能交付与验收清单.md)、[API 路由](src/App.php)、[旧身份判定](src/LegacyIdentity.php)、[资源定义](src/CatalogMap.php)、[开关与复核手册](RUNBOOK.md)。本表列出可执行操作，不把一个菜单等同于旧控制器全部方法。
 
 - API 省略 `/api/v2/admin`；未写方法的**查询为 GET，变更为 POST**，冒号后是路径变量。`B` = `/review/:书`，`C` = `/review/:书/:章`。`S` = 旧权限字面 `/Sort/index`，`/admin/Sort/index` 仅够作品列表，不自动推导审核权。表中旧入口表示联动账号需要的旧权限或回退时的业务归口，不是可直接发请求的操作链接。
-- **每一行都要 V2 授权。** 联动再取当前旧身份、区域、精确旧动作的交集；同一动作的多个角色范围取并集，跨动作取交集。书域默认另需 `books.read`、模型 18，联动普通责编只看本区本人和未分配，写限本人。章域再需 `chapters.read`，除列表和只读预览外，审稿与修改另需 `chapters.read.body`。作者按会员 `ucode`，分配作品按 `id`，责编按 `ay_content.ucode`，不可混用。会员客服、全站统计、社区、无区域的运营资源均是独立的全站能力，**不是**限定在责编书目的权限。
-- `联` = 还须从原后台交接；`总` = 显式核准的旧内置管理员，仍不是 V2 超管；`独超` = 独立 V2 超管。`读` 不修改对应业务，敏感查阅可追加审计。`V2` 只操作 V2 自有数据。大写模块名是写入门槛，`+` 后为额外专项开关或能力。关该项后停止新写，回表中原归口核对，**不是**自动撤销已办业务。`202` 只能复核。
+- **V2 权限码按原站角色和动作实时映射，不是第二套授权。** 取当前身份、区域、对应原动作和业务范围的交集。书域默认另需 `books.read`、模型 18，联动普通责编只看本区本人和未分配，写限本人。章域再需 `chapters.read`，除列表和只读预览外，审稿与修改另需 `chapters.read.body`。作者按会员 `ucode`，分配作品按 `id`，责编按 `ay_content.ucode`，不可混用。会员客服、全站统计、社区、无区域的运营资源均是独立的全站能力，**不是**限定在责编书目的权限。
+- `联` = 已核实的原站管理员（V2 直登与原站跳转等价）；`总` = 原内置总管理员，编号和编码必须同时匹配。`读` 不修改对应业务，敏感查阅可追加审计。`V2` 只操作 V2 自有数据。大写模块名是写入门槛，`+` 后为额外专项开关或能力。关该项后停止新写，回表中原归口核对，**不是**自动撤销已办业务。`202` 只能复核。
 - 证据列为 `tests/` 中对应的 PHP 回归入口或验收场景，表示覆盖该业务的代表路径，**不表示所有组合逐个点过**。`浏览器` 指本机 HTTPS 实际接口走查；`定义` 指核对页面/服务/白名单，未独立全流程实测。`catalog`、`cms-tools` 覆盖不同资源共用的字段、授权、版本及限制。独立回归命令见 [README](README.md)。
 
 ## 01–02　工作台与身份
 
 |动作|V2 页面 / API|权限和作用范围|开关、旧归口或副作用|证据|
 |---|---|---|---|---|
-|独立登录|`/auth/login`|未绑定且启用|V2；不接受联动账号的本地密码|http-smoke、auth-throttle|
-|从旧站进入|`/auth/legacy`|已绑定且有交集|BRIDGE；旧 Index 正常登录、确认、一次性交接|legacy-identity、浏览器|
-|查看本人|`/me`|当前身份|读；联动重查授权|legacy-identity|
-|获取菜单|`/menus`|当前有效权限|读；个人置前不改授权|浏览器|
+|直接登录|`/admin.php?p=/Index/v2Login` 后 `/auth/legacy`|已启用原管理员，有效区域与原角色|BRIDGE；同源原站表单验证、原锁定策略、一次性凭条，未登记时自动分配审计编号|unified-identity、浏览器|
+|已有原站登录|旧首页「进入 V2」或登录页继续当前账号|同上|原站确认后 `/auth/legacy`；不另建账号|unified-identity、浏览器|
+|查看本人和菜单|`/me`、`/me/settings`、`/menus`|有效原站身份|读；重查角色，个人置前不改授权|浏览器|
 |变更工作区域|`X-Console-Area`|联，已授权区域|仅收窄；不改旧区域表|legacy-identity|
-|修改本人资料|`/me/settings` · profile|本人|V2；名称和邮箱|personal-settings|
-|修改独立密码|`/me/settings` · password|本人，非联动|V2；旧密码由旧 Index 管理|personal-settings|
-|退出 V2|`/auth/logout`|当前账号|撤该令牌，不替用户退出旧后台|http-smoke|
+|资料、密码及人员增改|原 Index/ucenter、User 与 Role|原站原权限|V2 不再提供独立建号、改密、绑定及授权写入；旧 JSON `/auth/login` 已退役|unified-identity|
+|退出 V2|`/auth/logout` 后旧 Index/v2Login logout|当前账号|撤令牌和对应交接，关闭同浏览器旧会话|unified-identity、浏览器|
 |旧端退出|旧 Index 退出|当前旧会话|撤对应交接；旧密码变更和账号变动另有撤销钩子|legacy-identity、浏览器|
-|查询后台账号|`/accounts`|独超 `accounts.read`|读；不回传密码或令牌|admin-accounts|
-|核对交集与排除项|`/accounts/:id/permissions`|独超 `accounts.read`|读；先看 V2 授权，再看联动排除|legacy-identity|
-|核对待绑定对象|`/accounts/:id/legacy-preview`|独超 `accounts.manage`|BRIDGE；双编号；新账号 id=0|legacy-identity|
-|新建独立账号|`/accounts`|独超 `accounts.manage`|V2；不会获得旧账号|admin-accounts|
-|双端开通|`/accounts` 带 legacy|独超 `accounts.manage`|BRIDGE；旧 User/Role 先创建和授权，V2 建号与绑定同事务|legacy-identity|
-|绑定既有账号|`/accounts/:id/legacy`|独超 `accounts.manage`|BRIDGE；旧身份唯一，撤原令牌|legacy-identity|
-|解绑|同上 · unlink|独超 `accounts.manage`|V2；同时停用，禁止降级绕过|legacy-identity|
-|更改资料、会员范围或角色|`PUT /accounts/:id`|独超 `accounts.manage`|V2；保护当前账号和最后超管|admin-accounts|
-|启用或停用|同上 · active|独超 `accounts.manage`|V2；清旧令牌|admin-authorization-race|
-|撤销全部令牌|`/accounts/:id/tokens/revoke`|独超 `accounts.manage`|V2；不改原账号|admin-accounts|
-|读取角色与可授项|`/roles`|独超 `roles.read`|读|rbac-scope|
-|建立角色|`/roles`|独超 `roles.manage`|V2；本人、指定或指定下的联动范围|rbac-scope|
-|编辑权限与范围|`PUT /roles/:id`|独超 `roles.manage`|V2；禁止修改内置超管|admin-authorization-race|
+|查询管理员及权限|`/accounts`、`/accounts/:原管理员ID/permissions`|User/index → `accounts.read`|只读原站目录，不返回口令与凭条|unified-identity、浏览器|
+|读取角色|`/roles`|Role/index → `roles.read`|只读原站编码、区域、授权路径|unified-identity、浏览器|
 
 ## 03–06　作品管理、审稿工作台
 
@@ -73,7 +60,7 @@
 |调整预约|`C` · schedule|S、`chapters.schedule`|EDITORIAL + SCHEDULE；一条未到期预约，状态 2/3|manuscripts|
 |回收章节|`C` · retire|联、S、`chapters.retire` + `chapters.review`|EDITORIAL + REVIEW_BIN；无预约，状态 0/2|editorial-tools|
 |恢复章节|`C` · restore|同上|同上；不直接发布|editorial-tools|
-|复核展示结果|`/books/:书/display-operations/:号`，POST 追加 `/reconcile`|原操作者或独超，需当前授权|只观察，不重放|book-display|
+|复核展示结果|`/books/:书/display-operations/:号`，POST 追加 `/reconcile`|原操作者或总，需当前授权|只观察，不重放|book-display|
 
 ## 07、20　作者、签约、渠道与稿费
 
@@ -82,9 +69,9 @@
 |动作|API|权限|开关与结果|证据|
 |---|---|---|---|---|
 |查作者及档案|`/authors`、`/authors/:码`|`authors.read`，S 或 Member/author|读；按授权显示关联书和提交日历|member-desk|
-|初审通过|`/authors/:码` · approve|联、Member/author、`authors.review` + 指定作者|MEMBERS；仅启用中 1→2，不签约、不自审|member-desk|
+|初审通过|`/authors/:码` · approve|总、`authors.review`|MEMBERS；仅启用中 1→2，不签约、不自审|member-desk|
 |启停作者的会员身份|`PUT /authors/:码/status`|Member/mod、`authors.read` + `authors.status.manage`|LEGACY_WRITE；影响会员登录，不改签约状态|author-status|
-|复核账号状态|`/authors/:码/status-operations/:号`，POST 追加 `/reconcile`|原操作者或独超，需当前授权|只观察|author-status|
+|复核账号状态|`/authors/:码/status-operations/:号`，POST 追加 `/reconcile`|原操作者或总，需当前授权|只观察|author-status|
 |查签约队列/详情|`/contracts`、`K`|`contracts.read`|读；待双方、已签、取消、拒绝、旧资料缺项|contract-desk|
 |编辑发起|`K` · start|`contracts.manage`|CONTRACTS；待作者|contract-desk|
 |编辑同意|`K` · approve|`contracts.manage` + `contracts.document`|CONTRACTS + FILES；作者已同意方能签成，生成文件|contract-desk|
@@ -201,22 +188,22 @@
 |动作|API|权限与范围|副作用及回退|证据|
 |---|---|---|---|---|
 |工作台待办|`/dashboard`、`/insights`|`dashboard.read` + 各业务读权|读；无权不显示对应总数|reader-insights、channel-audit|
-|在线、活跃与时长|`/insights`|`analytics.site.read`|读；全站、新口径；停统计见手册|reader-insights|
-|时长排行|同上|另需 `analytics.readers.read`|读；每组至少 5 人，最多 5 项|reader-insights|
+|在线、活跃与时长|`/insights`|Tj/index → `analytics.site.read`|读；全站、新口径；停统计见手册|reader-insights|
+|时长排行|同上|另需总、`analytics.readers.read`|读；每组至少 5 人，最多 5 项|reader-insights|
 |阅读、收藏、订阅分榜|同上|书域 + `analytics.books.read`|读；每榜最多 10 项|reader-insights|
 |单书下钻|`/insights/book/:书`|同上；首发还需章节范围|读；不继承全站个人排行|reader-insights、浏览器|
 |旧会员和 IP/PV|`/insights/legacy`|`dashboard.read` + `analytics.legacy.read`，Tj/index|读；不混入活跃|reader-insights|
 |健康/作业|`/system/health`|`system.read`，Site/server|读；链头不是全链校验|audit-desk|
-|清页面与模板缓存|`/system/cache`|另需 `system.cache`|CACHE；限核准目录；不清配置、会话或业务数据|audit-desk|
+|清页面与模板缓存|`/system/cache`|另需总、`system.cache`|CACHE；限核准目录；不清配置、会话或业务数据|audit-desk|
 |按号查本人的操作|`/operations/:号`|仅发起者|读；不自动重发|editorial、audit-desk|
-|记录交叉复核|`/system/check/:号`|另一位独超、`system.read`|V2；超过 5 分钟、有工单、只追加结论|audit-desk|
+|记录交叉复核|`/system/check/:号`|非操作人的总管理员、`system.read`|V2；超过 5 分钟、有工单、只追加结论|audit-desk|
 |查本人事件|`/audit`|`audit.read`|读；限本人 V2 管理员事件，不按旧库同号匹配|audit-desk|
 |增看作品事件|同上|另需 S、`audit.books.read` 和相应书/章权|读；超过 2,000 本要求指定编号|audit-desk|
-|查全站非渠道元数据|同上|另需 `audit.site.read`|读；不隐式授予 IP、UA、内容|channel-audit|
-|查状态摘要及操作号|同上|另需 `audit.fields.read`|读；不扩大行范围|audit-desk|
-|渠道接口审计|`/channel-audit`|独超 `audit.channel.read`|读；不同于授权业务|channel-audit、channel-capture|
-|查历史清单|`/archives`|`audit.archive.read`|读；最近 100 份元数据|audit-archives|
-|下载归档|`/archives/:id/download`|独超 + `audit.archive.read`|先校验再记下载；无修改接口|audit-archives|
+|查全站非渠道元数据|同上|另需总、`audit.site.read`|读；不隐式授予 IP、UA、内容|channel-audit|
+|查状态摘要及操作号|同上|另需总、`audit.fields.read`|读；不扩大行范围|audit-desk|
+|渠道接口审计|`/channel-audit`|总 `audit.channel.read`|读；不同于授权业务|channel-audit、channel-capture|
+|查历史清单|`/archives`|总、`audit.archive.read`|读；最近 100 份元数据|audit-archives|
+|下载归档|`/archives/:id/download`|总 + `audit.archive.read`|先校验再记下载；无修改接口|audit-archives|
 |归档过期记录|CLI archive|独立归档身份|完整回读、校验后按原策略从在线转到文件|audit-archives|
 |校验归档|CLI verify|独立归档身份|全量校验写作业回执，单份不冒充全量|audit-archives|
 

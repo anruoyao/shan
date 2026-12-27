@@ -21,10 +21,10 @@ final class App
     private BookDisplay $bookDisplay;
     private ?array $user = null;
 
-    public function __construct(private PDO $db, private ?PDO $legacyDb = null)
+    public function __construct(private PDO $db, private ?PDO $legacyDb = null, bool $unified = true)
     {
         $this->audit = new Audit($db);
-        $this->identity = new LegacyIdentity($db, $legacyDb, $this->audit);
+        $this->identity = new LegacyIdentity($db, $legacyDb, $this->audit, $unified);
         $this->rbac = new Rbac($db, $this->audit, $this->identity);
         $this->auth = new Auth($db, $this->audit, $this->rbac);
         $this->legacy = new LegacyReadModel($legacyDb, $this->rbac);
@@ -65,6 +65,7 @@ final class App
                 $path = '/';
             }
             if ($method === 'POST' && $path === '/auth/login') {
+                if ($this->identity->unified) throw new HttpException(410, '已改用统一管理员登录，请刷新页面后重试。');
                 $body = $this->body();
                 $data = $this->auth->login((string) ($body['userName'] ?? ''), (string) ($body['password'] ?? ''));
                 $this->respond(200, '登录成功。', $data);
@@ -74,7 +75,8 @@ final class App
                 $this->respond(200, '登录成功。', $this->identity->exchange($this->rbac));
             }
             if ($method === 'GET' && $path === '/auth/options') {
-                $this->respond(200, 'success', ['legacy'=>\ShanAdminHandoff::sameHost() && $this->legacyDb !== null]);
+                $this->respond(200, 'success', ['legacy'=>\ShanAdminHandoff::sameHost() && $this->legacyDb !== null,
+                    'unified'=>$this->identity->unified]);
             }
             $this->user = $this->auth->authenticate();
             if ($method === 'GET' && $path === '/me') {
@@ -415,6 +417,18 @@ final class App
                 $this->rbac->requirePermission($this->user, 'chapters.read');
                 $this->rbac->requirePermission($this->user, 'chapters.review.read');
                 $this->respond(200, 'success', $this->legacy->chapterReviewPreview($this->user, $match[1], $match[2]));
+            }
+            if ($this->identity->unified && preg_match('~^/(accounts|roles)(?:/|$)~D', $path, $directory)) {
+                $section = $directory[1];
+                $this->rbac->requirePermission($this->user, $section.'.read');
+                $reader = new AdminDirectory($this->requiredReader(), $this->identity, $this->rbac);
+                if ($method === 'GET' && $path === '/'.$section) {
+                    $this->respond(200, 'success', $reader->page($section, ...$this->paginationAndKeyword()));
+                }
+                if ($method === 'GET' && preg_match('~^/accounts/([1-9][0-9]{0,9})/permissions$~D', $path, $match)) {
+                    $this->respond(200, 'success', $reader->permissions($match[1]));
+                }
+                throw new HttpException(403, '管理员与角色已统一，请在原后台维护。');
             }
             if ($method === 'GET' && $path === '/accounts') {
                 $this->rbac->requirePermission($this->user, 'accounts.read');
@@ -953,10 +967,17 @@ final class App
                 if (array_intersect($types,$groups)) $add('/admin/'.$slug,$key,'/admin/'.$slug,$title,$icon,$types[0].'.read');
             }
         }
-        if ($this->rbac->isSuperAdmin($userId) && $this->rbac->allows($userId, 'accounts.read')) {
+        if ($this->identity->unified) {
+            if ($this->rbac->allows($userId, 'accounts.read')) {
+                $add('/admin/accounts','AdminAccounts','/admin/accounts','管理员','ri:admin-line','accounts.read');
+            }
+            if ($this->rbac->allows($userId, 'roles.read')) {
+                $add('/admin/roles','AdminRoles','/admin/roles','角色与权限','ri:user-settings-line','roles.read');
+            }
+        } elseif ($this->rbac->isSuperAdmin($userId) && $this->rbac->allows($userId, 'accounts.read')) {
             $add('/admin/accounts', 'AdminAccounts', '/admin/accounts', '后台账号管理', 'ri:admin-line', 'accounts.read', ['accounts.manage']);
         }
-        if ($this->rbac->isSuperAdmin($userId) && $this->rbac->allows($userId, 'roles.read')) {
+        if (!$this->identity->unified && $this->rbac->isSuperAdmin($userId) && $this->rbac->allows($userId, 'roles.read')) {
             $add('/admin/roles', 'AdminRoles', '/admin/roles', '角色与权限', 'ri:user-settings-line', 'roles.read', ['roles.manage']);
         }
         if ($this->rbac->allows($userId, 'audit.read')) {
