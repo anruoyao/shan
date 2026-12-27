@@ -77,6 +77,8 @@ export interface FestivalConfig {
 export interface SystemBasicConfig {
   // 系统名称
   name: string
+  // 产品版本，不参与本地存储键的生成
+  version: string
   // 系统描述
   description?: string
   // 系统logo

@@ -18,7 +18,7 @@
         <!-- 系统信息  -->
         <div class="flex-c c-p" @click="toHome" v-if="isTopMenu">
           <ArtLogo class="pl-4.5" />
-          <p v-if="width >= 1400" class="my-0 mx-2 ml-2 text-lg">{{ AppConfig.systemInfo.name }}</p>
+          <p v-if="width >= 1400" class="my-0 mx-2 ml-2 text-lg"><ConsoleBrand /></p>
         </div>
 
         <ArtLogo
@@ -37,9 +37,15 @@
           class="ml-3 max-sm:ml-[7px] max-md:!size-11"
           @click="visibleMenu"
         />
-        <button v-if="width < 768" type="button" class="mobile-name" @click="toHome"
-          >山海书盟</button
+        <button
+          v-if="width < 768"
+          type="button"
+          class="mobile-name"
+          @click="toHome"
+          aria-label="山海书盟 · 管理后台首页"
         >
+          <ConsoleBrand short />
+        </button>
 
         <!-- 刷新按钮 -->
         <ArtIconButton
@@ -175,7 +181,7 @@
   import { useSettingStore } from '@/store/modules/setting'
   import { useUserStore } from '@/store/modules/user'
   import { useMenuStore } from '@/store/modules/menu'
-  import AppConfig from '@/config'
+  import ConsoleBrand from '@/components/core/base/ConsoleBrand.vue'
   import { languageOptions } from '@/locales'
   import { mittBus } from '@/utils/sys'
   import { themeAnimation } from '@/utils/ui/animation'

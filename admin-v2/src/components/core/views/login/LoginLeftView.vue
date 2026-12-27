@@ -3,7 +3,7 @@
   <div class="login-left-view">
     <div class="logo">
       <ArtLogo class="icon" size="46" />
-      <h1 class="title">{{ AppConfig.systemInfo.name }}</h1>
+      <h1 class="title"><ConsoleBrand /></h1>
     </div>
 
     <div class="left-img">
@@ -71,7 +71,7 @@
 </template>
 
 <script setup lang="ts">
-  import AppConfig from '@/config'
+  import ConsoleBrand from '@/components/core/base/ConsoleBrand.vue'
   import loginIcon from '@imgs/svg/login_icon.svg'
   import { themeAnimation } from '@/utils/ui/animation'
 

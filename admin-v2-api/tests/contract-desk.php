@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-use Shan\AdminV2\{ConsoleOperation,ContractDesk};
+use Shan\AdminV2\{ConsoleOperation,ContractDesk,ContractPreview};
 
 require __DIR__ . '/linked-operator.php';
 // DOCX tests must not write to the site's public storage or touch real contract files.
@@ -21,7 +21,21 @@ checkConsole(defined('ROOT_PATH') && is_dir(ROOT_PATH) && basename(ROOT_PATH)===
     && !is_link(ROOT_PATH.'/uploads/contracts') && file_exists(ROOT_PATH.'/include/member/contracts/template.docx'), 'separate contract-lab with copied original template');
 $founder=getenv('SH_TEST_FOUNDER')==='1';
 $actor=linkedOperator(['/BookContract/index','/Sort/index'],['books.read','contracts.read','contracts.document','contracts.manage','contracts.supplement','contracts.cancel'],'',$founder);
-$desk=new ContractDesk($legacy,$rbac,new ConsoleOperation($db,$rbac,$audit),$audit);
+$received = null;
+$render = static function (string $bytes, string $body) use (&$received): array {
+    $received = [hash('sha256', $bytes), $body];
+    if (getenv('ADMIN_V2_CONTRACT_PREVIEW_SOCKET')) {
+        $pages = ContractPreview::render($bytes, $body);
+        checkConsole(count($pages) >= 3, 'body, signature and annex pages');
+        foreach ($pages as $page) {
+            [$w, $h, $format] = getimagesizefromstring(base64_decode($page, true));
+            checkConsole($format === IMAGETYPE_PNG && $h === 2048 && abs($w / $h - 210 / 297) < 0.002, 'fixed A4 portrait');
+        }
+        return $pages;
+    }
+    return ['synthetic page'];
+};
+$desk=new ContractDesk($legacy,$rbac,new ConsoleOperation($db,$rbac,$audit),$audit,$render);
 $book=random_int(40000000,49000000);
 $uid=random_int(5100000,5900000);
 $code=(int)$actor['legacyUcode'];
@@ -56,13 +70,25 @@ try {
     checkConsole($record()['editor_agreed_at']===null,'incomplete profile rolls back agreement');
     $legacy->exec("UPDATE ay_member SET email='editorial@example.invalid' WHERE ucode=$uid");
     $preview=$desk->document($actor,$book,$id,'preview');
-    checkConsole(str_contains($preview['html'],'模拟测试笔名') && !str_contains($preview['html'],'<script'),'sandboxed preview');
+    checkConsole($preview['source'] === 'draft' && $preview['pages'] && !isset($preview['html'])
+        && str_contains($received[1], '模拟测试笔名') && $received[0] === hash_file('sha256', book_contract_template_path()), 'draft: fill in memory');
+    checkConsole(!$legacy->query("SELECT contract_file FROM ay_book_contract WHERE id=$id")->fetchColumn(), 'no archived draft');
     $submit('approve',$id);
     checkConsole($record()['status']==='signed','dual consent');
     $download=$desk->document($actor,$book,$id,'download');
     $zip=new ZipArchive();
     checkConsole($zip->open(book_contract_resolve_file($download['file']))===true && str_contains($zip->getFromName('word/document.xml'),'合成甲'),'filled document');
     $zip->close();
+    $stored = book_contract_resolve_file($download['file']);
+    $digest = hash_file('sha256', $stored);
+    $preview = $desk->document($actor,$book,$id,'preview');
+    checkConsole($preview['source'] === 'archive' && $received === [$digest, ''] && hash_file('sha256', $stored) === $digest,
+        'signed: render unchanged original, no overriding XML');
+    $legacy->exec("UPDATE ay_book_contract SET contract_file='book-contract-1-1-20260101.docx' WHERE id=$id");
+    rejected(404, fn() => $desk->document($actor,$book,$id,'preview'));
+    $legacy->exec("UPDATE ay_book_contract SET contract_file='' WHERE id=$id");
+    checkConsole($desk->document($actor,$book,$id,'preview')['source'] === 'snapshot' && str_contains($received[1], '合成甲'), 'disclose reconstruction');
+    $legacy->prepare('UPDATE ay_book_contract SET contract_file=? WHERE id=?')->execute([$download['file'], $id]);
     checkConsole(!isset($desk->detail($actor,$book,$id)['contract_file']),'no storage paths in API');
     if ($founder) {
         $submit('cancel',$id);
@@ -72,7 +98,15 @@ try {
     }
     $legacy->exec("UPDATE ay_book_contract SET source='legacy' WHERE id=$id");
     $submit('manual',$id,['fields'=>['author_name'=>'合成乙','pen_name'=>'模拟测试笔名','mobile'=>'00000000000','qq'=>'123','username'=>'fixture'.$uid]]);
-    checkConsole(str_contains($desk->document($actor,$book,$id,'preview')['html'],'合成乙'),'manual supplement');
+    checkConsole($desk->document($actor,$book,$id,'preview')['source'] === 'archive' && $received[0] !== $digest
+        && $zip->open($stored) === true && str_contains($zip->getFromName('word/document.xml'), '合成乙'),'manual supplement');
+    $zip->close();
+    $concurrent = new ContractDesk($legacy,$rbac,new ConsoleOperation($db,$rbac,$audit),$audit,
+        static function () use ($legacy,$id) {
+            $legacy->exec("UPDATE ay_book_contract SET updated_at=updated_at+INTERVAL 1 SECOND WHERE id=$id");
+            return ['obsolete'];
+        });
+    rejected(409, fn() => $concurrent->document($actor, $book, $id, 'preview'));
     checkConsole(!$db->query("SELECT 1 FROM ay_v2_audit_events WHERE CONCAT(after_json,before_json,detail_json) LIKE '%合成乙%'")->fetchColumn(),'no identity data in audit');
     $legacy->exec("UPDATE ay_content SET uid=uid+1 WHERE id=$book");
     rejected(403,fn()=>$desk->document($actor,$book,$id,'preview'));

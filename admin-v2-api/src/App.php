@@ -232,6 +232,7 @@ final class App
                     if ($match[3] === 'download') {
                         book_contract_stream_file($document['file']);
                     }
+                    header('X-Accel-Buffering: no');
                     $this->respond(200, 'success', $document);
                 }
                 if ($method === 'GET' && isset($match[1])) {

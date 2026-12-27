@@ -1,0 +1,32 @@
+[Unit]
+Description=Isolated office layout engine for Shanhai contract previews
+Requires=shan-contract-render.socket
+After=shan-contract-render.socket
+
+[Service]
+ExecStart=/usr/bin/python3 -I -B /opt/shan-contract-render/renderer.py
+DynamicUser=yes
+UMask=0077
+NoNewPrivileges=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+InaccessiblePaths=-/www -/etc/shan-admin-v2 -/var/lib/mysql -/run/shbook-mysql84 -/var/tmp
+TemporaryFileSystem=/tmp:rw,nosuid,nodev,noexec,size=96M,mode=1777
+LimitCORE=0
+LimitFSIZE=32M
+MemoryMax=384M
+MemorySwapMax=0
+TasksMax=48
+CPUQuota=85%
+Nice=10
+IOWeight=20
+TimeoutStopSec=5s

@@ -78,7 +78,7 @@
 |编辑拒绝|`K` · reject|`contracts.manage`|CONTRACTS；仅待编辑|contract-desk|
 |取消生效合同|`K` · cancel|总、`contracts.manage` + `contracts.cancel`|CONTRACTS；保留历史|contract-desk（总）|
 |人工补填|`K` · manual|`contracts.manage` + `contracts.document` + `contracts.supplement`|CONTRACTS + FILES；旧已签/已取消，重生成|contract-desk|
-|预览|`K/preview`|`contracts.document`|FILES；独立查阅留痕|contract-desk|
+|预览|`K/preview`|`contracts.document`|FILES + 本机排版服务；独立查阅留痕。返回 `source` 和 `pages`（固定分页 PNG 的 Base64 数组），不再返回可重排 HTML|contract-desk|
 |下载|`K/download`|`contracts.document`|FILES；仅已有文件的已签/取消|contract-desk|
 |查渠道集合|`/channels`|S、`channels.read`|读；核准映射，不调用旧 sq GET|protected-books|
 |单书替换|`/channels/:书` · replace|联、S、`channels.read` + `channels.manage`|CHANNELS；核准清单内全量替换，空集清空|protected-books|

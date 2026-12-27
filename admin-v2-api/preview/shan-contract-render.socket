@@ -1,0 +1,13 @@
+[Unit]
+Description=Private DOCX page preview socket
+
+[Socket]
+ListenStream=/www/wwwroot/shbook.top-php83-migration-20261222/admin-v2-api/var/contract-preview.sock
+SocketUser=root
+SocketGroup=www
+SocketMode=0660
+RemoveOnStop=yes
+Backlog=4
+
+[Install]
+WantedBy=sockets.target

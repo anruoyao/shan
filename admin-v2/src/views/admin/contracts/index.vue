@@ -119,32 +119,18 @@
         </section>
       </div>
     </ElDrawer>
-    <ElDialog
-      v-model="previewing"
-      append-to-body
-      title="合同预览 · 仅供核实"
-      width="min(920px,94vw)"
-      :fullscreen="compact"
-      destroy-on-close
-      @close="html = ''"
-    >
-      <p class="record-note mb-2">预览按当前屏幕重排，签约文件以原模板生成的 Word 为准。</p>
-      <iframe
-        v-if="html"
-        sandbox=""
-        referrerpolicy="no-referrer"
-        title="受限合同预览"
-        :srcdoc="html"
-        style="width: 100%; height: 70dvh; border: 0; background: white"
-      ></iframe>
-    </ElDialog>
+    <ContractPreview
+      v-if="previewing && detail"
+      :path="path"
+      :cancelled="detail.status === 'cancelled'"
+      @close="previewing = false"
+    />
   </DeskPage>
 </template>
 <script setup lang="ts">
   import {
     confirmAction,
     explain,
-    queryConsole,
     sendCommand,
     useConsoleQuery,
     type OpResult
@@ -153,6 +139,7 @@
   import type { V2Page } from '@/api/admin-v2'
   import DeskPage from '../DeskPage.vue'
   import OperationResult from '../OperationResult.vue'
+  import ContractPreview from './ContractPreview.vue'
   import { useConsoleLayout } from '../useConsoleLayout'
   defineOptions({ name: 'AdminContracts' })
   type Row = {
@@ -205,8 +192,7 @@
   const empty = () => ({ author_name: '', pen_name: '', mobile: '', qq: '', username: '' })
   const fields = ref(empty()),
     manual = ref(false),
-    previewing = ref(false),
-    html = ref('')
+    previewing = ref(false)
   const { compact } = useConsoleLayout()
   const desk = ref<InstanceType<typeof DeskPage>>()
   const { result, loading, failure, load } = useConsoleQuery<V2Page<Row>>()
@@ -239,7 +225,6 @@
   function forget() {
     manual.value = false
     fields.value = empty()
-    html.value = ''
     previewing.value = false
   }
   function close(done: () => void) {
@@ -280,12 +265,9 @@
         ))
       )
         return
+      if (!drawer.value || detail.value !== row) return
       if (action === 'preview') {
-        const res = await queryConsole<{ html: string }>(path.value + '/preview')
-        if (drawer.value && detail.value === row) {
-          html.value = res.html
-          previewing.value = true
-        }
+        previewing.value = true
       } else {
         const response = await fetch('/api/v2/admin' + path.value + '/download', {
           cache: 'no-store',

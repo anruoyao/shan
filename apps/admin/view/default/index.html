@@ -10,6 +10,15 @@
     <link rel="stylesheet" href="{APP_THEME_DIR}/layui/css/layui.css?v=v2.5.4">
     <link rel="stylesheet" href="{APP_THEME_DIR}/font-awesome/css/font-awesome.min.css?v=v4.7.0" type="text/css">
     <link rel="stylesheet" href="{APP_THEME_DIR}/css/login.css?v=v1.1.6">
+    <style>
+        .user-login-main { max-width: calc(100% - 28px); padding-bottom:1px; }
+        .console-entry { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 20px 20px; padding:13px 15px; color:#214eac; background:#f6f9ff; border:1px solid #d9e4ff; border-radius:6px; line-height:1.5; }
+        .console-entry:hover, .console-entry:focus { color:#1649b7; background:#fff; box-shadow:0 2px 12px #17366b20; }
+        .console-entry strong, .console-entry small { display:block; }
+        .console-entry small { margin-top:2px; color:#536583; font-size:12px; }
+        .console-entry i { font-size:20px; }
+        @media(max-width:768px) { .console-entry { margin:0 10px 10px; } }
+    </style>
     <script type="text/javascript" src="{APP_THEME_DIR}/js/jquery-1.12.4.min.js"></script>
 </head>
 
@@ -34,6 +43,10 @@
                     <div style="color:red;" id="note"></div>
                 </div>
             </form>
+            <a class="console-entry" href="/admin-v2/" target="_top" referrerpolicy="no-referrer">
+                <span><strong>前往新版 V2 后台</strong><small>使用原管理员账号和密码登录</small></span>
+                <i class="fa fa-arrow-right" aria-hidden="true"></i>
+            </a>
         </div>
         <div class="layui-trans user-login-footer">
             <p><a href="./" title="不知道自己在哪？"><span style="position: relative;top: -2px;">←</span> 回到首页</a></p>

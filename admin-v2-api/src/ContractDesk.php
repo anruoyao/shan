@@ -17,7 +17,8 @@ final class ContractDesk
     private const COLUMNS='c.id AS contractId,c.author_uid,c.editor_ucode,c.initiator_type,c.status,c.source,c.created_at,
         c.updated_at,c.author_agreed_at,c.editor_agreed_at,c.signed_at,c.cancelled_at';
 
-    public function __construct(private PDO $db, private Rbac $rbac, private Op $operations, private Audit $audit)
+    public function __construct(private PDO $db, private Rbac $rbac, private Op $operations, private Audit $audit,
+        private ?\Closure $renderPages = null)
     {
     }
 
@@ -206,26 +207,38 @@ final class ContractDesk
         if (!$raw || $raw['status']!==$row['status']) {
             throw new HttpException(409,'签约状态已变更。');
         }
-        if ($action==='download') {
-            $file=$raw['contract_file'];
+        $pending = in_array($raw['status'], ['pending_author','pending_editor'], true);
+        $file = (string) $raw['contract_file'];
+        $xml = '';
+        if ($action === 'download' || (!$pending && $file !== '')) {
             $path=book_contract_resolve_file($file);
             if (!$path || !preg_match('~^book-contract-'.$contract.'-'.$book.'-[0-9]{8}\.docx$~D',$file) || is_link($path)) {
                 throw new HttpException(404,'未找到与该合同和作品匹配的文件。');
             }
-            $out=['file'=>$file];
+            $source = 'archive';
         } else {
             $snapshot=book_contract_decode_snapshot($raw['contract_data']);
-            if (!$snapshot && in_array($raw['status'],['pending_author','pending_editor'],true)) {
+            if (!$snapshot && $pending) {
                 $day=gmdate('Y-m-d',time()+28800);
                 $snapshot=(new ContractDriver($this->db))->call(static fn()=>book_contract_snapshot($row,
                     book_contract_profile((int)$row['uid']),$book.'-'.str_replace('-','',$day),$day));
             }
-            if (!$snapshot || (int)($snapshot['book_id'] ?? 0)!==$book || !($html=book_contract_preview_html($snapshot))) {
+            if (!$snapshot || (int)($snapshot['book_id'] ?? 0)!==$book) {
                 throw new HttpException(409,'快照或模板不可用于该作品，无法预览。');
             }
-            // Use the legacy renderer but not its pagination JavaScript or hidden desktop flow.
-            $html=explode('<style>',$html,2)[0];
-            $out=['html'=>'<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><style>body{font:16px/1.8 serif;overflow-wrap:anywhere;margin:16px}img,table{max-width:100%}p{white-space:pre-wrap}</style>'.$html];
+            $source = $pending ? 'draft' : 'snapshot';
+            $path = book_contract_template_path();
+            $xml = ContractPreview::draftXml($snapshot);
+        }
+        if ($action === 'preview') {
+            $render = $this->renderPages ?? ContractPreview::render(...);
+            $pages = $render(ContractPreview::read($path), $xml);
+            // Rendering may take seconds. Never serve a superseded document or a transferred work.
+            $latest = $this->row($this->db, $actor, $book, $contract, ['contracts.document']);
+            Op::compare($latest, Op::version($row));
+            $out = ['source'=>$source, 'pages'=>$pages];
+        } else {
+            $out = ['file'=>$file];
         }
         $this->audit->append(['actor_type'=>'admin','actor_id'=>(string)$actor['id'],'actor_label'=>$actor['display_name'],
             'actor_roles'=>array_column($actor['roles'],'code'),'action'=>'contract.'.$action,'object_type'=>'book_contract',

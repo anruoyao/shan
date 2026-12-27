@@ -38,7 +38,8 @@ import { headerBarConfig } from './modules/headerBar'
 const appConfig: SystemConfig = {
   // 系统信息
   systemInfo: {
-    name: '山海书盟 · 管理台' // 系统名称
+    name: '山海书盟 · 管理后台',
+    version: '2.0.0'
   },
   // 系统主题
   systemThemeStyles: {
