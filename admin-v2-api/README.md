@@ -65,7 +65,7 @@ pnpm dev --host 127.0.0.1
 ## 作者会员账号启停
 
 - 该操作修改旧站 `ay_member.status`，影响该会员账号的登录及作者 API，不修改签约状态，也不是单独停用作者功能。只管理满足 `sign <> 0`、状态为 `0` 或 `1` 的作者账号。旧后台原操作继续可用。
-- 升级需先执行 `database/008_author_status.sql`，再为 V2 API 账号授予 `ay_v2_author_status_operations` 的 `SELECT/INSERT/UPDATE`，不授予 `DELETE`。`authors.status.manage` 初始授予超管。其他角色须同时有 `authors.read`、`authors.status.manage`，将两个权限各自允许的作者范围取交集；实际写入前会重查账号、权限和当前令牌。
+- 升级需先执行 `database/008_author_status.sql`，再为 V2 API 账号授予 `ay_v2_author_status_operations` 的 `SELECT/INSERT/UPDATE`，不授予 `DELETE`。需同时有 `authors.read`、`authors.status.manage`，普通管理员还需原站会员修改权限及当前负责作品；写入前重查账号、权限和当前令牌。
 - 写入默认关闭。显式配置 `ADMIN_V2_LEGACY_WRITE_DSN/DB_USER/DB_PASSWORD`；写入和只读连接必须用完全一致的 MySQL DSN 以及不同账号，写入身份还必须与 V2 API 数据库账号不同。写入账号对 `ay_member` 只需 `SELECT (id, ucode, status, sign)` 和 `UPDATE (status)`；联动责编另需 `SELECT (mcode,uid,acode,ucode)` 于 `ay_content`，不得授予全表写权限。启用前确认该库是预期的可写主库，表必须是 InnoDB，`id`、`ucode` 各自有完整单列唯一索引，且满足服务的字段类型检查。MyISAM 使用表内容锁，当前不能保证有界的写入等待，因此会在创建 intent 前拒绝。缺少配置时作者查询仍可用。
 - `PUT /api/v2/admin/authors/{ucode}/status` 接收列表所示的 `memberId`（正整数字符串）、`expectedStatus`、目标 `status`（不同的整数 `0`/`1`）和 32 位小写十六进制 `operationId`。作者编号、记录编号和原状态均须匹配；旧站并发更改不被无条件覆盖。
 - 服务先在 V2 库提交意图与审计，再向旧库执行一次带原值条件的写入，然后单独记录结果。**这不是跨库原子事务。** 意图审计失败时不写旧库；已写旧库但结果无法确定时返回 `202`，保留编号。具有当前范围权限的原操作人或超级管理员可用 `GET /authors/{ucode}/status-operations/{id}` 查询登记，以及 `POST /authors/{ucode}/status-operations/{id}/reconcile` 复核。复核可追加审计记录，但不重复写旧库；发现账号已达目标也不追认原写入归属。
@@ -74,7 +74,7 @@ pnpm dev --host 127.0.0.1
 ## 单本作品展示设置
 
 - 作品页可修改置顶 `istop`、推荐 `isrecommend` 或头条 `isheadline`。每次只改所选的一列，沿用旧后台批量设置对单本作品的效果；不沿用旧通用字段修改入口的封面处理，不修改作品状态、专题、章节、渠道授权或稿费。推荐和头条会影响站内及 App 栏目的选书，不改变接口格式。
-- `010_book_display.sql` 只应用到 V2 库，为 API 身份加授 `ay_v2_book_display_operations` 的 `SELECT/INSERT/UPDATE`，不授予 `DELETE`。`books.display.manage` 初始仅授予超级管理员。其他角色须有 `books.read` 和 `books.display.manage`，分别校验指定作品和本人作品范围并取交集；实际写入前重查用户、令牌及权限，旧库写语句同时比较作品 ID、原作者编号和原标记。
+- `010_book_display.sql` 只应用到 V2 库，为 API 身份加授 `ay_v2_book_display_operations` 的 `SELECT/INSERT/UPDATE`，不授予 `DELETE`。需 `books.read` 和 `books.display.manage`，按原授权核对区域和责编归属；实际写入前重查用户、令牌及权限，旧库写语句同时比较作品 ID、原作者编号和原标记。
 - 单独配置 `ADMIN_V2_LEGACY_BOOK_WRITE_DSN/DB_USER/DB_PASSWORD`。DSN 须与旧库只读 DSN 相同，身份须与只读、V2 API、作者启停账号分别不同；只授 `ay_content` 的 `SELECT (id,uid,mcode,ucode,acode,istop,isrecommend,isheadline)` 和 `UPDATE (istop,isrecommend,isheadline)`。启动前确认实际目标为预期的可写主库，`ay_content` 为 InnoDB、`id` 有可用的完整单列唯一键、标记字段支持 `0/1`，并核对是否有额外触发器或自动更新列。旧表不自动迁移；未配置时仍可查询目录，MyISAM 不写入。
 - 在 `/api/v2/admin` 下，`GET /books/{id}/display` 读取当前允许的标记；`PUT` 同一路径接收 `operationId`（32 位小写十六进制）、`ownerId`（数值字符串）、`flag`（`pinned`、`recommended`、`headline`）及不同的整数 `expected`、`value`（`0/1`）。陈旧值在登记前返回 409；实际比较未命中则记为 `conflict`。意图和审计先在 V2 库提交，旧库仅一次条件写入，结果独立记账；跨库并不原子。
 - `GET /books/{id}/display-operations/{operationId}` 查询登记；在该地址后加 `/reconcile` 用 POST 复核，只观察原作品和原作者名下的当前值，绝不重复写旧库。权限要求为原操作人或超级管理员且仍有记录对应的当前权限与范围。返回 202 时保留操作编号，不应以新编号重试未确认操作；复核到目标值也不等于已确认原写入归属。回退时先关闭独立写入配置、核对未决项，再回退程序，保留登记和审计历史。
@@ -93,7 +93,7 @@ pnpm dev --host 127.0.0.1
 
 ### 章节审核预览（只读）
 
-- 章节目录内的“审核预览”调用 `GET /api/v2/admin/books/{id}/chapters/{xid}/review-preview`。`009` 迁移添加 `chapters.review.read`，初始仅授予超级管理员。非超管还需要 `books.read`、`chapters.read`，三个权限对父作品各自生效的范围必须同时满足。父作品、章节和预约状态在同一旧库查询中读取，错误归属及越权和不存在相同返回 404。
+- 章节目录内的“审核预览”调用 `GET /api/v2/admin/books/{id}/chapters/{xid}/review-preview`。`009` 迁移添加 `chapters.review.read`，还需要 `books.read`、`chapters.read`，三个权限对父作品各自生效的范围必须同时满足。父作品、章节和预约状态在同一旧库查询中读取，错误归属及越权和不存在相同返回 404。
 - 预览与旧审核共用审批条件和预约规则，按北京时间判断立即公开、继续等待预约或当前不能审核；等于预约秒数按已到时处理。已审核待发布且预约仍有效时，预览可能仍为状态 `3`，不表示发生了写入。只返回状态、编号、必要的预约时间和判断时刻，不读取正文或标题，预览不是审稿，也不保证下一次实际审核结果。
 - 连接仍是原有旧站只读账号。预览需读取 `ay_content(id,uid,mcode)`（联动时另需 `ucode,acode`）、`ay_article(id,xid,status)` 及 `ay_member_add_update(xid,update_time)`。编号和状态需为整数列，预约时间需为 `DATETIME`，并要求作品 `id` 和章节 `xid` 各自有可用单列唯一键、预约表有可用的 `xid` 前导索引。不为旧库自动建表或加索引；配置、字段或索引不符合要求时返回 503。超出旧后台 PHP 整数范围的章节编号返回 422，不预测旧站会如何修改。预览不审核、不发布、不清理预约、不改专题。实际审核独立走 `POST /review/{book}/{chapter}`，须另授正文和审核权限及 `EDITORIAL` 专用连接；关闭后保留原后台。
 - 审核预览依赖相对路径 `../include/chapter-publish.fun.php`，它提供新旧后台共用的审核规则。完整 API 还引用身份交接、签约、稿费、社区等共用服务，不能只复制 `public` 或 `src` 两个目录；见[部署手册](RUNBOOK.md)。
