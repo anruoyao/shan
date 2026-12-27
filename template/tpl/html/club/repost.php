@@ -7,7 +7,7 @@ $sourceTopic = $data['topic'] ?? null;
 $sourceUrl = (string) ($data['topicUrl'] ?? '');
 $draft = $data['draft'] ?? [];
 $csrf = (string) ($data['csrf'] ?? '');
-$affectedReply = $draft['replyEdit'] ?? null;
+$affectedReply = $draft['replyEdit'] ?? (($draft['reportType'] ?? '') === 'repost_reply' ? ($draft['reportId'] ?? null) : null);
 ?>
 <div class="club-reading-width">
     <nav class="club-breadcrumb" aria-label="面包屑">
@@ -16,6 +16,9 @@ $affectedReply = $draft['replyEdit'] ?? null;
         <span aria-current="page">转发详情</span>
     </nav>
 
+    <?php if (!empty($data['reported'])): ?>
+        <p class="club-notice" id="club-notice" role="status">已收到举报，感谢提醒。</p>
+    <?php endif; ?>
     <?php if (($data['error'] ?? null) !== null): ?>
         <p class="club-alert" id="club-form-error" role="alert"><?= sh_club_e($data['error']->getMessage()) ?>
             <?php if ($affectedReply !== null): ?><a href="<?= sh_club_e('#reply-' . $affectedReply) ?>">查看该回复</a>

@@ -12,6 +12,7 @@ use core\basic\Controller;
 use app\admin\model\content\ContentSortModel;
 
 require_once ROOT_PATH . '/include/site-notice.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
 
 class ZtController extends Controller
 {
@@ -228,6 +229,7 @@ class ZtController extends Controller
                 $x1=trim($x1,',');
                 $x2=trim($x2,',');
                 $o=$dsql->amd("insert into ay_zt ($x1) values ($x2)");
+                if ($o) sh_admin_desk_receipt($dsql, 'topic.created', null);
                 if(!$o){
                     sh_site_notice_error('新增失败！', - 1);
                 }
@@ -277,6 +279,7 @@ class ZtController extends Controller
             if (! ! $list = post('list')) {
                 foreach($list as $xx){
                     $o=$dsql->amd("delete from ay_zt where scode=$xx or pcode=$xx");
+                    if ($o) sh_admin_desk_receipt($dsql, 'topic.deleted', $xx);
                     if(!$o){
                         sh_site_notice_error('批量删除失败！', - 1);
                     }
@@ -298,6 +301,7 @@ class ZtController extends Controller
         }
         $o=$dsql->amd("delete from ay_zt where scode=$scode or pcode=$scode");
         if ($o) {
+            sh_admin_desk_receipt($dsql, 'topic.deleted', $scode);
             $x=','.$scode.',';
             $dsql->amd("delete from ay_ztlist where zt like '%$x%'");
             success('删除成功！', - 1);
@@ -309,6 +313,7 @@ class ZtController extends Controller
     // 内容专题修改
     public function mod(){
         global $dsql;
+        $receipts=[];
         if (! ! $submit = post('submit')) {
             switch ($submit) {
                 case 'sorting': // 修改列表排序
@@ -320,8 +325,9 @@ class ZtController extends Controller
                                 $value=255;
                             }
                             $scode=$listall[$key];
-                            $dsql->amd("update ay_zt set sorting=$value where scode=$scode limit 1");
+                            if ($dsql->amd("update ay_zt set sorting=$value where scode=$scode limit 1")) $receipts[]=$scode;
                         }
+                        sh_admin_desk_receipt($dsql, 'topic.sorted', $receipts);
                         sh_site_notice_success('修改成功！', - 1);
                     } else {
                         sh_site_notice_alert_back('排序失败，无任何内容！');
@@ -334,8 +340,9 @@ class ZtController extends Controller
                             if(!$v || !is_numeric($v)){
                                 continue;
                             }
-                            $dsql->amd("update ay_zt set status=1 where scode=$v limit 1");
+                            if ($dsql->amd("update ay_zt set status=1 where scode=$v limit 1")) $receipts[]=$v;
                         }
+                        sh_admin_desk_receipt($dsql, 'topic.enabled', $receipts);
                         sh_site_notice_success('设置成功！',-1);
                     }else{
                         sh_site_notice_alert_back('请选择要设置的项目！');
@@ -348,8 +355,9 @@ class ZtController extends Controller
                             if(!$v || !is_numeric($v)){
                                 continue;
                             }
-                            $dsql->amd("update ay_zt set status=0 where scode=$v limit 1");
+                            if ($dsql->amd("update ay_zt set status=0 where scode=$v limit 1")) $receipts[]=$v;
                         }
+                        sh_admin_desk_receipt($dsql, 'topic.disabled', $receipts);
                         sh_site_notice_success('设置成功！',-1);
                     }else{
                         sh_site_notice_alert_back('请选择要设置的项目！');
@@ -412,6 +420,7 @@ class ZtController extends Controller
         if (($field = get('field', 'var')) && ! is_null($value = get('value', 'var'))) {
             $o=$dsql->amd("update ay_zt set $field=$value where scode=$scode limit 1");
             if ($o) {
+                sh_admin_desk_receipt($dsql, 'topic.updated', $scode);
                 location(- 1);
             } else {
                 alert_back('修改失败！');
@@ -457,7 +466,7 @@ class ZtController extends Controller
                 $xxx.="$k='$v',";
             }
             $xxx=trim($xxx,',');
-            $dsql->amd("update ay_zt set $xxx where scode=$scode limit 1");
+            if ($dsql->amd("update ay_zt set $xxx where scode=$scode limit 1")) sh_admin_desk_receipt($dsql, 'topic.updated', $scode);
             $url='?p=/Zt/index';
             sh_site_notice_success('修改成功！',$url);
         } else { // 调取修改内容

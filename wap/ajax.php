@@ -142,6 +142,10 @@ if($my=='ajaxcontent'){
 	$xid=gpvar('xid');
 	$ajax_content=gpvar('ajax_content');
 	$xxx=ajaxcontent($id,$xid,$ajax_content);
+	if (getenv('SH_PULSE_ENABLED') === '1') {
+		require_once dirname(__DIR__) . '/include/reader-pulse.fun.php';
+		sh_pulse_ajax('wap', $id, $xid, $xxx);
+	}
 }
 if($my=='lastread'){
 	$id=gpvar('id');
@@ -175,6 +179,10 @@ if($my=='sutodychapter'){
 			if(strstr($x,'{697}')){
 				$xxx=sbyouNet_Body($xid,$content);
 				$xxx=str_replace(array('<div id="bodybox">','</div>'),'',$xxx);
+				if (getenv('SH_PULSE_ENABLED') === '1') {
+					require_once dirname(__DIR__) . '/include/reader-pulse.fun.php';
+					sh_pulse_ajax('wap', $id, $xid, $xxx, true);
+				}
 			    if($sutodychapter){
 			        $c=' checked="checked"';
 			        $k='已开启';

@@ -9,7 +9,7 @@ final class Rbac
 {
     private const EMPTY_SCOPES = ['authors' => [], 'books' => []];
 
-    public function __construct(private PDO $db, private Audit $audit)
+    public function __construct(private PDO $db, private Audit $audit, public readonly ?LegacyIdentity $identity = null)
     {
     }
 
@@ -33,7 +33,10 @@ final class Rbac
              WHERE ur.user_id = :user_id ORDER BY rp.permission_code'
         );
         $statement->execute(['user_id' => $userId]);
-        return array_map(static fn(array $row): string => (string) $row['permission_code'], $statement->fetchAll());
+        $permissions = array_column($statement->fetchAll(), 'permission_code');
+        $policy = $this->identity?->context($userId);
+        return $policy ? array_values(array_filter($permissions,
+            static fn(string $code): bool => LegacyIdentity::permits($policy, $code))) : $permissions;
     }
 
     public function allows(int $userId, string $permission): bool
@@ -112,6 +115,9 @@ final class Rbac
             if ($token->fetchColumn() === false) {
                 throw new HttpException(401, '登录已失效，请重新登录。');
             }
+            if ($this->identity) {
+                $current += $this->identity->authenticate((int) $current['id'], $actor['_token_hash'], $this, true);
+            }
         }
         foreach ($permissions as $permission) {
             $this->requirePermission($current, $permission);
@@ -132,8 +138,10 @@ final class Rbac
         if (!array_key_exists($resource, self::EMPTY_SCOPES)) {
             throw new \InvalidArgumentException('Unsupported content scope resource.');
         }
+        $linked = $this->identity?->context((int) $user['id']);
+        $legacyScope = $linked ? 'EXISTS(SELECT 1 FROM ay_v2_linked_role_scopes ls WHERE ls.role_id=r.id)' : '0';
         $statement = $this->db->prepare(
-            "SELECT r.code, r.data_scope, s.resource_value
+            "SELECT r.code, r.data_scope, s.resource_value, $legacyScope AS legacy_scope
              FROM ay_v2_user_roles ur
              JOIN ay_v2_roles r ON r.id = ur.role_id AND r.active = 1
              LEFT JOIN ay_v2_role_permissions rp ON rp.role_id = r.id AND rp.permission_code = :permission
@@ -145,7 +153,9 @@ final class Rbac
         $bookOwners = [];
         $selfId = self::scopeId($user['legacy_member_ucode'] ?? null);
         foreach ($statement->fetchAll() as $role) {
-            if ($role['code'] === 'super_admin' || $role['data_scope'] === 'all') {
+            // A linked scope still requires BookAccess's area/editor filter in every book query.
+            if ($role['code'] === 'super_admin' || $role['data_scope'] === 'all' || ($linked && $role['legacy_scope']
+                && $role['data_scope'] === 'assigned' && ($resource === 'books' || $permission === null || $permission === 'authors.read'))) {
                 return null;
             }
             if ($role['data_scope'] === 'self' && $selfId !== null) {
@@ -236,6 +246,7 @@ final class Rbac
             $roleId = (int) $this->db->lastInsertId();
             $this->replacePermissions($roleId, $permissions);
             $this->replaceScopes($roleId, $scopes);
+            $this->setLinkedMode($roleId, $input, $scope);
             $after = $this->roleById($roleId);
             $this->audit->append([
                 'actor_type' => 'admin', 'actor_id' => (string) $actor['id'], 'actor_label' => $actor['display_name'],
@@ -282,6 +293,7 @@ final class Rbac
             $update->execute(['name' => $name, 'description' => $description, 'scope' => $scope, 'id' => $roleId]);
             $this->replacePermissions($roleId, $permissions);
             $this->replaceScopes($roleId, $scopes);
+            $this->setLinkedMode($roleId, $input, $scope);
             $after = $this->roleById($roleId);
             $this->audit->append([
                 'actor_type' => 'admin', 'actor_id' => (string) $actor['id'], 'actor_label' => $actor['display_name'],
@@ -296,6 +308,27 @@ final class Rbac
                 $this->db->rollBack();
             }
             throw $e;
+        }
+    }
+
+    public function linkedMode(int $roleId): bool
+    {
+        if (!$this->identity) {
+            return false;
+        }
+        $q = $this->db->prepare('SELECT 1 FROM ay_v2_linked_role_scopes WHERE role_id=?');
+        $q->execute([$roleId]);
+        return (bool) $q->fetchColumn();
+    }
+
+    private function setLinkedMode(int $roleId, array $input, string $scope): void
+    {
+        if (!$this->identity || (!array_key_exists('linkedMode', $input) && $scope === 'assigned')) {
+            return;
+        }
+        $this->db->prepare('DELETE FROM ay_v2_linked_role_scopes WHERE role_id=?')->execute([$roleId]);
+        if ($scope === 'assigned' && ($input['linkedMode'] ?? null) === true) {
+            $this->db->prepare('INSERT INTO ay_v2_linked_role_scopes (role_id) VALUES (?)')->execute([$roleId]);
         }
     }
 
@@ -398,6 +431,7 @@ final class Rbac
         $permission->execute(['id' => $roleId]);
         $role['permissions'] = array_column($permission->fetchAll(), 'permission_code');
         $role['scopes'] = $this->scopeValuesForRole($roleId);
+        $role['linkedMode'] = $this->linkedMode($roleId);
         return $role;
     }
 }

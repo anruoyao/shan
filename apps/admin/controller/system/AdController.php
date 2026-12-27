@@ -4,6 +4,7 @@ use core\basic\Controller;
 use core\basic\Config;
 use core\basic\Model;
 require_once ROOT_PATH . '/include/site-notice.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
 
 class AdController extends Controller
 {
@@ -63,6 +64,7 @@ class AdController extends Controller
 		if(($field=get('field','var')) && ! is_null($value=get('value','var'))){
 			$x=$dsql->amd("update ay_ad set $field=$value where id=$id limit 1",usedbname());
 			if($x){
+				sh_admin_desk_receipt($dsql, 'placement.updated', $id);
 				$this->log('编辑广告位' . $id . '成功！');
 				location(-1);
     		}else{
@@ -87,6 +89,7 @@ class AdController extends Controller
 		$x2="'$adname','$adbody','$adtype','$adstatus','$create_time'";
 		$x=$dsql->amd("insert into ay_ad ($x1) values ($x2)",usedbname());
 		if($x){
+			sh_admin_desk_receipt($dsql, 'placement.created', null);
 			$this->log('新增广告位成功！');
 			sh_site_notice_success('新增广告位成功！',-1);
     	}else{
@@ -101,6 +104,7 @@ class AdController extends Controller
     	}
 		$x=$dsql->amd("delete from ay_ad where id=$id limit 1",usedbname());
 		if($x){
+			sh_admin_desk_receipt($dsql, 'placement.deleted', $id);
 			$this->log('删除广告位' . $id . '成功！');
 			location(-1);
     	}else{
@@ -124,6 +128,7 @@ class AdController extends Controller
 			$x="adname='$adname',adbody='$adbody',adtype='$adtype',adstatus='$adstatus',create_time='$create_time'";
 			$x=$dsql->amd("update ay_ad set $x where id=$id limit 1",usedbname());
 			if($x){
+				sh_admin_desk_receipt($dsql, 'placement.updated', $id);
 				$this->log('编辑广告位成功！');
 				if($gobackurl){
 					$url=$gobackurl;
@@ -142,6 +147,7 @@ class AdController extends Controller
     }
 	public function mod(){
 		global $dsql;
+		$receipts=[];
         if(!!$submit=post('submit')){
         	switch ($submit) {
 	            case 'adstatus_1':
@@ -151,8 +157,9 @@ class AdController extends Controller
 	                    	if(!$v || !is_numeric($v)){
 	                    		continue;
 	                    	}
-	                    	$dsql->amd("update ay_ad set adstatus=1 where id=$v limit 1");
+                            if ($dsql->amd("update ay_ad set adstatus=1 where id=$v limit 1")) $receipts[]=$v;
 	                    }
+	                    sh_admin_desk_receipt($dsql, 'placement.enabled', $receipts);
 	                    sh_site_notice_success('设置成功！',-1);
 	                }else{
 	                    sh_site_notice_alert_back('请选择要设置的项目！');
@@ -165,8 +172,9 @@ class AdController extends Controller
 	                    	if(!$v || !is_numeric($v)){
 	                    		continue;
 	                    	}
-	                    	$dsql->amd("update ay_ad set adstatus=0 where id=$v limit 1");
+                            if ($dsql->amd("update ay_ad set adstatus=0 where id=$v limit 1")) $receipts[]=$v;
 	                    }
+	                    sh_admin_desk_receipt($dsql, 'placement.disabled', $receipts);
 	                    sh_site_notice_success('设置成功！',-1);
 	                }else{
 	                    sh_site_notice_alert_back('请选择要设置的项目！');
@@ -180,7 +188,9 @@ class AdController extends Controller
                         		continue;
                         	}
                         	$o=$dsql->amd("delete from ay_ad where id=$v limit 1");
+                            if ($o) $receipts[]=$v;
                         }
+                        sh_admin_desk_receipt($dsql, 'placement.deleted', $receipts);
                         if($o){
                             sh_site_notice_success('删除成功！',-1);
                         }else{
@@ -200,9 +210,10 @@ class AdController extends Controller
                         	if($v==103){
                         		continue;
                         	}else{
-                        		$dsql->amd("update ay_ad set adbody='' where id=$v limit 1");
+                                if ($dsql->amd("update ay_ad set adbody='' where id=$v limit 1")) $receipts[]=$v;
                         	}
                         }
+                        sh_admin_desk_receipt($dsql, 'placement.cleared', $receipts);
                         sh_site_notice_success('清空成功！',-1);
                     }else{
                         sh_site_notice_alert_back('请选择要清空的项目！');

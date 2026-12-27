@@ -2,6 +2,14 @@
 declare(strict_types=1);
 
 namespace core\basic {
+    class Config
+    {
+        public static function get($key)
+        {
+            return $key === 'database.type' ? 'mysqli' : ($GLOBALS['legacyAdminTransaction'] ?? false);
+        }
+    }
+
     class Controller
     {
         protected function config($key)
@@ -29,6 +37,17 @@ namespace app\admin\model {
         {
             $GLOBALS['legacyAdminAuthModelCalls'][] = 'login';
             return $GLOBALS['legacyAdminAuthLoginResult'] ?? false;
+        }
+
+        public function checkUserPwd($value) { return true; }
+        public function modUserInfo($data) { return true; }
+        public function query($sql, $role, $unused, $throw)
+        {
+            if ($role !== 'master' || !$throw || $sql !== 'SELECT @@SESSION.autocommit') throw new \LogicException();
+            return new class {
+                public function fetch_row() { return ['1']; }
+                public function free() {}
+            };
         }
 
     }
@@ -117,6 +136,7 @@ namespace {
     putenv('ADMIN_V2_AUDIT_DSN=');
     putenv('ADMIN_V2_AUDIT_DB_USER=');
     putenv('ADMIN_V2_AUDIT_DB_PASSWORD=');
+    putenv('ADMIN_V2_BRIDGE_ENABLED=0');
     require ROOT_PATH . '/include/member/include/admin-auth-audit.fun.php';
     require ROOT_PATH . '/apps/admin/controller/IndexController.php';
 
@@ -337,6 +357,24 @@ namespace {
     $compat = $GLOBALS['legacyAdminAuthEvents'][$before + 1] ?? [];
     $check(count($GLOBALS['legacyAdminAuthEvents']) === $before + 2 && ($compat['admin_id'] ?? null) === '942'
         && ($compat['action'] ?? null) === 'auth.login.succeeded', 'A new compatibility login is audited once, not every redirect.');
+
+    $before = count($GLOBALS['legacyAdminAuthEvents']);
+    foreach (['' => 'admin_account.self_updated', 'synthetic-new-value' => 'auth.password.changed'] as $new => $action) {
+        $GLOBALS['legacyAdminAuthPost'] = $_POST = ['username'=>'local-admin','realname'=>'合成',
+            'cpassword'=>'synthetic-current','password'=>$new,'rpassword'=>$new];
+        try { $controller->ucenter(); } catch (LegacyAdminAuthFixtureStop $stop) {}
+        $event = $GLOBALS['legacyAdminAuthEvents'][$before++] ?? [];
+        $check(($event['action'] ?? '') === $action && $event['admin_id'] === '942' && $event['reason'] === '',
+            'Self-service action observes the committed write without recording private profile data.');
+    }
+    $GLOBALS['legacyAdminTransaction'] = true;
+    $check(!sh_legacy_admin_write_committed(new \app\admin\model\IndexModel()), 'Ambiguous legacy transactions are not reported as committed.');
+    $events = sh_legacy_admin_content_receipts([['source'=>23,'id'=>74,'model'=>18,'content'=>'private'],
+        ['id'=>75,'source'=>0], ['source'=>101,'id'=>92,'model'=>1]]);
+    $check(array_column($events,'object_id')===['74','92'] && array_column($events,'book_id')===['74','']
+        && strpos(json_encode($events),'private')===false, 'Copies report only actual IDs and distinguish pages from books.');
+    $batch = sh_legacy_admin_content_receipts([['id'=>17]],9);
+    $check(count($batch)===1 && $batch[0]['detail']===['submitted'=>9,'confirmed_ids'=>1], 'Batch receipts never infer extra IDs.');
 
     $check(
         sh_legacy_admin_auth_audit_detail('locked') === array('reason' => 'locked')

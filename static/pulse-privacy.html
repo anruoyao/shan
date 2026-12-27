@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阅读统计偏好 · 山海书盟</title>
+<style>body{font:17px/1.9 system-ui,sans-serif;color:#213b36;background:#f7f9f6;margin:10vh auto;padding:0 6%;max-width:38em}h1{font-size:1.5em}button,a{font:inherit;padding:.55em 1em;color:#12665d}button{color:white;background:#12665d;border:0;border-radius:.4em;cursor:pointer}</style></head>
+<body><main><h1>阅读统计偏好</h1>
+<p>启用站内统计时，我们用访问、作品和章节打开次数、页面可见时长来了解阅读体验。已登录账号以不可直接识别的代号去重，受权人员可查看部分遮盖的账号编号；访客使用第一方临时随机代号。我们不向统计库写入正文、个人资料、IP、完整网址或搜索词。</p>
+<p>去重记录按日清理，分时明细保留最近 30 个自然日。关闭只影响本浏览器当前站点之后的统计，不影响阅读进度、书架或订阅。开启浏览器「请勿跟踪」或全局隐私控制时不会上报。</p>
+<p id="status" role="status">需要浏览器支持本地存储。</p><button id="switch" hidden></button> <a href="../">返回首页</a></main>
+<script>
+var button=document.getElementById('switch'),label=document.getElementById('status');
+function render(){var off=localStorage.getItem('shan:pulse:off')==='1';var dnt=navigator.doNotTrack==='1'||navigator.globalPrivacyControl;label.textContent=dnt?'浏览器已禁止统计':(off?'已退出站内阅读统计':'允许站内阅读统计');button.hidden=!!dnt;button.textContent=off?'重新允许':'退出统计';}
+button.onclick=function(){localStorage.setItem('shan:pulse:off',localStorage.getItem('shan:pulse:off')==='1'?'0':'1');render()};render();
+</script></body></html>

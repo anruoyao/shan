@@ -1,12 +1,12 @@
 <template>
-  <div class="page-wrap">
-    <ElPageHeader content="渠道接口审计" />
+  <div class="page-wrap shan-admin">
+    <ElPageHeader content="渠道接口审计" @back="$router.back()" />
     <p class="intro"
       >展示八个合作方接口的来源
       IP、响应状态、作品和章节编号及摘要哈希。在线记录可查询最近三个月。</p
     >
     <ElAlert v-if="loadError" type="error" :closable="false" :title="loadError" class="mb-4" />
-    <ElRow :gutter="16" class="summary-row">
+    <ElRow :gutter="8" class="summary-row">
       <ElCol :xs="24" :sm="8"
         ><ElCard shadow="never"
           ><div class="metric-label">请求总数</div
@@ -54,7 +54,14 @@
       />
     </ElCard>
     <ElCard shadow="never">
-      <ElForm :model="filters" label-width="86px" class="filter-grid">
+      <ElButton
+        v-if="compact"
+        class="mb-3"
+        :aria-expanded="expanded"
+        @click="expanded = !expanded"
+        >{{ expanded ? '收起筛选' : '筛选请求' }}</ElButton
+      >
+      <ElForm v-show="!compact || expanded" :model="filters" label-width="86px" class="filter-grid">
         <ElFormItem label="接口"
           ><ElSelect v-model="filters.endpoint" clearable placeholder="全部已接入接口"
             ><ElOption
@@ -112,7 +119,34 @@
           ><ElButton @click="reset">重置</ElButton></ElFormItem
         >
       </ElForm>
-      <ElTable :data="rows" v-loading="loading" row-key="event_id" stripe>
+      <div v-if="compact" class="record-list" v-loading="loading">
+        <ElEmpty v-if="!loading && !loadError && !rows.length" description="没有匹配的请求" />
+        <article v-for="row in rows" :key="row.event_id" class="record">
+          <div class="record-head"
+            ><strong>{{ row.endpoint }}</strong
+            ><ElTag :type="row.result === 'success' ? 'success' : 'danger'">{{
+              kindLabel(row.response_kind)
+            }}</ElTag></div
+          >
+          <div
+            >渠道 {{ row.channel_id || '未知' }} ·
+            {{ row.channel_verified ? '已鉴权' : '未验证' }} · {{ row.item_count ?? '—' }} 条</div
+          >
+          <div class="record-note">{{ localTime(row.occurred_at) }} · {{ row.duration_ms }} ms</div>
+          <details
+            ><summary>响应详情</summary>
+            <p
+              >来源 {{ row.ip_address }} · HTTP / 业务码 {{ row.http_status || '—' }} /
+              {{ row.app_code || '—' }}</p
+            >
+            <p>作品 {{ row.book_id || '—' }} · 对象 {{ row.item_ids?.join('、') || '—' }}</p>
+            <p>{{ row.content_type }} · {{ row.bytes }} 字节 · {{ row.response_shape }}</p>
+            <p>请求 {{ row.request_id }}</p
+            ><p>{{ row.digest_algorithm }}：{{ row.digest }}</p>
+          </details>
+        </article>
+      </div>
+      <ElTable v-else :data="rows" v-loading="loading" row-key="event_id" stripe>
         <ElTableColumn type="expand"
           ><template #default="{ row }"
             ><div class="event-detail"
@@ -173,10 +207,12 @@
           v-model:page-size="size"
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
+          :layout="pager"
           @current-change="load"
           @size-change="search"
-      /></div>
+          ><span>{{ current }} / {{ Math.max(1, Math.ceil(total / size)) }}</span></ElPagination
+        ></div
+      >
     </ElCard>
   </div>
 </template>
@@ -187,8 +223,11 @@
     type V2ChannelAuditEvent,
     type V2ChannelAuditSummary
   } from '@/api/admin-v2'
+  import { useConsoleLayout } from '../useConsoleLayout'
 
   defineOptions({ name: 'AdminChannelAudit' })
+  const { compact, pager } = useConsoleLayout()
+  const expanded = ref(false)
   const endpoints = [
     'api/list.php',
     'api/book.php',

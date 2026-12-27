@@ -1,19 +1,36 @@
 <template>
-  <div class="page-wrap">
-    <ElPageHeader content="操作审计" />
+  <div class="page-wrap shan-admin">
+    <ElPageHeader content="操作审计" @back="$router.back()" />
     <p class="mt-2 mb-4 text-gray-500"
-      >查询最近三个月已接入的操作记录。日志只读，发生时间按北京时间显示。</p
+      >{{ site ? '全站授权范围' : '本人及获授权作品' }} · 近三个月 · 北京时间 · 只读{{
+        superUser ? '' : ' · 已脱敏，仅支持按编号检索对象'
+      }}</p
     >
     <ElCard shadow="never">
-      <ElForm :model="filters" label-width="92px" class="filter-grid">
+      <ElButton
+        v-if="compact"
+        class="mb-3"
+        :aria-expanded="expanded"
+        @click="expanded = !expanded"
+        >{{ expanded ? '收起筛选' : '筛选操作记录' }}</ElButton
+      >
+      <ElForm v-show="!compact || expanded" :model="filters" label-width="92px" class="filter-grid">
         <ElFormItem label="操作人"
-          ><ElInput v-model="filters.actor" clearable maxlength="100" placeholder="姓名或账号编号"
+          ><ElInput
+            v-model="filters.actor"
+            clearable
+            maxlength="100"
+            :placeholder="superUser ? '姓名或账号编号' : '账号编号'"
         /></ElFormItem>
         <ElFormItem label="当时角色"
           ><ElInput v-model="filters.role" clearable maxlength="64" placeholder="角色码，如 author"
         /></ElFormItem>
         <ElFormItem label="作品"
-          ><ElInput v-model="filters.book" clearable maxlength="100" placeholder="作品名或作品编号"
+          ><ElInput
+            v-model="filters.book"
+            clearable
+            maxlength="100"
+            :placeholder="superUser ? '作品名或作品编号' : '作品编号'"
         /></ElFormItem>
         <ElFormItem label="章节编号"
           ><ElInput
@@ -24,7 +41,11 @@
             placeholder="章节编号（精确匹配）"
         /></ElFormItem>
         <ElFormItem label="作者"
-          ><ElInput v-model="filters.author" clearable maxlength="100" placeholder="作者名或编号"
+          ><ElInput
+            v-model="filters.author"
+            clearable
+            maxlength="100"
+            :placeholder="superUser ? '作者名或编号' : '作者编号'"
         /></ElFormItem>
         <ElFormItem label="操作类型"
           ><ElInput
@@ -63,7 +84,23 @@
             value-format="YYYY-MM-DDTHH:mm:ss"
             placeholder="现在"
         /></ElFormItem>
-        <ElFormItem label="对象关键词"
+        <ElFormItem label="请求编号"
+          ><ElInput
+            v-model="filters.request"
+            clearable
+            maxlength="32"
+            placeholder="完整请求编号"
+            @keyup.enter="search"
+        /></ElFormItem>
+        <ElFormItem v-if="fields" label="操作编号"
+          ><ElInput
+            v-model="filters.operation"
+            clearable
+            maxlength="32"
+            placeholder="32 位操作编号"
+            @keyup.enter="search"
+        /></ElFormItem>
+        <ElFormItem v-if="superUser" label="对象关键词"
           ><ElInput
             v-model="filters.q"
             clearable
@@ -84,7 +121,36 @@
         show-icon
         class="mb-3"
       />
-      <ElTable :data="rows" v-loading="loading" row-key="event_id" stripe>
+      <div v-if="compact" class="record-list" v-loading="loading">
+        <ElEmpty v-if="!loading && !loadError && !rows.length" description="当前筛选范围没有记录" />
+        <article v-for="row in rows" :key="row.event_id" class="record">
+          <div class="record-head"
+            ><strong>{{ row.description || actionLabel(row.action) }}</strong
+            ><ElTag :type="row.result === 'success' ? 'success' : 'warning'">{{
+              resultLabel(row.result)
+            }}</ElTag></div
+          >
+          <div>{{ row.actor_label }} · {{ sourceLabel(row.source) }}</div>
+          <div>{{ row.book_label || row.author_label || row.object_label || '—' }}</div>
+          <div class="record-note">{{ localTime(row.occurred_at) }}</div>
+          <details
+            ><summary>查看记录</summary>
+            <p>对象 {{ row.object_type }} {{ row.object_id }} · 操作人 {{ row.actor_id }}</p
+            ><p>角色 {{ row.actor_roles?.join('、') || '—' }}</p> <p>记录 {{ row.event_id }}</p
+            ><p>请求 {{ row.request_id }}</p
+            ><p>操作 {{ row.action }}</p
+            ><p v-if="row.ip_address">来源 {{ row.ip_address }}</p>
+            <template v-if="fields"
+              ><h4>变更前</h4><pre>{{ pretty(row.before_json) }}</pre
+              ><h4>变更后</h4><pre>{{ pretty(row.after_json) }}</pre>
+              <pre v-if="Object.keys(row.detail_json || {}).length">{{
+                pretty(row.detail_json)
+              }}</pre>
+            </template>
+          </details>
+        </article>
+      </div>
+      <ElTable v-else :data="rows" v-loading="loading" row-key="event_id" stripe>
         <template #empty
           ><ElEmpty v-if="!loading && !loadError" description="当前筛选范围没有记录"
         /></template>
@@ -92,15 +158,18 @@
           ><template #default="{ row }"
             ><div class="event-detail">
               <div
-                ><b>记录编号</b> {{ row.event_id }} <b>来源地址</b> {{ row.ip_address || '未知' }}
+                ><b>记录编号</b> {{ row.event_id }}
+                <template v-if="row.ip_address"><b>来源地址</b> {{ row.ip_address }}</template>
                 <b>请求编号</b> {{ row.request_id }}</div
               >
               <div
                 ><b>当时角色</b> {{ row.actor_roles?.join('、') || '—' }} <b>对象</b>
                 {{ row.object_type || '—' }} {{ row.object_id || '' }}</div
               >
-              <div class="detail-description">{{ row.description || '无补充说明' }}</div>
-              <ElRow :gutter="16"
+              <div class="detail-description"
+                >{{ row.action }} · {{ row.description || '仅展示操作元数据' }}</div
+              >
+              <ElRow v-if="fields" :gutter="16"
                 ><ElCol :xs="24" :md="12"
                   ><h4>变更前</h4><pre>{{ pretty(row.before_json) }}</pre></ElCol
                 ><ElCol :xs="24" :md="12"
@@ -155,10 +224,12 @@
           v-model:page-size="size"
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
+          :layout="pager"
           @current-change="load"
           @size-change="search"
-      /></div>
+          ><span>{{ current }} / {{ Math.max(1, Math.ceil(total / size)) }}</span></ElPagination
+        ></div
+      >
     </ElCard>
   </div>
 </template>
@@ -166,9 +237,16 @@
 <script setup lang="ts">
   import { fetchV2Audit, type V2AuditEvent } from '@/api/admin-v2'
   import { useUserStore } from '@/store/modules/user'
+  import { useConsoleLayout } from '../useConsoleLayout'
 
   defineOptions({ name: 'AdminAudit' })
+  const { compact, pager } = useConsoleLayout()
+  const expanded = ref(false)
   const userStore = useUserStore()
+  const superUser = computed(() => userStore.info.roles?.includes('super_admin'))
+  const fields = ref(false),
+    site = ref(false)
+  const route = useRoute()
   const sources = [
     { value: 'admin_v2', label: '新管理后台' },
     { value: 'legacy_admin', label: '旧管理后台' },
@@ -189,6 +267,7 @@
     { value: 'success', label: '成功' },
     { value: 'failed', label: '失败' },
     { value: 'denied', label: '拒绝' },
+    { value: 'pending', label: '操作登记' },
     { value: 'unknown', label: '待核实' }
   ]
   const loading = ref(false)
@@ -200,6 +279,8 @@
   const emptyFilters = {
     actor: '',
     role: '',
+    operation: '',
+    request: '',
     book: '',
     chapter: '',
     author: '',
@@ -225,13 +306,15 @@
           current: current.value,
           size: size.value,
           ...filters,
-          from: filters.from ? new Date(filters.from).toISOString() : undefined,
-          to: filters.to ? new Date(filters.to).toISOString() : undefined
+          from: filters.from ? new Date(filters.from + '+08:00').toISOString() : undefined,
+          to: filters.to ? new Date(filters.to + '+08:00').toISOString() : undefined
         },
         controller.signal
       )
       if (controller.signal.aborted) return
       rows.value = result.records
+      fields.value = result.fields
+      site.value = result.site
       total.value = result.total
     } catch (error) {
       if (controller.signal.aborted) return
@@ -256,7 +339,19 @@
   const resultLabel = (value: string) =>
     results.find((result) => result.value === value)?.label || value || '未知'
   const actionLabel = (value: string) => value || '操作记录'
-  onMounted(load)
+  watch(
+    () => route.fullPath,
+    () => {
+      if (route.path !== '/admin/audit') return
+      const { operation, book } = route.query
+      if (typeof operation === 'string' && /^[a-f0-9]{32}$/.test(operation))
+        Object.assign(filters, emptyFilters, { operation })
+      else if (typeof book === 'string' && /^\d+$/.test(book))
+        Object.assign(filters, emptyFilters, { book })
+      search()
+    },
+    { immediate: true }
+  )
   onActivated(() => {
     if (!activeRequest) void load()
   })

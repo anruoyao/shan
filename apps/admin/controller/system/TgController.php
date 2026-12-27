@@ -3,6 +3,7 @@ namespace app\admin\controller\system;
 use core\basic\Controller;
 use core\basic\Config;
 use core\basic\Model;
+require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
 class TgController extends Controller
 {
 	public function index(){
@@ -121,6 +122,7 @@ class TgController extends Controller
 		if(($field=get('field','var')) && ! is_null($value=get('value','var'))){
 			$x=$dsql->amd("update ay_tg set $field=$value where id=$id limit 1");
 			if($x){
+				sh_admin_desk_receipt($dsql, 'promotion.updated', $id);
 				location(-1);
     		}else{
 				error('编辑失败！',-1);
@@ -140,7 +142,7 @@ class TgController extends Controller
     	$update_time=get_datetime();
 		$x1="link,status,visits,update_time";
 		$x2="'$link','$status','$visits','$update_time'";
-		$dsql->amd("insert into ay_tg ($x1) values ($x2)");
+		if ($dsql->amd("insert into ay_tg ($x1) values ($x2)")) sh_admin_desk_receipt($dsql, 'promotion.created', null);
 		success('新增推广成功！',-1);
     }
 	public function del(){
@@ -150,6 +152,7 @@ class TgController extends Controller
     	}
 		$x=$dsql->amd("delete from ay_tg where id=$id limit 1");
 		if($x){
+			sh_admin_desk_receipt($dsql, 'promotion.deleted', $id);
 			location(-1);
     	}else{
     		error('删除失败！',-1);
@@ -165,7 +168,7 @@ class TgController extends Controller
 			$status=gpvar('status');
 			$update_time=get_datetime();
 			$x="link='$link',status='$status',update_time='$update_time'";
-			$dsql->amd("update ay_tg set $x where id=$id limit 1");
+			if ($dsql->amd("update ay_tg set $x where id=$id limit 1")) sh_admin_desk_receipt($dsql, 'promotion.updated', $id);
 			$url='?p=/Tg/index';
 			success('编辑推广成功！',$url);
     	}
@@ -175,6 +178,7 @@ class TgController extends Controller
     }
 	public function mod(){
 		global $dsql;
+		$receipts=[];
         if(!!$submit=post('submit')){
         	switch ($submit) {
 	            case 'status_1':
@@ -184,8 +188,9 @@ class TgController extends Controller
 	                    	if(!$v || !is_numeric($v)){
 	                    		continue;
 	                    	}
-	                    	$dsql->amd("update ay_tg set status=1 where id=$v limit 1");
+                            if ($dsql->amd("update ay_tg set status=1 where id=$v limit 1")) $receipts[]=$v;
 	                    }
+	                    sh_admin_desk_receipt($dsql, 'promotion.enabled', $receipts);
 	                    success('设置成功！',-1);
 	                }else{
 	                    alert_back('请选择要设置的项目！');
@@ -198,8 +203,9 @@ class TgController extends Controller
 	                    	if(!$v || !is_numeric($v)){
 	                    		continue;
 	                    	}
-	                    	$dsql->amd("update ay_tg set status=0 where id=$v limit 1");
+                            if ($dsql->amd("update ay_tg set status=0 where id=$v limit 1")) $receipts[]=$v;
 	                    }
+	                    sh_admin_desk_receipt($dsql, 'promotion.disabled', $receipts);
 	                    success('设置成功！',-1);
 	                }else{
 	                    alert_back('请选择要设置的项目！');
@@ -213,7 +219,9 @@ class TgController extends Controller
                         		continue;
                         	}
                         	$o=$dsql->amd("delete from ay_tg where id=$v limit 1");
+                            if ($o) $receipts[]=$v;
                         }
+                        sh_admin_desk_receipt($dsql, 'promotion.deleted', $receipts);
                         if($o){
                         	success('删除成功！',-1);
                         }else{

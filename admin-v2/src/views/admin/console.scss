@@ -1,0 +1,260 @@
+// 所有管理页共享同一套窄屏布局，不给桌面表格添加全局覆盖。
+.shan-admin {
+  min-width: 0;
+  color: var(--el-text-color-primary);
+  --shan-ink: color-mix(in srgb, var(--el-color-primary) 73%, #102651);
+
+  html.dark & {
+    --shan-ink: color-mix(in srgb, var(--el-color-primary) 58%, white);
+  }
+
+  .el-button--primary.is-link,
+  .el-button--primary.is-text,
+  .el-button--primary.is-plain:not(:hover, :focus-visible, :active, :disabled) {
+    --el-button-text-color: var(--shan-ink);
+  }
+
+  .record-list {
+    min-height: 64px;
+  }
+  .record {
+    display: grid;
+    min-width: 0;
+    gap: 6px;
+    padding: 16px 0;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+  }
+  .record:last-child {
+    border-bottom: 0;
+  }
+  .record-head,
+  .record-actions,
+  .page-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .record-head {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+  .record-head strong,
+  .record-title {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.5;
+  }
+  .record-head > :first-child {
+    min-width: 0;
+  }
+  .record-head .el-tag {
+    flex-shrink: 0;
+  }
+  .record-note {
+    font-size: 13px;
+    color: var(--el-text-color-regular);
+    overflow-wrap: anywhere;
+  }
+  .record-actions {
+    justify-content: start;
+  }
+  .record-actions .el-button {
+    margin: 0;
+  }
+  .record summary {
+    padding: 8px 0;
+    color: var(--shan-ink);
+    cursor: pointer;
+  }
+  .record pre {
+    max-height: 280px;
+    padding: 8px;
+    overflow: auto;
+    font-size: 12px;
+    white-space: pre-wrap;
+    background: var(--el-fill-color-light);
+  }
+  .page-line {
+    padding: 12px 0;
+  }
+  .page-line h1 {
+    font-size: 21px;
+    font-weight: 650;
+  }
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .filter-bar .el-input {
+    flex: 1 1 200px;
+    min-width: 0;
+    max-width: 360px;
+  }
+  .filter-bar .el-select {
+    flex: 0 1 165px;
+  }
+  .filter-bar .el-button {
+    margin: 0;
+  }
+  .desk-row {
+    > div {
+      min-width: 0;
+    }
+    @media (width >= 960px) {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(110px, auto);
+      gap: 24px;
+      align-items: center;
+    }
+  }
+  .desk-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 28px;
+    margin: 12px 0 16px;
+    padding: 14px;
+    border-radius: 8px;
+    background: var(--el-fill-color-light);
+    font-variant-numeric: tabular-nums;
+    strong {
+      margin-left: 6px;
+      font-size: 17px;
+    }
+  }
+  .desk-info {
+    display: grid;
+    gap: 12px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .desk-field {
+    display: grid;
+    grid-template-columns: minmax(90px, auto) minmax(0, 1fr);
+    gap: 10px 16px;
+    > dt {
+      color: var(--el-text-color-regular);
+    }
+    > dd {
+      margin: 0;
+    }
+  }
+}
+
+@media (width < 768px) {
+  .shan-admin {
+    .el-card {
+      --el-card-padding: 14px;
+    }
+    .el-form--inline .el-form-item {
+      max-width: 100%;
+      margin: 0 0 10px;
+    }
+    .el-form--inline .el-form-item:first-child {
+      width: 100%;
+    }
+    .filter-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .el-date-editor.el-input {
+      width: 100%;
+    }
+    .filter-bar .el-input {
+      max-width: none;
+      flex-basis: 100%;
+    }
+    .filter-bar .el-select {
+      flex: 1 1 104px;
+      min-width: min(158px, 100%);
+    }
+    .filter-bar .el-select__wrapper,
+    .filter-bar .el-input__wrapper {
+      min-height: 44px;
+    }
+    .el-card__body,
+    .el-form-item__content,
+    .filter-grid > * {
+      min-width: 0;
+    }
+    .el-form-item__content,
+    .el-dialog__footer {
+      flex-wrap: wrap;
+    }
+    .record-actions .el-button,
+    .record summary,
+    .filter-bar .el-button,
+    .el-pagination button {
+      min-height: 44px;
+      min-width: 44px;
+      max-width: 100%;
+      height: auto;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .record-head .el-tag {
+      min-height: 26px;
+      height: auto;
+      line-height: 1.45;
+    }
+    .el-pagination {
+      max-width: 100%;
+      flex-wrap: wrap;
+      gap: 6px;
+      justify-content: center;
+    }
+    .el-pagination .el-pagination__total {
+      margin-right: 4px;
+    }
+    .el-dialog:not(.is-fullscreen) {
+      max-width: 96vw;
+      margin: 3vh auto;
+      overflow-wrap: anywhere;
+    }
+    .el-dialog.is-fullscreen {
+      height: 100dvh;
+      margin: 0;
+      border-radius: 0;
+      padding-bottom: max(16px, env(safe-area-inset-bottom));
+    }
+    .el-dialog__footer {
+      display: flex;
+      gap: 6px;
+      justify-content: end;
+    }
+    .el-dialog__footer .el-button {
+      margin: 0;
+    }
+    .el-dialog__body .el-checkbox {
+      height: auto;
+      min-height: 38px;
+      white-space: normal;
+    }
+    .el-checkbox__label {
+      white-space: normal;
+    }
+    .el-page-header__content {
+      font-size: 16px;
+    }
+    .el-page-header__left {
+      margin-right: 8px;
+    }
+    .el-alert {
+      padding: 10px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shan-admin,
+  .shan-admin *,
+  .layout-sidebar * {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

@@ -46,7 +46,7 @@ function sh_admin_audit_append($event)
 	return sh_admin_audit_append_batch(array($event));
 }
 
-function sh_admin_audit_append_batch($events)
+function sh_admin_audit_append_batch($events, $captureHeaders=true)
 {
 	try{
 		if(!is_array($events) || !$events) return true;
@@ -72,8 +72,10 @@ function sh_admin_audit_append_batch($events)
 		$db=new PDO($dsn,$user,is_string($password)?$password:'',array(
 			PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
 			PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
-			PDO::ATTR_EMULATE_PREPARES=>false
+			PDO::ATTR_EMULATE_PREPARES=>false,
+			PDO::ATTR_TIMEOUT=>2
 		));
+		$db->exec('SET SESSION innodb_lock_wait_timeout=2');
 		$db->beginTransaction();
 		try{
 			$chain=$db->query('SELECT last_hash FROM ay_v2_audit_chain WHERE id = 1 FOR UPDATE')->fetch();
@@ -82,11 +84,11 @@ function sh_admin_audit_append_batch($events)
 			$insertSql='INSERT INTO ay_v2_audit_events (event_id, occurred_at, actor_type, actor_id, actor_label, actor_roles, action, object_type, object_id, object_label, author_id, author_label, book_id, book_label, source, result, description, before_json, after_json, detail_json, ip_address, user_agent, request_id, previous_hash, event_hash) VALUES (:event_id, :occurred_at, :actor_type, :actor_id, :actor_label, :actor_roles, :action, :object_type, :object_id, :object_label, :author_id, :author_label, :book_id, :book_label, :source, :result, :description, :before_json, :after_json, :detail_json, :ip_address, :user_agent, :request_id, :previous_hash, :event_hash)';
 			$insert=$db->prepare($insertSql);
 			$head=$db->prepare('UPDATE ay_v2_audit_chain SET last_event_id = :id, last_hash = :hash, updated_at = UTC_TIMESTAMP(6) WHERE id = 1');
-			$requestId=(string)($_SERVER['HTTP_X_REQUEST_ID'] ?? '');
+			$requestId=$captureHeaders ? (string)($_SERVER['HTTP_X_REQUEST_ID'] ?? '') : '';
 			if(!preg_match('/\A[a-zA-Z0-9_-]{32}\z/D',$requestId)) $requestId=bin2hex(random_bytes(16));
 			$ip=(string)($_SERVER['REMOTE_ADDR'] ?? '');
 			if(!filter_var($ip,FILTER_VALIDATE_IP)) $ip='';
-			$agent=sh_admin_audit_text($_SERVER['HTTP_USER_AGENT'] ?? '',500);
+			$agent=$captureHeaders ? sh_admin_audit_text($_SERVER['HTTP_USER_AGENT'] ?? '',500) : '';
 			foreach($events as $event){
 				if(!is_array($event)) throw new RuntimeException('审计事件参数无效。');
 				$now=new DateTime('now',new DateTimeZone('UTC'));
@@ -135,7 +137,7 @@ function sh_admin_audit_append_batch($events)
 			throw $exception;
 		}
 	}catch(Throwable $exception){
-		error_log('后台会员审计写入失败：'.$exception->getMessage());
+		error_log('后台会员审计写入失败：'.get_class($exception));
 		return false;
 	}
 }

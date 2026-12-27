@@ -28,15 +28,23 @@
 
         <!-- 菜单按钮 -->
         <ArtIconButton
-          v-if="isLeftMenu && shouldShowMenuButton"
+          v-if="isLeftMenu && (shouldShowMenuButton || width <= 800)"
           icon="ri:menu-2-fill"
-          class="ml-3 max-sm:ml-[7px]"
+          id="console-menu-toggle"
+          aria-label="管理菜单"
+          :aria-expanded="menuOpen"
+          aria-controls="console-menu"
+          class="ml-3 max-sm:ml-[7px] max-md:!size-11"
           @click="visibleMenu"
         />
+        <button v-if="width < 768" type="button" class="mobile-name" @click="toHome"
+          >山海书盟</button
+        >
 
         <!-- 刷新按钮 -->
         <ArtIconButton
           v-if="shouldShowRefreshButton"
+          aria-label="刷新当前页面"
           icon="ri:refresh-line"
           class="!ml-3 refresh-btn max-sm:!hidden"
           :style="{ marginLeft: !isLeftMenu ? '10px' : '0' }"
@@ -72,15 +80,14 @@
             <span class="ml-1 text-xs font-normal text-g-500">{{ $t('topBar.search.title') }}</span>
           </div>
           <div class="flex-c h-5 px-1.5 text-g-500/80 border border-g-400 rounded">
-            <ArtSvgIcon v-if="isWindows" icon="vaadin:ctrl-a" class="text-sm" />
-            <ArtSvgIcon v-else icon="ri:command-fill" class="text-xs" />
-            <span class="ml-0.5 text-xs">k</span>
+            <span class="text-xs">{{ isWindows ? 'Ctrl' : '⌘' }} K</span>
           </div>
         </div>
 
         <!-- 全屏按钮 -->
         <ArtIconButton
           v-if="shouldShowFullscreen"
+          aria-label="切换全屏"
           :icon="isFullscreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-fill'"
           :class="[!isFullscreen ? 'full-screen-btn' : 'exit-full-screen-btn', 'ml-3']"
           class="max-md:!hidden"
@@ -130,27 +137,19 @@
         </ArtIconButton>
 
         <!-- 设置按钮 -->
-        <div v-if="shouldShowSettings">
-          <ElPopover :visible="showSettingGuide" placement="bottom-start" :width="190" :offset="0">
-            <template #reference>
-              <div class="flex-cc">
-                <ArtIconButton icon="ri:settings-line" class="setting-btn" @click="openSetting" />
-              </div>
-            </template>
-            <template #default>
-              <p
-                >{{ $t('topBar.guide.title')
-                }}<span :style="{ color: systemThemeColor }"> {{ $t('topBar.guide.theme') }} </span
-                >、 <span :style="{ color: systemThemeColor }"> {{ $t('topBar.guide.menu') }} </span
-                >{{ $t('topBar.guide.description') }}
-              </p>
-            </template>
-          </ElPopover>
-        </div>
+        <ArtIconButton
+          v-if="shouldShowSettings"
+          icon="ri:settings-line"
+          class="setting-btn max-md:!size-11"
+          aria-label="界面设置"
+          @click="openSetting"
+        />
 
         <!-- 主题切换按钮 -->
         <ArtIconButton
           v-if="shouldShowThemeToggle"
+          aria-label="切换明暗主题"
+          class="max-md:!size-11"
           @click="themeAnimation"
           :icon="isDark ? 'ri:sun-fill' : 'ri:moon-line'"
         />
@@ -161,7 +160,7 @@
     </div>
 
     <!-- 标签页 -->
-    <ArtWorkTab />
+    <ArtWorkTab v-if="width >= 768" />
 
     <!-- 通知 -->
     <ArtNotification v-model:value="showNotice" ref="notice" />
@@ -213,8 +212,7 @@
     fastEnterMinWidth: headerBarFastEnterMinWidth
   } = useHeaderBar()
 
-  const { menuOpen, systemThemeColor, showSettingGuide, menuType, isDark, tabStyle } =
-    storeToRefs(settingStore)
+  const { menuOpen, menuType, isDark, tabStyle } = storeToRefs(settingStore)
 
   const { language } = storeToRefs(userStore)
   const { menuList } = storeToRefs(menuStore)
@@ -296,11 +294,6 @@
    */
   const openSetting = (): void => {
     mittBus.emit('openSetting')
-
-    // 隐藏设置引导提示
-    if (showSettingGuide.value) {
-      settingStore.hideSettingGuide()
-    }
   }
 
   /**
@@ -344,6 +337,15 @@
 </script>
 
 <style lang="scss" scoped>
+  .mobile-name {
+    color: var(--el-text-color-primary);
+    font-weight: 650;
+    font-size: 16px;
+    letter-spacing: 0.06em;
+    line-height: 44px;
+    white-space: nowrap;
+    margin-left: 4px;
+  }
   /* Custom animations */
   @keyframes rotate180 {
     0% {

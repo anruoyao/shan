@@ -3,6 +3,13 @@
     <div style="display:none"><?php echo htbb();?></div>
     <fieldset class="layui-elem-field">
         <legend>快捷操作</legend>
+        <?php if (\ShanAdminHandoff::sameHost() && !empty($_SESSION['shan_v2_confirm'])): ?>
+        <form method="post" action="{url./admin/Index/enterV2}" style="padding: 10px 15px">
+            <input type="hidden" name="formcheck" value="{$formcheck}">
+            <input type="hidden" name="confirm" value="<?php echo htmlspecialchars($_SESSION['shan_v2_confirm'], ENT_QUOTES, 'UTF-8'); ?>">
+            <button class="layui-btn" type="submit">使用当前账号进入 V2 管理台</button>
+        </form>
+        <?php endif; ?>
         <div class="layui-field-box kj">
             <a href="?p=/Link/index">友情链接</a>
             <a href="?p=/Ad/index">广告管理</a>

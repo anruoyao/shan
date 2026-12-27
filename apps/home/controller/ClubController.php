@@ -425,7 +425,10 @@ final class ClubController
         $page = $this->model->repostReplies($id, $after, $focus);
         $replies = array_map(fn (array $reply): array => $this->decorateRepostReply($reply), $page['items']);
         $canWrite = $this->viewer !== null && $this->writeEnabled;
+        $reported = $canWrite && ClubModel::repostReportsEnabled() && !$error && ($_GET['reported'] ?? null) === '1';
         $this->render('repost', '转发详情', [
+            'reported' => $reported && $focus === null,
+            'noticeReply' => $reported ? $focus : null,
             'repost' => $this->decorateRepost($repost),
             'topic' => $sourceTopic,
             'topicUrl' => $this->topicUrl((int) $sourceTopic['id']),
@@ -915,12 +918,19 @@ final class ClubController
     private function report(int $memberId): void
     {
         $type = $this->postText('target_type', '举报对象类型');
-        if ($type !== 'topic' && $type !== 'reply') {
+        $repost = ClubModel::repostReportsEnabled() && in_array($type, ['repost', 'repost_reply'], true);
+        if (!$repost && $type !== 'topic' && $type !== 'reply') {
             throw new ClubException('请选择有效的举报对象。', 422);
         }
         $id = $this->requireId($_POST['target_id'] ?? null, '举报对象');
-        $target = $type === 'topic' ? $this->visibleTopic($id) : $this->visibleReply($id);
-        $topic = $type === 'topic' ? $id : (int) $target['topic_id'];
+        $target = match ($type) {
+            'topic' => $this->visibleTopic($id), 'reply' => $this->visibleReply($id),
+            'repost' => $this->visibleRepost($id), 'repost_reply' => $this->visibleRepostReply($id),
+        };
+        $thread = match ($type) {
+            'reply' => (int) $target['topic_id'], 'repost_reply' => (int) $target['repost_id'], default => $id,
+        };
+        $focus = in_array($type, ['reply', 'repost_reply'], true) ? $id : null;
         if ((int) $target['author_id'] === $memberId) {
             throw new ClubException('不能举报自己的内容。', 403);
         }
@@ -933,18 +943,26 @@ final class ClubController
                 throw $error;
             }
             $reason = $_POST['reason'] ?? null;
-            $this->showTopic($topic, focus: $type === 'reply' ? $id : null, draft: [
+            $draft = [
                 'reportType' => $type,
                 'reportId' => $id,
                 'reportReason' => is_string($reason) && isset(ClubModel::REPORT_REASONS[$reason]) ? $reason : '',
                 'reportNote' => $this->draftText($_POST['note'] ?? null, 200),
-            ], error: $error);
+            ];
+            if ($repost) {
+                $this->showRepost($thread, focus: $focus, draft: $draft, error: $error);
+            } else {
+                $this->showTopic($thread, focus: $focus, draft: $draft, error: $error);
+            }
             return;
         }
         // New and duplicate reports intentionally give the same acknowledgment.
-        $this->redirect($type === 'topic'
-            ? $this->topicUrl($topic) . '?reported=1#club-notice'
-            : $this->replyUrl($topic, $id, true));
+        $this->redirect(match ($type) {
+            'topic' => $this->topicUrl($thread) . '?reported=1#club-notice',
+            'reply' => $this->replyUrl($thread, $id, true),
+            'repost' => $this->repostDetailUrl($thread) . '?reported=1#club-notice',
+            'repost_reply' => $this->repostDetailUrl($thread) . '?reply=' . $id . '&reported=1#reply-' . $id,
+        });
     }
 
     private function visibleTopic(int $id): array
@@ -1007,7 +1025,7 @@ final class ClubController
         $repost = $this->decorateLike($repost, 'repost', $repost['url']);
         $repost['editUrl'] = '/club/reposts/' . $id . '/edit/';
         $repost['deleteUrl'] = '/club/reposts/' . $id . '/delete/';
-        $repost['reportUrl'] = '';
+        $repost['reportUrl'] = ClubModel::repostReportsEnabled() ? '/club/reports/' : '';
         return $repost;
     }
 
@@ -1020,7 +1038,7 @@ final class ClubController
         $reply = $this->decorateLike($reply, 'repost_reply', $reply['url']);
         $reply['editUrl'] = '/club/repost-replies/' . $id . '/edit/';
         $reply['deleteUrl'] = '/club/repost-replies/' . $id . '/delete/';
-        $reply['reportUrl'] = '';
+        $reply['reportUrl'] = ClubModel::repostReportsEnabled() ? '/club/reports/' : '';
         return $reply;
     }
 

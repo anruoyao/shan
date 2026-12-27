@@ -1,5 +1,9 @@
 <?php
 require_once ROOT_PATH . '/include/reading-progress.fun.php';
+if (empty($tip_) && !empty($content) && strpos($content, 'url2disk') === false) {
+    $shPulseBook = (int) $id;
+    $shPulseChapter = (int) $xid;
+}
 require_once(dirname(__FILE__).'/header_article.html');
 ?>
 <script type="text/javascript">

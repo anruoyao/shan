@@ -84,5 +84,6 @@
         <p class="search-status" id="search-status" role="status" aria-live="polite"></p>
     </main>
 <?php require ROOT_PATH . '/include/member/auth-modal.html';?>
+<?php if (getenv('SH_PULSE_ENABLED') === '1') { require_once ROOT_PATH . '/include/reader-pulse.fun.php'; sh_pulse_render('wap'); } ?>
 </body>
 </html>

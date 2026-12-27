@@ -12,6 +12,8 @@ use core\basic\Controller;
 use app\admin\model\system\ConfigModel;
 use core\basic\Config;
 
+require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
+
 class ConfigController extends Controller
 {
 
@@ -73,6 +75,7 @@ class ConfigController extends Controller
                 }
             }
             
+            sh_admin_desk_receipt($this->model, 'settings.submitted', 1);
             $this->log('修改参数配置成功！');
             path_delete(RUN_PATH . '/config'); // 清理缓存的配置文件
             
@@ -149,6 +152,7 @@ class ConfigController extends Controller
                 if (!$this->model->addConfig(array('name' => $key, 'value' => $value, 'type' => 2, 'sorting' => 255, 'description' => 'WAP搜索设置'))) error('搜索设置保存失败，请重试。', -1);
             }
         }
+        sh_admin_desk_receipt($this->model, 'settings.search_saved', 1);
         $this->log('修改 WAP 搜索设置成功！');
         path_delete(RUN_PATH . '/config');
         success('搜索设置已保存！', url('/admin/Config/index' . get_tab('t10'), false));

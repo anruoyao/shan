@@ -71,6 +71,7 @@ $clubHeaderUnread = max(0, (int) ($data['notificationUnreadCount'] ?? 0));
         <?php require ROOT_PATH . '/wap/template/reader-nav.html'; ?>
     <?php endif; ?>
     <?php require ROOT_PATH . '/include/member/auth-modal.html'; ?>
+    <?php if (getenv('SH_PULSE_ENABLED') === '1') { require_once ROOT_PATH . '/include/reader-pulse.fun.php'; sh_pulse_render('pc'); } ?>
     <div class="club-toast" id="club-toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

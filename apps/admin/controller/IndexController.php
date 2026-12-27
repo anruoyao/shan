@@ -12,6 +12,8 @@ use core\basic\Controller;
 use app\admin\model\IndexModel;
 
 require_once ROOT_PATH . '/include/member/include/admin-auth-audit.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-commit-audit.fun.php';
+require_once ROOT_PATH . '/include/admin-v2-handoff.php';
 
 class IndexController extends Controller
 {
@@ -117,7 +119,8 @@ class IndexController extends Controller
             session('menu_tree', $login->menus); // 菜单树
             session('area_map', $login->area_map); // 区域代码名称映射表
             session('area_tree', $login->area_tree); // 用户区域树
-            
+
+            \ShanAdminHandoff::afterLogin($this->model);
             $this->log('登录成功!');
             $this->auditAuthenticatedSession('auth.login.succeeded');
             json(1, url('admin/Index/home'));
@@ -129,10 +132,25 @@ class IndexController extends Controller
         }
     }
 
+    // Only a confirmed POST from this host's ordinary legacy login may start a handoff.
+    public function enterV2()
+    {
+        $identity = $this->auditSessionIdentity();
+        header('Cache-Control: no-store, private');
+        header('Referrer-Policy: no-referrer');
+        if (!$identity || !\ShanAdminHandoff::enter((string) $identity['id'], (string) session('ucode'))) {
+            alert_back('无法交接，请在同一站点重新登录旧后台并确认进入 V2。');
+            return;
+        }
+        header('Location: /admin-v2/#/auth/login?via=legacy', true, 303);
+        exit;
+    }
+
     // 退出登录
     public function loginOut()
     {
         $identity = $this->auditSessionIdentity();
+        \ShanAdminHandoff::logout();
         session_unset();
         if ($identity !== null) {
             sh_legacy_admin_auth_audit_append('auth.logout.succeeded', 'success', $identity['id'], $identity['roles']);
@@ -204,6 +222,13 @@ class IndexController extends Controller
             // 检查现有密码
             if ($this->model->checkUserPwd(encrypt_string($cpassword))) {
                 if ($this->model->modUserInfo($data)) {
+                    \ShanAdminHandoff::accountChanged((string) session('ucode'));
+                    \ShanAdminHandoff::logout();
+                    if (\sh_legacy_admin_write_committed($this->model)) {
+                        $this->auditAuthenticatedSession($password ? 'auth.password.changed' : 'admin_account.self_updated');
+                    } else {
+                        error_log('旧管理员自助变更：未核实自动提交，未记成功事件。');
+                    }
                     session('username', post('username'));
                     session('realname', post('realname'));
                     $this->log('用户资料成功！');

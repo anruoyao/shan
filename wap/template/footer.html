@@ -55,6 +55,7 @@ echo '
 			<a style="color:blue" href="<?php echo pbcode('tags');?>" title="Tags标签">Tags标签</a>
 		</p>
 		<p>网文自留地，作家避风港</p>
+        <?php if (getenv('SH_PULSE_ENABLED') === '1') { ?><a href="../static/pulse-privacy.html">阅读统计偏好</a><?php } ?>
         <p>
             <?php echo $siteicp;?>
             <?php echo $sitestatistical;?>
@@ -154,5 +155,9 @@ if ($sh_wap_footer_has_nav) {
 }
 ?>
 <?php require ROOT_PATH . '/include/member/auth-modal.html';?>
+<?php if (getenv('SH_PULSE_ENABLED') === '1') {
+    require_once ROOT_PATH . '/include/reader-pulse.fun.php';
+    sh_pulse_render('wap', (int) ($shPulseBook ?? 0), (int) ($shPulseChapter ?? 0));
+} ?>
 </body>
 </html>

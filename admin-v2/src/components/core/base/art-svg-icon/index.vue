@@ -1,10 +1,20 @@
 <!-- 图标组件 -->
 <template>
-  <Icon v-if="icon" :icon="icon" v-bind="bindAttrs" class="art-svg-icon inline" />
+  <component
+    v-if="icon && localIcons[icon]"
+    :is="localIcons[icon]"
+    v-bind="bindAttrs"
+    aria-hidden="true"
+    class="art-svg-icon inline"
+    width="1em"
+    height="1em"
+  />
+  <Icon v-else-if="icon" :icon="icon" v-bind="bindAttrs" class="art-svg-icon inline" />
 </template>
 
 <script setup lang="ts">
   import { Icon } from '@iconify/vue'
+  import { localIcons } from './console-icons'
 
   defineOptions({ name: 'ArtSvgIcon', inheritAttrs: false })
 

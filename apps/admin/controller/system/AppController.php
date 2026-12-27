@@ -7,6 +7,7 @@ use core\basic\Controller;
  * App 版本管理：发布 App 新版本，供 App 端检查更新。
  */
 require_once ROOT_PATH . '/include/site-notice.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
 
 class AppController extends Controller
 {
@@ -85,6 +86,7 @@ class AppController extends Controller
             ('$versionName',$versionCode,'$downloadUrl','$changelog',$forceUpdate,$status,'$now','$now')";
         $result = $dsql->amd($sql, usedbname());
         if ($result) {
+            sh_admin_desk_receipt($dsql, 'app_release.created', null);
             $this->log('新增 App 版本 ' . $versionName . ' 成功！');
             sh_site_notice_success('新增版本成功！', '?p=/App/index');
         } else {
@@ -128,6 +130,7 @@ class AppController extends Controller
                 where id=$id limit 1";
             $result = $dsql->amd($sql, usedbname());
             if ($result) {
+                sh_admin_desk_receipt($dsql, 'app_release.updated', $id);
                 $this->log('编辑 App 版本 ' . $versionName . ' 成功！');
                 sh_site_notice_success('编辑版本成功！', '?p=/App/index');
             } else {
@@ -156,6 +159,7 @@ class AppController extends Controller
 
         $result = $dsql->amd("delete from ay_app_version where id=$id limit 1", usedbname());
         if ($result) {
+            sh_admin_desk_receipt($dsql, 'app_release.deleted', $id);
             $this->log('删除 App 版本 ' . $id . ' 成功！');
             location(-1);
         } else {
@@ -177,6 +181,7 @@ class AppController extends Controller
         $value = intval(get('value')) === 1 ? 1 : 0;
         $result = $dsql->amd("update ay_app_version set status=$value where id=$id limit 1", usedbname());
         if ($result) {
+            sh_admin_desk_receipt($dsql, $value === 1 ? 'app_release.enabled' : 'app_release.disabled', $id);
             $this->log('修改 App 版本状态 ' . $id . ' 成功！');
             location(-1);
         } else {

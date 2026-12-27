@@ -131,6 +131,8 @@ class UserController extends Controller
         
         $before = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
         if ($this->model->delUser($ucode)) {
+            require_once ROOT_PATH . '/include/admin-v2-handoff.php';
+            \ShanAdminHandoff::accountChanged((string) $ucode);
             \sh_admin_audit_append(\sh_admin_audit_rbac_event('admin_account.deleted', 'legacy_admin_account', $ucode, $before, null, '旧后台删除了管理员账号。'));
             $this->log('删除用户' . $ucode . '成功！');
             success('删除成功！', - 1);
@@ -155,6 +157,8 @@ class UserController extends Controller
         if (($field = get('field', 'var')) && ! is_null($value = get('value', 'var'))) {
             $before = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
             if ($this->model->modUser($ucode, "$field='$value',update_user='" . session('username') . "'")) {
+                require_once ROOT_PATH . '/include/admin-v2-handoff.php';
+                \ShanAdminHandoff::accountChanged((string) $ucode);
                 $after = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
                 // 旧入口也可修改其他字段，但不向审计传入原始字段名和值。
                 $statusChanged = strcasecmp($field, 'status') === 0 && $before !== null && $after !== null
@@ -217,6 +221,8 @@ class UserController extends Controller
             // 执行添加
             $before = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
             if ($this->model->modUser($ucode, $data, $roles)) {
+                require_once ROOT_PATH . '/include/admin-v2-handoff.php';
+                \ShanAdminHandoff::accountChanged((string) $ucode);
                 $after = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
                 \sh_admin_audit_append(\sh_admin_audit_rbac_event('admin_account.updated', 'legacy_admin_account', $ucode, $before, $after, '旧后台修改了管理员账号。'));
                 $this->log('修改用户' . $ucode . '成功！');

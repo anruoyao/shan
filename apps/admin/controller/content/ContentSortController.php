@@ -12,6 +12,7 @@ use core\basic\Controller;
 use app\admin\model\content\ContentSortModel;
 
 require_once ROOT_PATH . '/include/site-notice.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
 
 class ContentSortController extends Controller
 {
@@ -280,6 +281,7 @@ class ContentSortController extends Controller
             
             // 执行添加
             if ($this->model->addSort($data)) {
+                if (!$multiplename) sh_admin_desk_receipt($this->model, 'category.created', $scode);
                 if ($type == 1 && ! $outlink) { // 在填写了外链时不生成单页
                     if ($multiplename) {
                         foreach ($data as $key => $value) {
@@ -345,6 +347,7 @@ class ContentSortController extends Controller
             error('传递的参数值错误！', - 1);
         }
         if ($this->model->delSort($scode)) {
+            sh_admin_desk_receipt($this->model, 'category.deleted', $scode);
             $this->log('删除数据内容栏目' . $scode . '成功！');
             success('删除成功！', - 1);
         } else {
@@ -356,6 +359,7 @@ class ContentSortController extends Controller
     // 内容栏目修改
     public function mod(){
         global $dsql;
+        $receipts = [];
         if (! ! $submit = post('submit')) {
             switch ($submit) {
                 case 'sorting': // 修改列表排序
@@ -380,8 +384,9 @@ class ContentSortController extends Controller
                             if(!$v || !is_numeric($v)){
                                 continue;
                             }
-                            $dsql->amd("update ay_content_sort set status=1 where scode=$v limit 1");
+                            if ($dsql->amd("update ay_content_sort set status=1 where scode=$v limit 1")) $receipts[]=$v;
                         }
+                        sh_admin_desk_receipt($dsql, 'category.enabled', $receipts);
                         sh_site_notice_success('设置成功！',-1);
                     }else{
                         sh_site_notice_alert_back('请选择要设置的项目！');
@@ -394,8 +399,9 @@ class ContentSortController extends Controller
                             if(!$v || !is_numeric($v)){
                                 continue;
                             }
-                            $dsql->amd("update ay_content_sort set status=0 where scode=$v limit 1");
+                            if ($dsql->amd("update ay_content_sort set status=0 where scode=$v limit 1")) $receipts[]=$v;
                         }
+                        sh_admin_desk_receipt($dsql, 'category.disabled', $receipts);
                         sh_site_notice_success('设置成功！',-1);
                     }else{
                         sh_site_notice_alert_back('请选择要设置的项目！');
@@ -417,6 +423,7 @@ class ContentSortController extends Controller
         // 单独修改状态
         if (($field = get('field', 'var')) && ! is_null($value = get('value', 'var'))) {
             if ($this->model->modSort($scode, "$field='$value',update_user='" . session('username') . "'")) {
+                sh_admin_desk_receipt($this->model, 'category.updated', $scode);
                 $this->log('修改数据内容栏目' . $scode . '状态' . $value . '成功！');
                 location(- 1);
             } else {
@@ -523,6 +530,7 @@ class ContentSortController extends Controller
                     $this->addSingle($scode, $name);
                 }
                 
+                sh_admin_desk_receipt($this->model, 'category.updated', $scode);
                 $this->log('修改数据内容栏目' . $scode . '成功！');
                 sh_site_notice_success('修改成功！', url('/admin/ContentSort/index'));
             } else {
@@ -610,6 +618,7 @@ class ContentSortController extends Controller
                     if (!$saved) error('推荐位保存失败，请重试。', -1);
                 }
             }
+            sh_admin_desk_receipt($configModel, 'category.recommendations_saved', $scode);
             $this->log('修改 WAP 分类 ' . $scode . ' 推荐位成功！');
             success('推荐位已保存！', url('/admin/ContentSort/mod/scode/' . $scode . '/action/waprecommend'));
             return;

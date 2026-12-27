@@ -112,5 +112,6 @@ $is_directory = $profile['type'] === 'team' && !$profile['id'];
 <?php require __DIR__ . '/reader-nav.html';?>
 <div class="ru-toast" id="ru-toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <?php require ROOT_PATH . '/include/member/auth-modal.html';?>
+<?php if (getenv('SH_PULSE_ENABLED') === '1') { require_once ROOT_PATH . '/include/reader-pulse.fun.php'; sh_pulse_render('wap'); } ?>
 </body>
 </html>

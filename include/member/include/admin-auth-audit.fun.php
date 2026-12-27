@@ -31,6 +31,8 @@ function sh_legacy_admin_auth_audit_append($action, $result, $adminId = null, $r
             'auth.login.succeeded',
             'auth.login.denied',
             'auth.logout.succeeded',
+            'admin_account.self_updated',
+            'auth.password.changed',
         );
         if (!is_string($action) || !in_array($action, $allowedActions, true)) {
             throw new RuntimeException('后台认证审计事件参数无效。');
@@ -65,6 +67,8 @@ function sh_legacy_admin_auth_audit_append($action, $result, $adminId = null, $r
             'auth.login.succeeded' => '后台管理员登录成功。',
             'auth.login.denied' => '后台管理员登录被拒绝。',
             'auth.logout.succeeded' => '后台管理员退出登录。',
+            'admin_account.self_updated' => '旧后台管理员修改了本人资料。',
+            'auth.password.changed' => '旧后台管理员保存了包含密码的本人资料变更。',
         );
         $adminLabel = $isAdmin ? '管理员#' . $adminId : '';
         $event = array(

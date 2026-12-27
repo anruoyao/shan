@@ -133,6 +133,14 @@ $model->editReply(5002, $reply, 1, $marker . 'edit_reply');
 $model->editRepost(5002, $repost, 1, $marker . 'edit_repost');
 $model->editRepostReply(5001, $repostReply, 1, $marker . 'edit_repost_reply');
 
+$readCount=$model->markNotificationsRead(5001);
+clubIntegrationCheck($readCount>0 && $model->markNotificationsRead(5001)===0,'Mark read must be idempotent.');
+$receipts=$events();
+$last=end($receipts);
+clubIntegrationCheck($last['action']==='club.content.notifications_read' && $last['actor_id']===(string)$codes[0]
+    && $last['object_type']==='club_inbox' && $last['object_id']==='5001'
+    && json_decode($last['detail_json'],true)===['changed'=>$readCount], 'One inbox receipt only, never message identifiers.');
+
 $model->setLike(5002, 'topic', $topic, false, $key());
 $likeKey = $key();
 clubIntegrationCheck($model->setLike(5002, 'topic', $topic, true, $likeKey)['liked'] === true, 'First like did not persist.');
@@ -176,7 +184,9 @@ try {
 }
 $model->deleteContent(5001, 'topic', $topic, 3);
 
-$rows = $events();
+$allEvents = $events();
+$rows = array_values(array_filter($allEvents,static fn(array $row):bool=>$row['object_type']!=='club_inbox'));
+clubIntegrationCheck(count($allEvents)===count($rows)+1,'No second receipt for a no-op.');
 $expectedActions = [
     'created', 'updated', 'created', 'created', 'created', 'updated', 'updated', 'updated',
     'like_changed', 'like_changed', 'reported', 'moderated', 'moderated', 'moderated',
@@ -204,7 +214,7 @@ clubIntegrationCheck($decode($rows[1], 'before_json')['version'] === 1 && $decod
 
 $archive = new Archive($reader);
 $validate = new ReflectionMethod(Archive::class, 'validEvent');
-foreach ($rows as $row) {
+foreach ($allEvents as $row) {
     $encoded = json_encode($row, JSON_THROW_ON_ERROR);
     clubIntegrationCheck($row['ip_address'] === '127.0.0.1' && $row['user_agent'] === '' && $row['result'] === 'success'
         && !str_contains($encoded, $marker) && !str_contains($encoded, $topicKey) && !str_contains($encoded, $replyKey)

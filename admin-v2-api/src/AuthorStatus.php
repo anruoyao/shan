@@ -144,7 +144,7 @@ final class AuthorStatus
                 $target = (int) $operation['target_status'];
                 if ($fresh) {
                     try {
-                        $changed = $this->compareAndSet($ucode, $member, (int) $operation['expected_status'], $target);
+                        $changed = $this->compareAndSet($ucode, $member, (int) $operation['expected_status'], $target, $current);
                     } catch (PDOException $error) {
                         error_log('admin-v2 legacy author status result uncertain ' . (string) $error->getCode());
                         return $this->complete($current, $operation, 'uncertain', null);
@@ -217,6 +217,14 @@ final class AuthorStatus
         if ($allowed !== null && !in_array($ucode, array_map('strval', $allowed), true)) {
             throw new HttpException(404, '作者不存在或无权管理。');
         }
+        if (BookAccess::constrainAuthor($current)) {
+            $books = Database::connectLegacy();
+            $check = $books?->prepare('SELECT 1 FROM ay_content b WHERE b.mcode=18 AND b.uid=? AND ' . BookAccess::editor($current, 'b.', true) . ' LIMIT 1');
+            $check?->execute([$ucode]);
+            if (!$check?->fetchColumn()) {
+                throw new HttpException(404, '作者不存在或无权管理。');
+            }
+        }
         return $current;
     }
 
@@ -248,13 +256,16 @@ final class AuthorStatus
         return is_array($row) && (string) $row['ucode'] === $ucode ? $row : null;
     }
 
-    private function compareAndSet(string $ucode, int $memberId, int $expected, int $target): bool
+    private function compareAndSet(string $ucode, int $memberId, int $expected, int $target, array $actor): bool
     {
         $writer = $this->connection();
         $codeField = $this->textCode ? 'CAST(ucode AS BINARY)' : 'ucode';
         $statusField = $this->textStatus ? 'CAST(status AS BINARY)' : 'status';
+        $scope = BookAccess::constrainAuthor($actor)
+            ? ' AND EXISTS(SELECT 1 FROM ay_content b WHERE b.mcode=18 AND b.uid=ay_member.ucode AND '.BookAccess::editor($actor,'b.',true).')'
+            : '';
         $statement = $writer->prepare(
-            "UPDATE ay_member SET status=:target WHERE id=:member_id AND $codeField=:ucode AND sign<>0 AND $statusField=:expected LIMIT 1"
+            "UPDATE ay_member SET status=:target WHERE id=:member_id AND $codeField=:ucode AND sign<>0 AND $statusField=:expected$scope LIMIT 1"
         );
         $statement->bindValue(':member_id', $memberId, PDO::PARAM_INT);
         $statement->bindValue(':target', $target, PDO::PARAM_INT);

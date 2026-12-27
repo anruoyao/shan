@@ -30,7 +30,7 @@
 	                
 	  	   		<table class="layui-table">
 	  	   			 <tr>
-	                    <th>序号</th>
+	                    <th>管理员 ID</th>
 	                    <th>用户编码</th>
 	                    <th>用户名</th>
 	                    <th>真实名字</th>
@@ -44,7 +44,7 @@
 	                
 	                {foreach $users(key,value,num)}
 	                <tr>
-	                    <td>[num]</td>
+	                    <td>[value->id]</td>
 	                    <td>[value->ucode]</td>
 	                    <td>[value->username]</td>
 	                    <td>[value->realname]</td>

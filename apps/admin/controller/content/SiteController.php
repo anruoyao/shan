@@ -11,6 +11,8 @@ namespace app\admin\controller\content;
 use core\basic\Controller;
 use app\admin\model\content\SiteModel;
 
+require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
+
 class SiteController extends Controller
 {
 
@@ -67,7 +69,8 @@ class SiteController extends Controller
         $xxx=trim($xxx,',');
 
         global $dsql;
-        $dsql->amd("update ay_site set $xxx where id=1 limit 1",usedbname());
+        $changed = $dsql->amd("update ay_site set $xxx where id=1 limit 1",usedbname());
+        if ($changed) sh_admin_desk_receipt($dsql, 'site.updated', 1);
 
         success('修改成功！', - 1);
     }
@@ -79,4 +82,3 @@ class SiteController extends Controller
         $this->display('system/server.html');
     }
 }
-

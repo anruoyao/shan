@@ -181,6 +181,8 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                     if (document.querySelector('[data-reading-reader]')) {
                         var section = document.createElement('div');
                         section.dataset.readingChapter = xid;
+                        var receipt = xmlHttp.getResponseHeader('X-Shan-View');
+                        if (receipt) section.dataset.pulseView = receipt;
                         section.innerHTML = cDATA;
                         // 首次无缝换章的旧接口还会返回当前章，保留已渲染的正文和段评。
                         var heading = section.querySelector('p[style="font-weight:bold;color:red"]');
@@ -225,6 +227,8 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                     }else{
                         $id('tip_')?$id('tip_').style.display='none':'';
                         $id('bodybox').innerHTML=cDATA;
+                        var unlockedView = xmlHttp.getResponseHeader('X-Shan-View');
+                        if (unlockedView) $id('bodybox').dataset.pulseView = unlockedView;
                         bodybox();
                         document.dispatchEvent(new CustomEvent('shbook-reader-body', {detail: {unlocked: true}}));
                     }

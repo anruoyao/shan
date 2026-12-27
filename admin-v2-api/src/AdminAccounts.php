@@ -79,13 +79,21 @@ final class AdminAccounts
         $legacyUcode = self::optionalScopeId($input['legacyMemberUcode'] ?? null);
         $roleIds = $this->validateRoleIds($input['roleIds'] ?? null);
         self::validateProfile($username, $displayName, $email);
-        $passwordHash = Auth::hashPassword($password);
+        $link = $input['legacy'] ?? null;
+        if ($link !== null && (!$this->rbac->identity || !is_array($link) || $password !== ''
+            || array_diff(array_keys($link), ['legacyId','legacyUcode','version']))) {
+            throw new HttpException(422,'联动账号只使用旧站登录，不可在此提交密码。');
+        }
+        $passwordHash = Auth::hashPassword($link === null ? $password : bin2hex(random_bytes(32)));
         $password = '';
 
         $this->db->beginTransaction();
         try {
             $this->rbac->lockSuperAdmin((int) $actor['id']);
             $roles = $this->activeRoles($roleIds, true);
+            if ($link !== null && self::hasSuperAdmin($roles)) {
+                throw new HttpException(403, '联动账号不能授予 V2 超级管理员。');
+            }
             $insert = $this->db->prepare(
                 'INSERT INTO ay_v2_users (username, display_name, email, password_hash, legacy_member_ucode, active, created_at, updated_at)
                  VALUES (:username, :display_name, :email, :password_hash, :legacy_ucode, 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))'
@@ -108,6 +116,14 @@ final class AdminAccounts
             }
             $userId = (int) $this->db->lastInsertId();
             $this->replaceRoles($userId, $roles);
+            if ($link !== null) {
+                $this->rbac->identity->bindInTransaction($actor, $userId, $link, $this->rbac, true);
+                $this->audit->append(['actor_type'=>'admin','actor_id'=>(string)$actor['id'],'actor_label'=>$actor['display_name'],
+                    'actor_roles'=>$actor['roles'],'source'=>'admin_v2','action'=>'admin_account.linked',
+                    'object_type'=>'admin_account','object_id'=>(string)$userId,'result'=>'success',
+                    'description'=>'新账号已核对绑定，仅开放旧后台交接登录。',
+                    'detail'=>['legacy_id'=>$link['legacyId'],'legacy_ucode'=>$link['legacyUcode']]]);
+            }
             $after = $this->accountSnapshot($userId);
             $this->audit->append([
                 'actor_type' => 'admin', 'actor_id' => (string) $actor['id'], 'actor_label' => $actor['display_name'],
@@ -163,6 +179,9 @@ final class AdminAccounts
 
             $wasSuperAdmin = (int) $before['active'] === 1 && self::hasSuperAdmin($before['roles']);
             $willBeSuperAdmin = $active === 1 && self::hasSuperAdmin($nextRoles);
+            if (self::hasSuperAdmin($nextRoles) && $this->rbac->identity?->linked($userId)) {
+                throw new HttpException(409, '绑定旧后台的账号不能授予 V2 超级管理员。');
+            }
             if ($wasSuperAdmin && !$willBeSuperAdmin && $this->activeSuperAdminCount() <= 1) {
                 throw new HttpException(409, '不能停用或移除最后一个有效超级管理员。');
             }

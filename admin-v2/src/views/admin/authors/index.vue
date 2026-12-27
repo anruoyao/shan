@@ -1,8 +1,8 @@
 <template>
-  <div class="page-wrap">
-    <ElPageHeader content="作者管理" />
+  <div class="page-wrap shan-admin">
+    <ElPageHeader content="作者管理" @back="$router.back()" />
     <div class="mt-2 mb-4 flex flex-wrap items-center justify-between gap-2">
-      <p class="text-gray-500">查看旧站作者及会员账号状态。其他资料编辑仍使用原后台或作者端。</p>
+      <p class="record-note">查看作者档案及月度创作。账号启停、作者初审和作品签约分别处理。</p>
       <ElButton v-if="canManageStatus" :disabled="statusSaving" @click="openRecoveryDialog">
         按编号复核
       </ElButton>
@@ -53,7 +53,21 @@
           ><ElInput v-model="keyword" clearable placeholder="账号、昵称或作者编号"
         /></ElFormItem>
         <ElFormItem
-          ><ElButton type="primary" @click="search">查询</ElButton
+          ><ElSelect v-model="sign" aria-label="作者状态" style="width: 132px" @change="search"
+            ><ElOption value="" label="全部作者" /><ElOption
+              v-for="(label, value) in stages"
+              :key="value"
+              :label="label"
+              :value="String(value)" /></ElSelect
+        ></ElFormItem>
+        <ElFormItem
+          ><ElSelect v-model="status" aria-label="登录状态" style="width: 108px" @change="search"
+            ><ElOption value="" label="全部账号" /><ElOption value="1" label="已启用" /><ElOption
+              value="0"
+              label="已停用" /></ElSelect
+        ></ElFormItem>
+        <ElFormItem
+          ><ElButton type="primary" native-type="submit">查询</ElButton
           ><ElButton @click="reset">重置</ElButton></ElFormItem
         >
       </ElForm>
@@ -67,15 +81,74 @@
         title="尚未配置旧站只读连接；新后台自身已连接，但当前数据库没有可读取的作者表。"
         class="mb-3"
       />
-      <ElTable :data="rows" v-loading="loading" row-key="id" stripe>
-        <ElTableColumn prop="id" label="作者编号" width="120" />
-        <ElTableColumn prop="username" label="登录账号" min-width="180" />
-        <ElTableColumn prop="nickname" label="作者昵称" min-width="180" />
-        <ElTableColumn prop="ucode" label="作者标识" min-width="180" />
-        <ElTableColumn label="状态" width="120">
+      <div v-if="compact" class="record-list" v-loading="loading">
+        <ElEmpty
+          v-if="!loading && !loadError && connected && !rows.length"
+          description="没有匹配的作者"
+        />
+        <article v-for="row in rows" :key="row.id" class="record">
+          <div class="record-head"
+            ><strong>{{ row.nickname || row.username || '未署名' }}</strong
+            ><ElTag :type="normalizedStatus(row.status) === 1 ? 'success' : 'warning'">{{
+              statusText(row.status)
+            }}</ElTag></div
+          >
+          <div>{{ row.username }} · #{{ row.id }}</div
+          ><div class="record-note"
+            >作者标识 {{ row.ucode || '—' }} · {{ stages[row.sign || 0] || '其他' }}</div
+          >
+          <div class="record-actions">
+            <ElButton v-if="row.ucode" type="primary" plain @click="inspecting = row.ucode"
+              >作者档案</ElButton
+            >
+            <ElButton v-if="canReadBooks && row.ucode" plain @click="showBooks(row)"
+              >关联作品</ElButton
+            >
+            <ElButton
+              v-if="canManageStatus"
+              :disabled="!canStartStatusChange(row)"
+              @click="openStatusDialog(row)"
+              >{{ normalizedStatus(row.status) === 1 ? '停用账号' : '启用账号' }}</ElButton
+            >
+          </div>
+          <small
+            v-if="canManageStatus && statusWriteConfigured && statusActionReason(row)"
+            class="record-note"
+            >{{ statusActionReason(row) }}</small
+          >
+        </article>
+      </div>
+      <ElTable v-else :data="rows" v-loading="loading" row-key="id" stripe>
+        <ElTableColumn label="作者 / 档案" min-width="165"
+          ><template #default="{ row }"
+            ><button
+              type="button"
+              class="text-theme cursor-pointer text-left wrap-anywhere"
+              @click="inspecting = row.ucode"
+              >{{ row.nickname || row.username || '未署名' }}</button
+            ><p class="record-note">#{{ row.id }} · {{ row.ucode }}</p></template
+          ></ElTableColumn
+        >
+        <ElTableColumn v-if="wide" prop="username" label="登录账号" min-width="150" />
+        <ElTableColumn label="作者状态" width="115"
+          ><template #default="{ row }">{{ stages[row.sign] || '其他' }}</template></ElTableColumn
+        >
+        <ElTableColumn label="登录状态" width="98">
           <template #default="{ row }">{{ statusText(row.status) }}</template>
         </ElTableColumn>
-        <ElTableColumn v-if="canManageStatus" label="会员账号" fixed="right" width="130">
+        <ElTableColumn v-if="canReadBooks" label="作品" width="110"
+          ><template #default="{ row }"
+            ><ElButton v-if="row.ucode" link type="primary" @click="showBooks(row)"
+              >关联作品</ElButton
+            ></template
+          ></ElTableColumn
+        >
+        <ElTableColumn
+          v-if="canManageStatus"
+          label="会员账号"
+          :fixed="wide ? 'right' : false"
+          width="130"
+        >
           <template #default="{ row }">
             <ElTooltip :content="statusActionReason(row)" :disabled="!statusActionReason(row)">
               <span>
@@ -104,13 +177,21 @@
           v-model:page-size="size"
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
+          :layout="pager"
           @current-change="load"
           @size-change="search"
-        />
+          ><span>{{ current }} / {{ Math.max(1, Math.ceil(total / size)) }}</span></ElPagination
+        >
       </div>
     </ElCard>
 
+    <AuthorProfile
+      v-if="inspecting"
+      :code="inspecting"
+      :stages="stages"
+      @closed="inspecting = ''"
+      @updated="load"
+    />
     <ElDialog
       v-model="statusDialogVisible"
       :title="statusPayload || recoveryMode ? '复核作者账号状态操作' : '确认会员账号状态变更'"
@@ -224,10 +305,22 @@
     type V2AuthorStatusRequest
   } from '@/api/admin-v2'
   import { useUserStore } from '@/store/modules/user'
+  import { useConsoleLayout } from '../useConsoleLayout'
+  import { useRouter } from 'vue-router'
+  import AuthorProfile from './AuthorProfile.vue'
 
   defineOptions({ name: 'AdminAuthors' })
 
+  const { compact, wide, pager } = useConsoleLayout()
   const userStore = useUserStore()
+  const router = useRouter()
+  const canReadBooks = computed(
+    () =>
+      userStore.info.roles?.includes('super_admin') ||
+      userStore.info.buttons?.includes('books.read')
+  )
+  const showBooks = (row: V2Author) =>
+    router.push({ path: '/admin/books', query: { owner: row.ucode } })
   const canManageStatus = computed(
     () =>
       userStore.info.roles?.includes('super_admin') === true ||
@@ -235,6 +328,15 @@
   )
   const loading = ref(false)
   const keyword = ref('')
+  const sign = ref(''),
+    status = ref(''),
+    inspecting = ref('')
+  const stages: Record<number, string> = {
+    1: '待审作者',
+    2: '普通作者',
+    3: '签约作者',
+    4: '签约审核中'
+  }
   const rows = ref<V2Author[]>([])
   const current = ref(1)
   const size = ref(20)
@@ -367,7 +469,13 @@
 
     try {
       const result = await fetchV2Authors(
-        { current: current.value, size: size.value, keyword: keyword.value },
+        {
+          current: current.value,
+          size: size.value,
+          keyword: keyword.value,
+          sign: sign.value,
+          status: status.value
+        },
         controller.signal
       )
       if (controller.signal.aborted) return
@@ -388,7 +496,7 @@
     void load()
   }
   const reset = () => {
-    keyword.value = ''
+    keyword.value = sign.value = status.value = ''
     search()
   }
   const openStatusDialog = (author: V2Author) => {
@@ -524,6 +632,7 @@
   }
   const abortActiveRequest = () => {
     pageActive.value = false
+    inspecting.value = ''
     activeRequest?.abort()
     activeRequest = undefined
     loading.value = false

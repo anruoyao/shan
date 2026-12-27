@@ -12,6 +12,7 @@ use core\basic\Controller;
 use app\admin\model\content\SlideModel;
 
 require_once ROOT_PATH . '/include/site-notice.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
 
 class SlideController extends Controller
 {
@@ -77,6 +78,7 @@ class SlideController extends Controller
             
             // 执行添加
             if ($this->model->addSlide($data)) {
+                sh_admin_desk_receipt($this->model, 'slide.created', null);
                 $this->log('新增轮播图成功！');
                 if (! ! $backurl = get('backurl')) {
                     sh_site_notice_success('新增成功！', base64_decode($backurl));
@@ -98,6 +100,7 @@ class SlideController extends Controller
         }
         
         if ($this->model->delSlide($id)) {
+            sh_admin_desk_receipt($this->model, 'slide.deleted', $id);
             $this->log('删除轮播图' . $id . '成功！');
             success('删除成功！', - 1);
         } else {
@@ -114,12 +117,14 @@ class SlideController extends Controller
                 case 'sorting': // 修改列表排序
                     $listall = post('listall');
                     if ($listall) {
+                        $receipts = [];
                         $sorting = post('sorting');
                         foreach ($listall as $key => $value) {
                             if ($sorting[$key] === '' || ! is_numeric($sorting[$key]))
                                 $sorting[$key] = 255;
-                            $this->model->modSlide($value, "sorting=" . $sorting[$key]);
+                            if ($this->model->modSlide($value, "sorting=" . $sorting[$key])) $receipts[]=$value;
                         }
+                        sh_admin_desk_receipt($this->model, 'slide.sorted', $receipts);
                         $this->log('批量修改轮播图排序成功！');
                         sh_site_notice_success('修改成功！', - 1);
                     } else {
@@ -136,6 +141,7 @@ class SlideController extends Controller
         // 单独修改状态
         if (($field = get('field', 'var')) && ! is_null($value = get('value', 'var'))) {
             if ($this->model->modSlide($id, "$field='$value',update_user='" . session('username') . "'")) {
+                sh_admin_desk_receipt($this->model, 'slide.updated', $id);
                 location(- 1);
             } else {
                 alert_back('修改失败！');
@@ -174,6 +180,7 @@ class SlideController extends Controller
             
             // 执行添加
             if ($this->model->modSlide($id, $data)) {
+                sh_admin_desk_receipt($this->model, 'slide.updated', $id);
                 $this->log('修改轮播图' . $id . '成功！');
                 if (! ! $backurl = get('backurl')) {
                     sh_site_notice_success('修改成功！', base64_decode($backurl));

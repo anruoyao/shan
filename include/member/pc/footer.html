@@ -36,6 +36,7 @@
 </div>
 <?php endif;?>
 <?php if(($_GET['auth_modal'] ?? '')!=='1') require ROOT_PATH . '/include/member/auth-modal.html';?>
+<?php if (getenv('SH_PULSE_ENABLED') === '1') { require_once ROOT_PATH . '/include/reader-pulse.fun.php'; sh_pulse_render('pc'); } ?>
 <script type="text/javascript">
 var imgs = document.querySelectorAll('img');
 if (typeof(IntersectionObserver) == 'function') {

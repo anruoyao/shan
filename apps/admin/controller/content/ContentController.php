@@ -15,6 +15,7 @@ use app\admin\model\content\ContentSortModel;
 require_once ROOT_PATH . '/include/site-notice.fun.php';
 require_once ROOT_PATH . '/include/app-channel.fun.php';
 require_once ROOT_PATH . '/include/member/include/admin-audit.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-commit-audit.fun.php';
 
 class ContentController extends Controller
 {
@@ -534,6 +535,8 @@ class ContentController extends Controller
                     if ($afterAudit !== null) {
                         $this->appendContentAudit('content.created', null, $afterAudit, '后台通过批量入口新增了内容。');
                     }
+                } else {
+                    \sh_legacy_admin_content_audit($this->model, [['id' => $id]], count($data));
                 }
                 $this->log('批量新增成功！');
                 if (! ! $backurl = get('backurl')) {
@@ -683,7 +686,13 @@ class ContentController extends Controller
                     if (! $scode) {
                         sh_site_notice_alert_back('请选择目标栏目！');
                     }
-                    if ($this->model->copyContent($list, $scode)) {
+                    $receipts = [];
+                    try {
+                        $copied = $this->model->copyContent($list, $scode, $receipts);
+                    } finally {
+                        \sh_legacy_admin_content_audit($this->model, $receipts);
+                    }
+                    if ($copied) {
                         $this->log('复制内容成功！');
                         sh_site_notice_success('复制内容成功！', - 1);
                     } else {

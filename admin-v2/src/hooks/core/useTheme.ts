@@ -130,6 +130,11 @@ export function initializeTheme() {
   const settingStore = useSettingStore()
   const prefersDark = usePreferredDark()
 
+  // Only migrate the retired console default. Keep other saved colours and display preferences.
+  if (settingStore.systemThemeColor.toUpperCase() === '#11796D') {
+    settingStore.systemThemeColor = AppConfig.systemMainColor[0]
+  }
+
   // 根据系统偏好应用主题
   const applyThemeByMode = () => {
     const el = document.getElementsByTagName('html')[0]

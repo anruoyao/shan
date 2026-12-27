@@ -6,57 +6,66 @@
     :width="240"
     :hide-after="0"
     :offset="10"
-    trigger="hover"
+    trigger="click"
     :show-arrow="false"
     popper-class="user-menu-popover"
     popper-style="padding: 5px 16px;"
   >
     <template #reference>
-      <img
-        class="size-8.5 mr-5 c-p rounded-full max-sm:w-6.5 max-sm:h-6.5 max-sm:mr-[16px]"
-        src="@imgs/user/avatar.webp"
-        alt="avatar"
-      />
+      <button class="account-avatar" type="button" aria-label="账号菜单">{{
+        (userInfo.nickName || userInfo.userName || '管').slice(0, 1)
+      }}</button>
     </template>
     <template #default>
       <div class="pt-3">
         <div class="flex-c pb-1 px-0">
-          <img
-            class="w-10 h-10 mr-3 ml-0 overflow-hidden rounded-full float-left"
-            src="@imgs/user/avatar.webp"
-          />
-          <div class="w-[calc(100%-60px)] h-full">
+          <div class="w-full h-full">
             <span class="block text-sm font-medium text-g-800 truncate">{{
-              userInfo.userName
+              userInfo.nickName || userInfo.userName
             }}</span>
-            <span class="block mt-0.5 text-xs text-g-500 truncate">{{ userInfo.email }}</span>
+            <span class="block mt-0.5 text-xs text-g-500 truncate">{{ userInfo.userName }}</span>
+            <span v-if="userInfo.areas?.length" class="block mt-1 text-xs text-g-500 truncate"
+              >工作区域 · {{ userStore.selectedArea || userInfo.areas.join('、') }}</span
+            >
           </div>
         </div>
         <ul class="py-4 mt-3 border-t border-g-300/80">
-          <li class="btn-item" @click="goPage('/system/user-center')">
-            <ArtSvgIcon icon="ri:user-3-line" />
-            <span>{{ $t('topBar.user.userCenter') }}</span>
-          </li>
-          <li class="btn-item" @click="toDocs()">
-            <ArtSvgIcon icon="ri:book-2-line" />
-            <span>{{ $t('topBar.user.docs') }}</span>
-          </li>
-          <li class="btn-item" @click="toGithub()">
-            <ArtSvgIcon icon="ri:github-line" />
-            <span>{{ $t('topBar.user.github') }}</span>
-          </li>
-          <li class="btn-item" @click="lockScreen()">
-            <ArtSvgIcon icon="ri:lock-line" />
-            <span>{{ $t('topBar.user.lockScreen') }}</span>
-          </li>
-          <div class="w-full h-px my-2 bg-g-300/80"></div>
-          <div class="log-out c-p" @click="loginOut">
-            {{ $t('topBar.user.logout') }}
-          </div>
+          <li
+            ><button type="button" class="btn-item w-full" @click="openProfile">
+              <ArtSvgIcon icon="ri:account-circle-line" /><span>个人中心</span>
+            </button></li
+          >
+          <li
+            ><button type="button" class="btn-item w-full" @click="goHome">
+              <ArtSvgIcon icon="ri:home-line" />
+              <span>返回管理首页</span>
+            </button></li
+          >
+          <li v-if="userInfo.linked"
+            ><a
+              class="btn-item w-full"
+              href="/admin.php?p=/Index/home"
+              target="_blank"
+              rel="noopener noreferrer"
+              ><ArtSvgIcon icon="ri:arrow-right-up-line" /><span>打开旧后台</span></a
+            ></li
+          >
+          <li
+            ><button type="button" class="btn-item w-full" @click="lockScreen()">
+              <ArtSvgIcon icon="ri:lock-line" />
+              <span>{{ $t('topBar.user.lockScreen') }}</span>
+            </button></li
+          >
+          <li
+            ><button type="button" class="log-out c-p w-full" @click="loginOut">
+              {{ $t('topBar.user.logout') }}
+            </button></li
+          >
         </ul>
       </div>
     </template>
   </ElPopover>
+  <PersonalSettings v-if="profile" @closed="profile = false" />
 </template>
 
 <script setup lang="ts">
@@ -64,8 +73,8 @@
   import { useRouter } from 'vue-router'
   import { ElMessageBox } from 'element-plus'
   import { useUserStore } from '@/store/modules/user'
-  import { WEB_LINKS } from '@/utils/constants'
   import { mittBus } from '@/utils/sys'
+  import PersonalSettings from '@/views/admin/PersonalSettings.vue'
 
   defineOptions({ name: 'ArtUserMenu' })
 
@@ -75,27 +84,15 @@
 
   const { getUserInfo: userInfo } = storeToRefs(userStore)
   const userMenuPopover = ref()
-
-  /**
-   * 页面跳转
-   * @param {string} path - 目标路径
-   */
-  const goPage = (path: string): void => {
-    router.push(path)
+  const profile = ref(false)
+  function openProfile() {
+    closeUserMenu()
+    profile.value = true
   }
 
-  /**
-   * 打开文档页面
-   */
-  const toDocs = (): void => {
-    window.open(WEB_LINKS.DOCS)
-  }
-
-  /**
-   * 打开 GitHub 页面
-   */
-  const toGithub = (): void => {
-    window.open(WEB_LINKS.GITHUB)
+  const goHome = () => {
+    closeUserMenu()
+    void router.push('/')
   }
 
   /**
@@ -115,9 +112,10 @@
         confirmButtonText: t('common.confirm'),
         cancelButtonText: t('common.cancel'),
         customClass: 'login-out-dialog'
-      }).then(() => {
-        userStore.logOut()
-      })
+      }).then(
+        () => userStore.signOut(),
+        () => undefined
+      )
     }, 200)
   }
 
@@ -126,13 +124,28 @@
    */
   const closeUserMenu = (): void => {
     setTimeout(() => {
-      userMenuPopover.value.hide()
+      userMenuPopover.value?.hide()
     }, 100)
   }
 </script>
 
 <style scoped>
   @reference '@styles/core/tailwind.css';
+
+  .account-avatar {
+    width: 34px;
+    height: 34px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    margin: 0 16px 0 3px;
+    font-weight: 600;
+    color: var(--el-color-primary);
+    background: var(--el-color-primary-light-9);
+    cursor: pointer;
+    border: 1px solid var(--el-color-primary-light-7);
+  }
 
   @layer components {
     .btn-item {

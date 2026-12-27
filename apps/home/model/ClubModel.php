@@ -1023,7 +1023,7 @@ final class ClubModel
     public function markNotificationsRead(int $recipientId, array $ids = []): int
     {
         self::assertPositive($recipientId, '收件人编号');
-        $this->requireActive($recipientId);
+        $actor = $this->requireActive($recipientId);
         if (!array_is_list($ids) || count($ids) > 100) {
             throw new ClubException('消息编号无效。', 422);
         }
@@ -1045,13 +1045,32 @@ final class ClubModel
             $sql .= ' AND n.id IN (' . self::placeholders($values) . ')';
             array_push($params, ...$values);
         }
-        $statement = $this->run($sql, $params);
-        return $statement->rowCount();
+        // One receipt for the inbox change, not one per message. An outer
+        // transaction belongs to the caller: never commit it or claim its result.
+        if (!$this->auditObserver || $this->db->inTransaction()) {
+            return $this->run($sql, $params)->rowCount();
+        }
+        return $this->transaction(function () use ($actor, $sql, $params, $recipientId): int {
+            $changed = $this->run($sql, $params)->rowCount();
+            if ($changed > 0) {
+                $this->queueAudit($actor, 'notifications_read', 'inbox', $recipientId, [], [], ['changed'=>$changed]);
+            }
+            return $changed;
+        });
+    }
+
+    public static function repostReportsEnabled(): bool
+    {
+        return getenv('SH_CLUB_REPOST_REPORTS_ENABLED') === '1';
     }
 
     public function report(int $memberId, string $targetType, int $targetId, string $reason, string $note): bool
     {
-        self::targetTable($targetType);
+        if (self::repostReportsEnabled()) {
+            self::contentTable($targetType);
+        } else {
+            self::targetTable($targetType);
+        }
         self::assertPositive($targetId, '举报对象编号');
         if (!isset(self::REPORT_REASONS[$reason])) {
             throw new ClubException('请选择有效的举报理由。', 422);
@@ -1103,6 +1122,11 @@ final class ClubModel
             $params[] = $status;
         }
         $direct = $tab === 'topics' || $tab === 'replies';
+        // The old queue only knows how to link topic/reply IDs. Never present a
+        // V2-only repost as a reply with the same numeric ID, even after rollback.
+        if (!$direct) {
+            $conditions[] = "$alias.target_type IN ('topic','reply')";
+        }
         if ($targetType !== null) {
             self::targetTable($targetType);
             if ($direct) {
@@ -1134,7 +1158,7 @@ final class ClubModel
     public function reportDetails(int $id): ?array
     {
         self::assertPositive($id, '举报编号');
-        $row = $this->one(self::REPORT_ROWS . ' WHERE q.id=?', [$id]);
+        $row = $this->one(self::REPORT_ROWS . " WHERE q.id=? AND q.target_type IN ('topic','reply')", [$id]);
         return $row === null ? null : self::moderationIntegers($row);
     }
 
@@ -1158,8 +1182,10 @@ final class ClubModel
         ?int $version,
         ?int $reportId,
         string $reason,
+        bool $includeReposts = false,
     ): void {
-        $table = self::targetTable($targetType);
+        // Only V2 moderates reposts. An intake shutdown does not strand pending reports.
+        $table = $includeReposts ? self::contentTable($targetType) : self::targetTable($targetType);
         self::assertPositive($targetId, '内容编号');
         $reason = self::text($reason, 200, '处理理由', multiline: true);
         $changesContent = in_array($action, ['hide', 'restore'], true);
@@ -1175,9 +1201,10 @@ final class ClubModel
             throw new ClubException('该操作的举报编号无效。', 422);
         }
 
-        $this->transaction(function () use ($adminId, $action, $targetType, $targetId, $version, $reportId, $reason, $table, $changesContent, $changesFlag): void {
+        $this->transaction(function () use ($adminId, $action, $targetType, $targetId, $version, $reportId, $reason, $table, $changesContent, $changesFlag, $includeReposts): void {
             $actor = $this->requireActive($adminId, admin: true);
-            [$topic, $target] = $this->lockTarget($targetType, $targetId);
+            // Closing without a visibility change must still work after a parent was removed.
+            [$topic, $target] = $this->lockTarget($targetType, $targetId, $includeReposts && !$changesContent && !$changesFlag);
             if ($target === null) {
                 throw self::notFound();
             }
@@ -1189,6 +1216,10 @@ final class ClubModel
                 }
                 if ($report['status'] !== 'open') {
                     throw new ClubException('举报已处理，请刷新后查看。', 409);
+                }
+                // The V2 inspector supplies the reviewed version even for a decision without a visibility change.
+                if ($includeReposts && !$changesContent) {
+                    self::requireVersion($target, (int) $version);
                 }
                 $reportBefore = $report['status'];
                 $reportAfter = $action === 'dismiss' ? 'dismissed' : 'resolved';
@@ -1202,8 +1233,8 @@ final class ClubModel
                 if ($contentBefore !== $expected) {
                     throw new ClubException('当前内容状态不允许此操作，请刷新后查看。', 409);
                 }
-                if ($action === 'restore' && $targetType === 'reply' && ($topic['status'] ?? null) !== 'visible') {
-                    throw new ClubException('请先恢复所属主题，再恢复这条回复。', 409);
+                if ($action === 'restore' && $targetType !== 'topic' && ($topic['status'] ?? null) !== 'visible') {
+                    throw new ClubException('请先恢复所属主题，再恢复这条内容。', 409);
                 }
                 $contentAfter = $action === 'hide' ? 'hidden' : 'visible';
                 $this->setContentStatus($table, $targetId, $contentAfter);
@@ -1241,6 +1272,7 @@ final class ClubModel
             }
             $this->queueAudit($actor, 'moderated', $targetType, $targetId, $before, $after, [
                 'topic_id' => (int) ($topic['id'] ?? 0), 'report_id' => $reportId, 'moderation_action' => $action,
+                'moderation_log_id' => $this->db->lastInsertId(),
             ], admin: true);
         });
     }
@@ -1559,7 +1591,7 @@ final class ClubModel
     }
 
     /** 回复归属不变，先无锁查父主题 ID，再锁定父主题、回复并重查归属。 */
-    private function lockTarget(string $targetType, int $targetId): array
+    private function lockTarget(string $targetType, int $targetId, bool $allowHiddenRepost = false): array
     {
         if ($targetType === 'topic') {
             $topic = $this->lockTopic($targetId);
@@ -1586,7 +1618,7 @@ final class ClubModel
             $topicId = (int) $repostRelation['source_topic_id'];
             $topic = $this->lockTopic($topicId);
             $repost = $this->lockRepost($repostId, $topicId);
-            if ($repost === null || $repost['status'] !== 'visible') {
+            if ($repost === null || (!$allowHiddenRepost && $repost['status'] !== 'visible')) {
                 return [$topic, null];
             }
             return [$topic, $this->lockRepostReply($targetId, $repostId)];

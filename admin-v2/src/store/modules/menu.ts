@@ -43,6 +43,25 @@ export const useMenuStore = defineStore('menuStore', () => {
   const homePath = ref(HOME_PAGE_PATH)
   /** 菜单列表 */
   const menuList = ref<AppRouteRecord[]>([])
+  const pins = ref<string[]>([])
+  const sidebar = computed(() => {
+    const order = (path: string) => {
+      if (path === '/admin/dashboard') return -1
+      const rank = pins.value.indexOf(path)
+      return rank < 0 ? Number.MAX_SAFE_INTEGER : rank
+    }
+    return [...menuList.value].sort((a, b) => order(a.path) - order(b.path))
+  })
+  // Store paths only, never serialized routes. Pinned shortcuts cannot create a grant.
+  const applyPins = (user: number, choices?: string[]) => {
+    const key = `shan:v2:pins:${user}`
+    const allowed = menuList.value
+      .map((item) => item.path)
+      .filter((path) => path !== '/admin/dashboard')
+    const requested = choices ?? (localStorage.getItem(key) || '').split(',')
+    pins.value = [...new Set(requested.filter((path) => allowed.includes(path)))].slice(0, 6)
+    if (choices) localStorage.setItem(key, pins.value.join(','))
+  }
   /** 菜单宽度 */
   const menuWidth = ref('')
   /** 存储路由移除函数的数组 */
@@ -97,6 +116,9 @@ export const useMenuStore = defineStore('menuStore', () => {
 
   return {
     menuList,
+    sidebar,
+    pins,
+    applyPins,
     menuWidth,
     removeRouteFns,
     setMenuList,

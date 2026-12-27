@@ -3,6 +3,7 @@
 global $dsql;
 $sh_pb = $this->getVar('pbarr');
 $sh_book_id = intval($sh_pb['id']);
+$shPulseBook = $sh_book_id;
 require_once ROOT_PATH . '/include/paragraph-comment.fun.php';
 require_once ROOT_PATH . '/include/club.fun.php';
 $sh_own_paragraph_comments = sh_recent_own_paragraph_comments($dsql, $sh_book_id, session('pboot_ucode'));

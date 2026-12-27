@@ -1,17 +1,20 @@
-# Shan 新后台 API（隔离测试环境）
+# 山海书盟后台 V2 API（本地验收版）
+
+**2026-12-27 · 029**　[按 22 组核对交付结果](../后台V2功能交付与验收清单.md) · [逐动作权限与回退表](ACTIONS.md) · [部署、统计与故障处置](RUNBOOK.md)。下方的旧版专项测试和性能基准保留作对照，不代表生产配置。禁止用合成库脚本初始化站点。
 
 ## 当前能力与边界
 
 - API 前缀为 `/api/v2/admin/`，旧 Shan 后台入口保持兼容。本地开发默认使用前端 3006 端口与独立 PHP API 的 8081 端口。
 - 新后台账号管理已提供超级管理员专用的列表、创建、角色分配、停用/启用、有效令牌撤销和最终生效权限查询；不返回密码哈希/令牌哈希，不提供账号硬删除。
-- 新后台账号、角色、token 与审计表是 `ay_v2_*` 独立表。作者、作品及章节目录使用显式配置的旧库只读连接，章节目录按父作品的数据范围查询。作者会员账号启停、单本作品展示设置分别使用默认关闭的独立写入身份。
+- 新后台账号、角色、token、交接、操作登记、统计与审计使用 `ay_v2_*` 独立表。作者、作品及章节目录使用显式配置的旧库只读连接，章节目录按父作品的数据范围查询。联动身份取旧授权与 V2 角色的交集，不复制密码或修改旧角色。作者启停、三项展示与其他各模块的旧库写入配置相互独立，默认关闭。
+- 动态菜单最多 22 项，取决于身份、授权和连接。新增业务包括编辑审稿、书友圈、普通会员与评论、充值与提现核对、渠道、月度与正式稿费单、签约、网站与搜索、栏目与内容、运营资源、App 版本、图片、运维复核和分端阅读统计。独立超管不等于旧站业务操作员。
 - 新 API 当前记录登录、登出、拒绝访问、账号创建和状态变更、令牌撤销、角色变更及归档下载等事件。旧站接入范围见下文及根目录 `后台翻新与全站审计需求.md`。
 - 已接入的旧作者端与部分旧后台写入口会从服务端旧会话取操作者，并写入 v2 hash chain；旧 PHP-FPM/Apache 必须单独注入 `ADMIN_V2_AUDIT_DSN/DB_USER/DB_PASSWORD`。写 bridge 故障时旧业务优先保持兼容、错误进入 PHP error log，因此在未部署连接和告警前不得声称审计可靠或完整。
 - 审计 UI/API 没有删除或编辑操作。在线事件以 3 个月为边界；归档 CLI 会检查 gzip 关闭结果、完整回读解压和事件链，再在同一 DB 事务登记元数据并清理对应在线行。归档文件需备份并定期 `verify`。
 
 ## 启动独立本地 MySQL
 
-需要 Docker Compose、PHP 8.3+（`pdo_mysql`, `mbstring`, `zlib`）与 Node 20.19+。所有测试数据库只监听 `127.0.0.1:13306`，不会连接旧站数据库。
+需要 Docker Compose、PHP 8.3+（`pdo_mysql`, `mbstring`, `zlib`，合同另需 `zip`, `dom`，图片需含 WebP 的 `gd`，原生统计需 `sodium`）与 Node 20.19+。本节最小夹具仅监听 `127.0.0.1:13306`，完整业务夹具另用无网络 Unix 套接字。
 
 ```sh
 cd admin-v2-api
@@ -24,17 +27,18 @@ Compose 只在 MySQL 数据目录第一次初始化时创建完整 schema。已�
 
 ```sh
 set -a; . ./.env; set +a
-for migration in database/004_admin_accounts.sql database/005_channel_audit.sql \
-  database/006_chapter_read.sql database/007_audit_query_indexes.sql \
-  database/008_author_status.sql database/009_chapter_review_preview.sql \
-  database/010_book_display.sql; do
+test "$MYSQL_DATABASE" = shan_admin_v2_test && test "$ADMIN_V2_DB_PORT" = 13306 || exit 2
+for migration in database/00[4-9]_*.sql database/01[0-9]_*.sql database/02[0-9]_*.sql; do
   mysql --host=127.0.0.1 --port="$ADMIN_V2_DB_PORT" --user=root -p "$MYSQL_DATABASE" < "$migration" || exit 1
 done
+# 下面仅限此测试容器：002 会重置测试账号的权限，必须随后运行 099。
+docker compose exec -T admin-v2-db bash -s < database/002_test_grants.sh || exit 1
+docker compose exec -T admin-v2-db bash -s < database/099_test_console_grants.sh || exit 1
 ```
 
-查询索引的虚拟生成列兼容已有事件，保留原有哈希链字段与归档格式。升级迁移可重复执行，DDL 需要建列与建索引权限。
+查询索引的虚拟生成列兼容已有事件，保留原有哈希链字段与归档格式。升级迁移可重复执行，DDL 需要建列与建索引权限。空 V2 库先执行 `001`，再顺序 `004` 至 `029`。`002` / `003` / `099` 只用于最小测试库。原站可选增量另见[升级说明](../upgrade/README.md)。
 
-升级会为审计表建立两个组合索引。100 万条合成事件的本地测量中，两者合计约增加 147.4 MiB 索引空间。线上建索引的耗时、磁盘余量和并发影响需按实际数据量验证。
+历史 `007` 中两个组合索引在 100 万条合成事件的本地测量中合计约增加 147.4 MiB 索引空间。这不是含 `017` 的本轮总开销。线上建索引的耗时、磁盘余量和并发影响需按实际数据量验证。
 
 这份 Compose 与示例账号用于本机隔离测试。生产部署需要单独配置连接、权限与备份。真实凭据应由部署环境注入，Git 仅保存示例配置。
 
@@ -57,7 +61,7 @@ cd admin-v2
 pnpm dev --host 127.0.0.1
 ```
 
-登录 API 在 `/api/v2/admin/auth/login`。当前采用最长 8 小时的短期 bearer token，不提供 refresh token；过期后重新登录。服务端菜单/RBAC 是授权事实来源；前端 `v-auth` 只负责呈现，不能代替 API 的 401/403 检查。
+独立登录 API 在 `/api/v2/admin/auth/login`。独立 token 默认 8 小时，`ADMIN_V2_TOKEN_TTL` 为 900–43200 秒；交接 `POST /auth/legacy` 另受 8 小时及原交接有效期上限约束。不提供 refresh token，过期后重新登录。服务端授权是事实来源；前端 `v-auth` 只负责呈现，不能代替 API 的 401/403 检查。
 
 账号目录/最终权限详情需要 `accounts.read` 并由服务端额外限制为有效 `super_admin`。创建、角色分配、状态变更和令牌撤销需要 `accounts.manage` 及有效 `super_admin`。账号与角色写操作在事务内按角色、操作者、目标的顺序锁定，并重新检查操作者的启用状态与当前超级管理员身份。停用账号会在同一事务内撤销令牌，停用和重新启用都会清理残留令牌。最后一个有效超级管理员受到停用和移除角色保护。
 
@@ -65,7 +69,7 @@ pnpm dev --host 127.0.0.1
 
 - 该操作修改旧站 `ay_member.status`，影响该会员账号的登录及作者 API，不修改签约状态，也不是单独停用作者功能。只管理满足 `sign <> 0`、状态为 `0` 或 `1` 的作者账号。旧后台原操作继续可用。
 - 升级需先执行 `database/008_author_status.sql`，再为 V2 API 账号授予 `ay_v2_author_status_operations` 的 `SELECT/INSERT/UPDATE`，不授予 `DELETE`。`authors.status.manage` 初始授予超管。其他角色须同时有 `authors.read`、`authors.status.manage`，将两个权限各自允许的作者范围取交集；实际写入前会重查账号、权限和当前令牌。
-- 写入默认关闭。显式配置 `ADMIN_V2_LEGACY_WRITE_DSN/DB_USER/DB_PASSWORD`；写入和只读连接必须用完全一致的 MySQL DSN 以及不同账号，写入身份还必须与 V2 API 数据库账号不同。写入账号对该 `ay_member` 只需 `SELECT (id, ucode, status, sign)` 和 `UPDATE (status)`，不得授予全表写权限。启用前确认该库是预期的可写主库，表必须是 InnoDB，`id`、`ucode` 各自有完整单列唯一索引，且满足服务的字段类型检查。MyISAM 使用表内容锁，当前不能保证有界的写入等待，因此会在创建 intent 前拒绝。缺少配置时作者查询仍可用。
+- 写入默认关闭。显式配置 `ADMIN_V2_LEGACY_WRITE_DSN/DB_USER/DB_PASSWORD`；写入和只读连接必须用完全一致的 MySQL DSN 以及不同账号，写入身份还必须与 V2 API 数据库账号不同。写入账号对 `ay_member` 只需 `SELECT (id, ucode, status, sign)` 和 `UPDATE (status)`；联动责编另需 `SELECT (mcode,uid,acode,ucode)` 于 `ay_content`，不得授予全表写权限。启用前确认该库是预期的可写主库，表必须是 InnoDB，`id`、`ucode` 各自有完整单列唯一索引，且满足服务的字段类型检查。MyISAM 使用表内容锁，当前不能保证有界的写入等待，因此会在创建 intent 前拒绝。缺少配置时作者查询仍可用。
 - `PUT /api/v2/admin/authors/{ucode}/status` 接收列表所示的 `memberId`（正整数字符串）、`expectedStatus`、目标 `status`（不同的整数 `0`/`1`）和 32 位小写十六进制 `operationId`。作者编号、记录编号和原状态均须匹配；旧站并发更改不被无条件覆盖。
 - 服务先在 V2 库提交意图与审计，再向旧库执行一次带原值条件的写入，然后单独记录结果。**这不是跨库原子事务。** 意图审计失败时不写旧库；已写旧库但结果无法确定时返回 `202`，保留编号。具有当前范围权限的原操作人或超级管理员可用 `GET /authors/{ucode}/status-operations/{id}` 查询登记，以及 `POST /authors/{ucode}/status-operations/{id}/reconcile` 复核。复核可追加审计记录，但不重复写旧库；发现账号已达目标也不追认原写入归属。
 - 上线应监控处于 `pending` / `uncertain` 的操作及对应 PHP error log。要回退此能力，先关闭写入配置并按操作编号核对未决项，再回退 API；保留操作登记和审计历史。此能力的旧站部署配置、表定义和线上并发尚未验证。
@@ -74,7 +78,7 @@ pnpm dev --host 127.0.0.1
 
 - 作品页可修改置顶 `istop`、推荐 `isrecommend` 或头条 `isheadline`。每次只改所选的一列，沿用旧后台批量设置对单本作品的效果；不沿用旧通用字段修改入口的封面处理，不修改作品状态、专题、章节、渠道授权或稿费。推荐和头条会影响站内及 App 栏目的选书，不改变接口格式。
 - `010_book_display.sql` 只应用到 V2 库，为 API 身份加授 `ay_v2_book_display_operations` 的 `SELECT/INSERT/UPDATE`，不授予 `DELETE`。`books.display.manage` 初始仅授予超级管理员。其他角色须有 `books.read` 和 `books.display.manage`，分别校验指定作品和本人作品范围并取交集；实际写入前重查用户、令牌及权限，旧库写语句同时比较作品 ID、原作者编号和原标记。
-- 单独配置 `ADMIN_V2_LEGACY_BOOK_WRITE_DSN/DB_USER/DB_PASSWORD`。DSN 须与旧库只读 DSN 相同，身份须与只读、V2 API、作者启停账号分别不同；只授 `ay_content` 的 `SELECT (id,uid,istop,isrecommend,isheadline)` 和 `UPDATE (istop,isrecommend,isheadline)`。启动前确认实际目标为预期的可写主库，`ay_content` 为 InnoDB、`id` 有可用的完整单列唯一键、标记字段支持 `0/1`，并核对是否有额外触发器或自动更新列。旧表不自动迁移；未配置时仍可查询目录，MyISAM 不写入。
+- 单独配置 `ADMIN_V2_LEGACY_BOOK_WRITE_DSN/DB_USER/DB_PASSWORD`。DSN 须与旧库只读 DSN 相同，身份须与只读、V2 API、作者启停账号分别不同；只授 `ay_content` 的 `SELECT (id,uid,mcode,ucode,acode,istop,isrecommend,isheadline)` 和 `UPDATE (istop,isrecommend,isheadline)`。启动前确认实际目标为预期的可写主库，`ay_content` 为 InnoDB、`id` 有可用的完整单列唯一键、标记字段支持 `0/1`，并核对是否有额外触发器或自动更新列。旧表不自动迁移；未配置时仍可查询目录，MyISAM 不写入。
 - 在 `/api/v2/admin` 下，`GET /books/{id}/display` 读取当前允许的标记；`PUT` 同一路径接收 `operationId`（32 位小写十六进制）、`ownerId`（数值字符串）、`flag`（`pinned`、`recommended`、`headline`）及不同的整数 `expected`、`value`（`0/1`）。陈旧值在登记前返回 409；实际比较未命中则记为 `conflict`。意图和审计先在 V2 库提交，旧库仅一次条件写入，结果独立记账；跨库并不原子。
 - `GET /books/{id}/display-operations/{operationId}` 查询登记；在该地址后加 `/reconcile` 用 POST 复核，只观察原作品和原作者名下的当前值，绝不重复写旧库。权限要求为原操作人或超级管理员且仍有记录对应的当前权限与范围。返回 202 时保留操作编号，不应以新编号重试未确认操作；复核到目标值也不等于已确认原写入归属。回退时先关闭独立写入配置、核对未决项，再回退程序，保留登记和审计历史。
 
@@ -94,8 +98,8 @@ pnpm dev --host 127.0.0.1
 
 - 章节目录内的“审核预览”调用 `GET /api/v2/admin/books/{id}/chapters/{xid}/review-preview`。`009` 迁移添加 `chapters.review.read`，初始仅授予超级管理员。非超管还需要 `books.read`、`chapters.read`，三个权限对父作品各自生效的范围必须同时满足。父作品、章节和预约状态在同一旧库查询中读取，错误归属及越权和不存在相同返回 404。
 - 预览与旧审核共用审批条件和预约规则，按北京时间判断立即公开、继续等待预约或当前不能审核；等于预约秒数按已到时处理。已审核待发布且预约仍有效时，预览可能仍为状态 `3`，不表示发生了写入。只返回状态、编号、必要的预约时间和判断时刻，不读取正文或标题，预览不是审稿，也不保证下一次实际审核结果。
-- 连接仍是原有旧站只读账号。预览需读取 `ay_content(id,uid)`（`uid` 用于本人作品范围）、`ay_article(id,xid,status)` 及 `ay_member_add_update(xid,update_time)`。编号和状态需为整数列，预约时间需为 `DATETIME`，并要求作品 `id` 和章节 `xid` 各自有可用单列唯一键、预约表有可用的 `xid` 前导索引。不为旧库自动建表或加索引；配置、字段或索引不符合要求时返回 503。超出旧后台 PHP 整数范围的章节编号返回 422，不预测旧站会如何修改。预览不审核、不发布、不清理预约、不改专题，实际审核继续走旧后台。
-- API 单独打包时也要随包保留相对路径 `../include/chapter-publish.fun.php`，它提供新旧后台共用的审核规则，不引导旧站。
+- 连接仍是原有旧站只读账号。预览需读取 `ay_content(id,uid,mcode)`（联动时另需 `ucode,acode`）、`ay_article(id,xid,status)` 及 `ay_member_add_update(xid,update_time)`。编号和状态需为整数列，预约时间需为 `DATETIME`，并要求作品 `id` 和章节 `xid` 各自有可用单列唯一键、预约表有可用的 `xid` 前导索引。不为旧库自动建表或加索引；配置、字段或索引不符合要求时返回 503。超出旧后台 PHP 整数范围的章节编号返回 422，不预测旧站会如何修改。预览不审核、不发布、不清理预约、不改专题。实际审核独立走 `POST /review/{book}/{chapter}`，须另授正文和审核权限及 `EDITORIAL` 专用连接；关闭后保留原后台。
+- 审核预览依赖相对路径 `../include/chapter-publish.fun.php`，它提供新旧后台共用的审核规则。完整 API 还引用身份交接、签约、稿费、社区等共用服务，不能只复制 `public` 或 `src` 两个目录；见[部署手册](RUNBOOK.md)。
 
 旧站已补充账号/角色、身份资料变更、签约流转、App 渠道切换、评论及回复审核、会员认证、注册、易支付到账、Web/App 内容购买等审计钩子。Web 注册按真实插入主键从 master 回读持久化身份后记录事件。支付回调在原结算事务提交后记录首次到账，已支付订单重放保持既有响应。内容购买仅在实际购买成功后记录。
 
@@ -113,7 +117,7 @@ pnpm dev --host 127.0.0.1
 
 事务模式或不能核验提交时不记成功；启动阶段异常和未能捕获的进程终止不在本次接入范围。部署需为任务进程注入同一受限审计连接及 PHP 8.3+（`pdo_mysql`、`mbstring`），不需要新的旧库授权或数据库迁移。审计不可用时只记录诊断，保持旧任务结果；CLI 未单独配置错误日志时，诊断可能出现在标准错误中。上线仍需核查定时任务的实际进程配置。
 
-仍待覆盖的入口包括旧管理员自助资料/密码修改的提交确认、认证启动阶段异常、社团通知已读、内容复制/批量创建、其他支付网关及未接入的旧脚本。外部分发授权 `sq_N` 变更不在本次覆盖范围：保留原 `sq()` 和 `duo()`，其 GET 路由可能添加缺失字段，不用于只读验证。除已支持的作者启停和单本作品展示设置外，作者资料/签约、作品内容编辑及上下架、章节审核/发布/删除仍走旧入口。章节审核需适配旧状态机及预约队列；普通章还涉及专题联动，作品审核另有封面文件操作。不把这些流程替换成孤立的 `status` 更新。外部数据库人工修改仍属于审计盲区。
+本轮补充旧管理员本人资料/密码提交确认、社团通知已读、内容复制和批量创建回执，以及站点、设置、栏目、专题、广告、推广、链接、轮播、版本、渠道授权等成功分支。只记可核实的对象，批量插入不推测连续主键；设置提交不代表逐项变更。旧 `sq()`、`duo()` 的原 SQL 和路由不变，其 GET 可能建列，不用于只读验证。旧站桥接失败、认证启动异常、其他网关、未接入脚本及数据库外部人工操作仍可能漏记。V2 的业务写入与状态机另见[动作表](ACTIONS.md)，不能据此声称全站无盲区。
 
 ## 三个月归档与权限边界
 
@@ -125,14 +129,14 @@ set -a; . ./.env; set +a
 php bin/admin-v2.php archive
 php bin/admin-v2.php verify       # 检查所有归档文件、SHA-256 和事件哈希链
 php bin/admin-v2.php verify 12    # 只校验指定归档 id
-php bin/admin-v2.php cleanup-auth # 仅清理 30 天前登录尝试/失效 token，不触碰审计事件
+php bin/admin-v2.php cleanup-auth # 清理 30 天前登录尝试、失效 token 和过期交接，不触碰审计事件
 ```
 
 上线时应使用分离的数据库身份：
 
 - API 账号可对审计链状态行 `SELECT/UPDATE`，对在线审计表 `SELECT/INSERT`，**不给 `UPDATE/DELETE`**；需按实际表授予用户/角色/token 业务所需的最小权限。
 - 旧 PHP 作者/编辑进程使用只允许 `INSERT ay_v2_audit_events` 及读取/更新 `ay_v2_audit_chain(last_event_id,last_hash,updated_at)` 的 `shan_legacy_audit` 等独立身份；进程环境只设置 `ADMIN_V2_AUDIT_DSN/DB_USER/DB_PASSWORD`，不共享 API 或归档口令。
-- `ADMIN_V2_ARCHIVE_DB_USER` 对审计链及待归档事件仅需读取/锁定能力，对 `ay_v2_audit_events` 有 `SELECT/DELETE`，对 `ay_v2_audit_archives` 有 `SELECT/INSERT`。它是保留策略执行账号，密码只交给受限定时作业，不交给后台用户。
+- `ADMIN_V2_ARCHIVE_DB_USER` 对审计链及待归档事件仅需读取/锁定能力，对 `ay_v2_audit_events` 有 `SELECT/DELETE`，对 `ay_v2_audit_archives` 有 `SELECT/INSERT`；`archive` 与全量 `verify` 还需 `INSERT ay_v2_job_receipts`。它是保留策略执行账号，密码只交给受限定时作业，不交给后台用户。
 - Archive CLI 将 NDJSON gzip 写入 `ADMIN_V2_ARCHIVE_DIR`（默认 `admin-v2-api/var/audit-archives`），默认文件权限 0600。生产可将归档进程与 Web 进程设为独立系统用户，在两端设置 `ADMIN_V2_ARCHIVE_GROUP_READ=1`：预建归档服务所有、Web 组可读的 `2750`（setgid）目录，文件继承组并设为 `0640`；Web 账号不得拥有目录或有写权限，目录不得通过站点直接访问。旧 0600 文件需另行按受控流程调整组读权限。
 - Web 下载 `/api/v2/admin/archives/{id}/download` 前重新验证压缩文件 SHA-256、gzip 完整性、内部与跨归档事件哈希链、首末事件及时间边界，并以已校验的同一文件句柄输出。应将归档目录备份到受控、不可被应用账号修改的存储。
 - `/admin/archives` 页面按时间显示最近 100 份归档的元数据、事件数和文件摘要。文件与事件链校验在服务端下载及 CLI `verify` 时执行。
@@ -162,13 +166,25 @@ ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test php tests/channel-audit.php
 ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test php tests/channel-capture.php
 ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test php tests/member-audit-chain.php
 ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test php tests/club-audit.php
+ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test php tests/desk-receipts.php
 ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test php tests/audit-archives.php
+ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test \
+  ADMIN_V2_LEGACY_DSN='mysql:host=127.0.0.1;port=13306;dbname=shan_v2_legacy_fixture;charset=utf8mb4' \
+  php tests/rbac-scope.php
 ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test \
   ADMIN_V2_LEGACY_DSN='mysql:host=127.0.0.1;port=13306;dbname=shan_v2_legacy_fixture;charset=utf8mb4' \
   php tests/legacy-chapters.php
 ```
 
-已有隔离数据卷需要先执行 `database/002_test_grants.sh` 更新合成章节、预约表及 SELECT 授权，再应用 `database/003_legacy_fixture.sql`。这些测试严格绑定本机测试库，审计测试记录保留在测试库中。`tests/channel-capture.php` 验证真实受限身份写入、响应字节、缓冲/关闭阶段、摘要及归档校验兼容性。
+已有隔离数据卷需要先完成 `004`–`029`，再在测试容器按 `002 → 003 → 099` 更新最小合成库及列授权（已有 `003` 记录可跳过）。这些测试严格绑定本机测试库，审计测试记录保留在测试库中。`tests/channel-capture.php` 验证真实受限身份写入、响应字节、缓冲/关闭阶段、摘要及归档校验兼容性。
+
+### 完整业务离线套件（与上述最小库分离）
+
+`php tests/offline-suite.php` 依次跑 16 套、18 次（建稿、签约各加一组总管理员），也可在命令末尾指定一个测试名，如 `editorial-tools`；`insights-perf` 另跑，不计入 18。只用 `@@skip_networking=1` 的隔离 MySQL 8.4 Unix socket。测试会插入和清理合成业务记录，绝不能指向生产或快照原表。
+
+1. 独立空库 `shan_admin_v2_test` 按 `001 → 004…029` 建 V2 表。`shan_v2_legacy_fixture` 从与目标一致的旧站**结构**创建空表，再应用两份 `20261227` 可选正向 SQL；需完整业务表、书友圈转发及图片表、渠道测试列 `sq_1/sq_2/sq_6` 等。**不要**用 Compose 的 `003`、真实数据或含触发器/事件的导出来填充此夹具。仓库不分发站点快照。
+2. 在仅用于测试的 CLI 注入 `ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test`、`SH_TEST_SOCKET`（真实绝对路径）、`SH_TEST_OPERATOR`、`SH_TEST_OPERATOR_PASSWORD`、`SH_TEST_WRITER`、`SH_TEST_WRITER_PASSWORD`。前者需要两库的夹具创建、临时表、读写能力；后者是不同的非 root 用户，仅在空结构合成业务库授予 SELECT、INSERT、UPDATE、DELETE、LOCK TABLES。切勿复用运行账号。`proc_open` 必须可用。
+3. 套件用独立 PHP 子进程和固定数据库名称，签约仅复制原模板到站点外的随机私有 `contract-lab`。生成的合成文档留在打印出的私有目录供核验。`editorial` 故障注入出现 `admin-v2 pending … RuntimeException 0` 属预期，最终须为 `PASS 18 offline cases` 且进程退出码 0。此入口没有创建数据库、恢复快照、开启站点或连接远端的功能。
 
 归档集成测试使用同一隔离实例内的新随机 `shan_admin_v2_test_archives_*` schema，凭据来自本地 `MYSQL_ROOT_PASSWORD`。测试保留该合成 schema，临时 gzip 文件在检查后清理。覆盖元数据写入故障与重试、500+1 条过期记录归档、活动记录保留、NDJSON 字段投影、0600 权限和篡改拒绝。
 
@@ -228,12 +244,12 @@ ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test \
 | 需求项 | 本地结果 |
 | --- | --- |
 | 新旧后台并行 | 旧入口与路由保留，旧业务定向回归通过。真实旧站登录和线上业务需在部署环境联调。 |
-| 独立面板、API 与动态菜单 | 前端生产构建通过，独立 API 入口的登录服务、菜单与权限检查通过隔离测试。浏览器使用合成 API 验证页面交互。 |
+| 独立面板、API 与动态菜单 | 生产构建、本机 HTTPS 原登录交接、真实 PHP API 与合成库、22 个可用菜单的 7 档宽度通过。 |
 | 权限与对象范围 | 覆盖 401/403、作者和作品范围、章节越权、账号停用、令牌撤销与角色范围组合。 |
 | 作者会员账号启停 | InnoDB 合成库、真实 HTTP 与模拟浏览器验证通过；默认关闭，不覆盖作者签约、作品或章节管理写入。 |
-| 单本作品展示设置 | InnoDB 合成库和真实 HTTP 验证三标记最小写入、范围、冲突及复核；默认关闭，不迁移作品内容、状态或渠道授权。 |
-| 章节审核预览 | 共用旧站审核条件，隔离验证预约边界、授权交集和只读结果。实际审核仍在旧后台。 |
-| 对象级业务审计 | 作者与旧编辑端已有内容钩子，新增账号、资料、签约、审核、支付、社团及已确认自动提交的预约发布钩子。批量创建/复制、外部分发授权等入口仍列为待接入范围。 |
+| 单本作品展示设置 | InnoDB 合成库和真实 HTTP 验证三标记最小写入、范围、冲突及复核；默认关闭，作品编辑、审核及渠道授权走各自独立入口。 |
+| 章节审核 | 只读预览与实际审阅分权，已验证预约、首发、授权交集、提交、冲突与保留式回收。 |
+| 对象级业务审计 | 新写动作登记、旧站复制/批量回执、分发授权、已读及运营回执通过隔离回归，不含所有外部支付、脚本或人工变更。 |
 | 月度稿费定时任务 | 仅记录任务级月份、结果和处理行数，不改变计算或金额，不迁移旧定时器。 |
 | 只读审计与数据库保护 | 超级管理员调用编辑、清空、删除路径返回 404，应用数据库身份的事件 UPDATE/DELETE 被拒绝。 |
 | 在线查询与归档 | 三个月边界、稳定分页、渠道统计、真实受限身份写入、哈希链、500+1 批次、归档失败恢复及篡改拒绝均通过隔离测试。 |

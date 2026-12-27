@@ -2,6 +2,11 @@
 <template>
   <div
     class="layout-sidebar"
+    id="console-menu"
+    ref="menuEl"
+    :inert="isMobileScreen && !menuOpen"
+    :tabindex="isMobileScreen ? -1 : undefined"
+    aria-label="后台导航"
     v-if="showLeftMenu || isDualMenu"
     :class="{ 'no-border': menuList.length === 0 }"
   >
@@ -93,6 +98,7 @@
         <ElMenu
           :class="'el-menu-' + getMenuTheme.theme"
           :collapse="!menuOpen"
+          :collapse-transition="!isMobileScreen"
           :default-active="routerPath"
           :text-color="getMenuTheme.textColor"
           :unique-opened="uniqueOpened"
@@ -140,7 +146,7 @@
   import { handleMenuJump } from '@/utils/navigation'
   import SidebarSubmenu from './widget/SidebarSubmenu.vue'
   import { useCommon } from '@/hooks/core/useCommon'
-  import { useWindowSize, useTimeoutFn } from '@vueuse/core'
+  import { useWindowSize, useTimeoutFn, onKeyStroke } from '@vueuse/core'
 
   defineOptions({ name: 'ArtSidebarMenu' })
 
@@ -176,7 +182,8 @@
   const isDualMenuCollapsed = computed(() => isDualMenu.value && !menuOpen.value)
 
   // 移动端屏幕判断（使用 computed 避免重复计算）
-  const isMobileScreen = computed(() => width.value < MOBILE_BREAKPOINT)
+  const isMobileScreen = computed(() => width.value <= MOBILE_BREAKPOINT)
+  const menuEl = ref<HTMLElement>()
 
   // 路由相关
   const firstLevelMenuPath = computed(() => route.matched[0]?.path)
@@ -184,12 +191,12 @@
 
   // 菜单数据
   const firstLevelMenus = computed(() => {
-    return useMenuStore().menuList.filter((menu) => !menu.meta.isHide)
+    return useMenuStore().sidebar.filter((menu) => !menu.meta.isHide)
   })
 
   const menuList = computed(() => {
     const menuStore = useMenuStore()
-    const allMenus = menuStore.menuList
+    const allMenus = menuStore.sidebar
 
     // 如果不是顶部左侧菜单或双列菜单，直接返回完整菜单列表
     if (!isTopLeftMenu.value && !isDualMenu.value) {
@@ -236,7 +243,7 @@
   /**
    * 延迟隐藏移动端模态框（使用 VueUse 的 useTimeoutFn）
    */
-  const { start: delayHideMobileModal } = useTimeoutFn(
+  const { start: delayHideMobileModal, stop: cancelHide } = useTimeoutFn(
     () => {
       showMobileModal.value = false
     },
@@ -284,17 +291,6 @@
    */
   const toggleMenuVisibility = (): void => {
     settingStore.setMenuOpen(!menuOpen.value)
-
-    // 移动端模态框控制逻辑
-    if (isMobileScreen.value) {
-      if (!menuOpen.value) {
-        // 菜单即将打开，立即显示模态框
-        showMobileModal.value = true
-      } else {
-        // 菜单即将关闭，延迟隐藏模态框确保动画完成
-        delayHideMobileModal()
-      }
-    }
   }
 
   /**
@@ -303,9 +299,19 @@
   const handleMenuClose = (): void => {
     if (isMobileScreen.value) {
       settingStore.setMenuOpen(false)
-      delayHideMobileModal()
     }
   }
+
+  onKeyStroke(['Escape', 'Tab'], (event) => {
+    if (!isMobileScreen.value || !menuOpen.value || !showMobileModal.value) return
+    event.preventDefault()
+    if (event.key === 'Escape') return handleMenuClose()
+    const items = Array.from(
+      menuEl.value?.querySelectorAll<HTMLElement>('.el-menu-item:not(.is-disabled)') ?? []
+    ).filter((item) => item.getClientRects().length)
+    const i = items.findIndex((item) => item === document.activeElement)
+    items[(i + (event.shiftKey ? -1 : 1) + items.length) % items.length]?.focus()
+  })
 
   /**
    * 切换双列菜单模式
@@ -318,7 +324,7 @@
    * 监听窗口尺寸变化，自动处理移动端菜单
    */
   watch(width, (newWidth) => {
-    if (newWidth < MOBILE_BREAKPOINT) {
+    if (newWidth <= MOBILE_BREAKPOINT) {
       settingStore.setMenuOpen(false)
       if (!menuOpen.value) {
         showMobileModal.value = false
@@ -339,9 +345,22 @@
       // 小屏幕设备上，根据菜单状态控制模态框
       if (isMenuOpen) {
         // 菜单打开时立即显示模态框
+        cancelHide()
         showMobileModal.value = true
+        nextTick(() =>
+          requestAnimationFrame(() => {
+            if (!isMobileScreen.value || !menuOpen.value) return
+            const menu = menuEl.value
+            const item =
+              menu?.querySelector<HTMLElement>('.el-menu-item.is-active') ??
+              menu?.querySelector<HTMLElement>('.el-menu-item')
+            ;(item ?? menu)?.focus()
+          })
+        )
       } else {
         // 菜单关闭时延迟隐藏模态框，确保动画完成
+        if (showMobileModal.value)
+          document.getElementById('console-menu-toggle')?.focus({ preventScroll: true })
         delayHideMobileModal()
       }
     }

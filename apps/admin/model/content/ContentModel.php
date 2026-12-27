@@ -263,7 +263,7 @@ class ContentModel extends Model
     }
 
     // 复制内容到指定栏目
-    public function copyContent($ids, $scode)
+    public function copyContent($ids, $scode, &$receipts = null)
     {
         // 查找出要复制的主内容
         $data = parent::table('ay_content')->in('id', $ids)->select(1);
@@ -273,6 +273,7 @@ class ContentModel extends Model
             $extdata = parent::table('ay_content_ext')->where('contentid=' . $value['id'])->find(1);
             
             // 去除主键并修改栏目
+            $sourceId = $value['id'];
             unset($value['id']);
             $value['scode'] = $scode;
             
@@ -286,6 +287,10 @@ class ContentModel extends Model
                 $result = parent::table('ay_content_ext')->insert($extdata);
             } else {
                 $result = $id;
+            }
+            if ($id && is_array($receipts)) {
+                $receipts[] = array('id' => $id, 'source' => $sourceId, 'model' => $value['mcode'] ?? '',
+                    'extended' => $extdata && $result);
             }
         }
         return $result;

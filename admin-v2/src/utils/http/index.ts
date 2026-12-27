@@ -64,8 +64,12 @@ const axiosInstance = axios.create({
 /** 请求拦截器 */
 axiosInstance.interceptors.request.use(
   (request: InternalAxiosRequestConfig) => {
-    const { accessToken } = useUserStore()
+    const { accessToken, selectedArea } = useUserStore()
     if (accessToken) request.headers.set('Authorization', accessToken)
+    const url = request.url ?? ''
+    if (selectedArea && /^\/api\/v2\/admin\/(?!auth\/|me(?:\/|$)|menus$)/.test(url)) {
+      request.headers.set('X-Console-Area', selectedArea)
+    }
 
     if (request.data && !(request.data instanceof FormData) && !request.headers['Content-Type']) {
       request.headers.set('Content-Type', 'application/json')

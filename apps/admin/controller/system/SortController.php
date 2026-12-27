@@ -5,6 +5,7 @@ use core\basic\Config;
 use core\basic\Model;
 require_once ROOT_PATH . '/include/site-notice.fun.php';
 require_once ROOT_PATH . '/include/member/include/admin-audit.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
 
 function sort_admin_audit_snapshot($dsql, $entity, $id)
 {
@@ -3295,7 +3296,8 @@ class SortController extends Controller
 	    		$sql.=$sq_.'='.$x.',';
         	}
         	$sql=trim($sql,',');
-			$dsql->amd("update ay_content set $sql where id=$id limit 1");
+			$auditChanged=$dsql->amd("update ay_content set $sql where id=$id limit 1");
+			if ($auditChanged) sh_admin_desk_receipt($dsql, 'distribution.replaced', $id);
 	     	$backurl=sh_site_notice_target(sort_safe_gpvar('backurl'));
             if(!$backurl){
             	$backurl='?p=/Sort/index';
@@ -3368,6 +3370,7 @@ class SortController extends Controller
 			}
 			$sql=trim($sql,',');
 			if($sql!==''){
+				$receipts=[];
 				$duo=str_replace('，',',',$duo);
 				$arr=explode(',',$duo);
 				foreach($arr as $xx){
@@ -3376,8 +3379,10 @@ class SortController extends Controller
 						continue;
 					}
 					$xx=(int)$xx;
-					$dsql->amd("update ay_content set $sql where id=$xx limit 1");
+					$auditChanged=$dsql->amd("update ay_content set $sql where id=$xx limit 1");
+					if ($auditChanged) $receipts[]=$xx;
 				}
+				sh_admin_desk_receipt($dsql, $status==1 ? 'distribution.granted' : 'distribution.revoked', $receipts);
 			}
         	$backurl='?p=/Sort/index';
 			success('修改成功！',$backurl);

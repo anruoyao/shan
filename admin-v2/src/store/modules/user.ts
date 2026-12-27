@@ -69,6 +69,18 @@ export const useUserStore = defineStore(
 
     // 计算属性：获取用户信息
     const getUserInfo = computed(() => info.value)
+    const areaKey = computed(() => `shan:v2:area:${info.value.userId}`)
+    const selectedArea = computed(() => {
+      const pick = sessionStorage.getItem(areaKey.value)
+      return pick && info.value.linked && info.value.areas?.includes(pick) ? pick : ''
+    })
+    function switchArea(area: string) {
+      if (!info.value.linked || (area && !info.value.areas?.includes(area))) return
+      if (area) sessionStorage.setItem(areaKey.value, area)
+      else sessionStorage.removeItem(areaKey.value)
+      // Discard all kept-alive views, including lists from the previous region.
+      location.reload()
+    }
     // 计算属性：获取设置状态
     const getSettingState = computed(() => useSettingStore().$state)
     // 计算属性：获取工作台状态
@@ -140,6 +152,21 @@ export const useUserStore = defineStore(
      * 清空所有用户相关状态并跳转到登录页
      * 如果是同一账号重新登录，保留工作台标签页
      */
+    const signOut = async () => {
+      try {
+        const response = await fetch('/api/v2/admin/auth/logout', {
+          method: 'POST',
+          redirect: 'error',
+          signal: AbortSignal.timeout(6000),
+          headers: { Authorization: accessToken.value }
+        })
+        if (!response.ok && response.status !== 401) throw new Error()
+      } catch {
+        ElMessage.warning('本机已退出，服务端撤销未确认。需要时请联系管理员撤销登录。')
+      } finally {
+        logOut()
+      }
+    }
     const logOut = () => {
       // 保存当前用户 ID，用于下次登录时判断是否为同一用户
       const currentUserId = info.value.userId
@@ -148,6 +175,8 @@ export const useUserStore = defineStore(
       }
 
       // 清空用户信息
+      sessionStorage.removeItem(areaKey.value)
+      searchHistory.value = []
       info.value = {}
       // 重置登录状态
       isLogin.value = false
@@ -213,6 +242,8 @@ export const useUserStore = defineStore(
       accessToken,
       refreshToken,
       getUserInfo,
+      selectedArea,
+      switchArea,
       getSettingState,
       getWorktabState,
       setUserInfo,
@@ -222,6 +253,7 @@ export const useUserStore = defineStore(
       setLockStatus,
       setLockPassword,
       setToken,
+      signOut,
       logOut,
       checkAndClearWorktabs
     }

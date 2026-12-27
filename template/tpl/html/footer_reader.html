@@ -90,6 +90,7 @@ if (trim($sh_bottomad)) {
 			<p><?php echo strip_tags($siteicp);?> <?php echo $sitestatistical;?></p>
 			<p>
 				<a href="sitemap.xml" title="XML地图" target="_blank">XML地图</a>
+				<?php if (getenv('SH_PULSE_ENABLED') === '1') { ?><a href="static/pulse-privacy.html">阅读统计偏好</a><?php } ?>
 				<a href="<?php echo pbcode('tags');?>" title="Tags标签" target="_blank">Tags标签</a>
 				<a class="app<?php echo $appdown;?>" href="app/" title="APP客户端下载" target="_blank">APP客户端下载</a>
 			</p>
@@ -141,6 +142,10 @@ if(BookID && temp != 'category' && !document.querySelector('[data-reading-reader
 }
 </script>
 <?php echo axd(56);?>
+<?php if (getenv('SH_PULSE_ENABLED') === '1') {
+    require_once ROOT_PATH . '/include/reader-pulse.fun.php';
+    sh_pulse_render('pc', (int) ($shPulseBook ?? 0), (int) ($shPulseChapter ?? 0));
+} ?>
 <script type="text/javascript" src="template/tpl/js/reader.js?v=20261218"></script>
 <script type="text/javascript" src="template/tpl/js/reader-rewards.js?v=20261217-2dd2b4d"></script>
 </body>

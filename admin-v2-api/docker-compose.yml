@@ -16,9 +16,7 @@ services:
       - "127.0.0.1:${ADMIN_V2_DB_PORT:-13306}:3306"
     volumes:
       - shan_admin_v2_mysql_data:/var/lib/mysql
-      - ./database/001_admin_v2.sql:/docker-entrypoint-initdb.d/001_admin_v2.sql:ro
-      - ./database/002_test_grants.sh:/docker-entrypoint-initdb.d/002_test_grants.sh:ro
-      - ./database/003_legacy_fixture.sql:/docker-entrypoint-initdb.d/003_legacy_fixture.sql:ro
+      - ./database:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
       interval: 5s

@@ -400,7 +400,7 @@
   }
 
   const toLogin = () => {
-    userStore.logOut()
+    void userStore.signOut()
   }
 
   const openLockScreen = () => {

@@ -12,6 +12,7 @@ use core\basic\Controller;
 use app\admin\model\content\LinkModel;
 
 require_once ROOT_PATH . '/include/site-notice.fun.php';
+require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
 
 class LinkController extends Controller
 {
@@ -88,6 +89,7 @@ class LinkController extends Controller
             
             // 执行添加
             if ($this->model->addLink($data)) {
+                sh_admin_desk_receipt($this->model, 'link.created', null);
                 $this->log('新增友情链接成功！');
                 if (! ! $backurl = get('backurl')) {
                     sh_site_notice_success('新增成功！', base64_decode($backurl));
@@ -109,6 +111,7 @@ class LinkController extends Controller
         }
         
         if ($this->model->delLink($id)) {
+            sh_admin_desk_receipt($this->model, 'link.deleted', $id);
             $this->log('删除友情链接' . $id . '成功！');
             success('删除成功！', - 1);
         } else {
@@ -120,6 +123,7 @@ class LinkController extends Controller
     // 友情链接修改
     public function mod(){
         global $dsql;
+        $receipts = [];
         if (! ! $submit = post('submit')) {
             switch ($submit) {
                 case 'sorting': // 修改列表排序
@@ -129,8 +133,9 @@ class LinkController extends Controller
                         foreach ($listall as $key => $value) {
                             if ($sorting[$key] === '' || ! is_numeric($sorting[$key]))
                                 $sorting[$key] = 255;
-                            $this->model->modLink($value, "sorting=" . $sorting[$key]);
+                            if ($this->model->modLink($value, "sorting=" . $sorting[$key])) $receipts[]=$value;
                         }
+                        sh_admin_desk_receipt($this->model, 'link.sorted', $receipts);
                         $this->log('批量修改链接排序成功！');
                         sh_site_notice_success('修改成功！', - 1);
                     } else {
@@ -145,7 +150,9 @@ class LinkController extends Controller
                                 continue;
                             }
                             $o=$dsql->amd("delete from ay_link where id=$v limit 1");
+                            if ($o) $receipts[]=$v;
                         }
+                        sh_admin_desk_receipt($dsql, 'link.deleted', $receipts);
                         if($o){
                             sh_site_notice_success('删除成功！',-1);
                         }else{
@@ -165,6 +172,7 @@ class LinkController extends Controller
         // 单独修改状态
         if (($field = get('field', 'var')) && ! is_null($value = get('value', 'var'))) {
             if ($this->model->modLink($id, "$field='$value',update_user='" . session('username') . "'")) {
+                sh_admin_desk_receipt($this->model, 'link.updated', $id);
                 location(- 1);
             } else {
                 alert_back('修改失败！');
@@ -210,6 +218,7 @@ class LinkController extends Controller
             
             // 执行添加
             if ($this->model->modLink($id, $data)) {
+                sh_admin_desk_receipt($this->model, 'link.updated', $id);
                 $this->log('修改友情链接' . $id . '成功！');
                 if (! ! $backurl = get('backurl')) {
                     sh_site_notice_success('修改成功！', base64_decode($backurl));

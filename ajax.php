@@ -127,6 +127,10 @@ if($my=='ajaxcontent'){
 	$xid=gpvar('xid');
 	$ajax_content=gpvar('ajax_content');
 	$xxx=ajaxcontent($id,$xid,$ajax_content,gpvar('pc_paragraph_comments') == '1');
+	if (getenv('SH_PULSE_ENABLED') === '1') {
+		require_once __DIR__ . '/include/reader-pulse.fun.php';
+		sh_pulse_ajax('pc', $id, $xid, $xxx);
+	}
 }
 if($my=='lastread'){
 	$id=gpvar('id');
@@ -163,6 +167,10 @@ if($my=='sutodychapter'){
 				if (gpvar('pc_paragraph_comments')) {
 					require_once __DIR__ . '/include/paragraph-comment.fun.php';
 					$xxx = sh_pc_paragraph_comment_markers($xxx, $xid, $dsql);
+				}
+				if (getenv('SH_PULSE_ENABLED') === '1') {
+					require_once __DIR__ . '/include/reader-pulse.fun.php';
+					sh_pulse_ajax('pc', $id, $xid, $xxx, true);
 				}
 			}else if($x=='login'){
 				$xxx=$x;

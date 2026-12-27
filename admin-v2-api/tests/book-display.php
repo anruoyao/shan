@@ -148,6 +148,7 @@ function bookDisplayCreateLegacy(PDO $root, string $schema, string $engine): voi
     $db->exec("CREATE TABLE ay_content (
         id BIGINT UNSIGNED NOT NULL,
         uid $ownerType NOT NULL,
+        mcode TINYINT UNSIGNED NOT NULL DEFAULT 18,
         istop TINYINT UNSIGNED NOT NULL DEFAULT 0,
         isrecommend CHAR(1) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '0',
         isheadline TINYINT UNSIGNED NOT NULL DEFAULT 0,
@@ -355,6 +356,7 @@ try {
     $root->exec('CREATE DATABASE ' . bookDisplayIdentifier($v2Schema) . ' CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
     $v2Root = bookDisplayConnect(BOOK_DISPLAY_ENDPOINT . $v2Schema . ';charset=utf8mb4', 'root', $rootPassword);
     bookDisplayApplyMigration($v2Root, dirname(__DIR__) . '/database/001_admin_v2.sql');
+    bookDisplayApplyMigration($v2Root, dirname(__DIR__) . '/database/012_legacy_identity.sql');
     bookDisplayApplyMigration($v2Root, dirname(__DIR__) . '/database/010_book_display.sql');
     bookDisplayApplyMigration($v2Root, dirname(__DIR__) . '/database/010_book_display.sql');
     $head = $v2Root->query('SELECT id, last_hash FROM ay_v2_audit_chain WHERE id=1')->fetch();
@@ -377,7 +379,7 @@ try {
         $createdAccounts[] = $account;
     }
     foreach (['ay_v2_users', 'ay_v2_roles', 'ay_v2_user_roles', 'ay_v2_role_permissions',
-        'ay_v2_role_scopes', 'ay_v2_permissions'] as $table) {
+        'ay_v2_role_scopes', 'ay_v2_permissions', 'ay_v2_admin_links'] as $table) {
         $root->exec('GRANT SELECT ON ' . bookDisplayIdentifier($v2Schema) . '.' . bookDisplayIdentifier($table) . " TO $v2Account");
     }
     $root->exec('GRANT SELECT, UPDATE ON ' . bookDisplayIdentifier($v2Schema) . '.ay_v2_tokens TO ' . $v2Account);
@@ -385,11 +387,11 @@ try {
     $root->exec('GRANT SELECT, INSERT ON ' . bookDisplayIdentifier($v2Schema) . '.ay_v2_audit_events TO ' . $v2Account);
     $root->exec('GRANT SELECT, INSERT, UPDATE ON ' . bookDisplayIdentifier($v2Schema) . '.ay_v2_book_display_operations TO ' . $v2Account);
     $root->exec('GRANT SELECT ON ' . bookDisplayIdentifier($legacySchema) . '.ay_content TO ' . $readAccount);
-    $root->exec('GRANT SELECT (id, uid, istop, isrecommend, isheadline) ON '
+    $root->exec('GRANT SELECT (id, uid, mcode, istop, isrecommend, isheadline) ON '
         . bookDisplayIdentifier($legacySchema) . ".ay_content TO $writeAccount");
     $root->exec('GRANT UPDATE (istop, isrecommend, isheadline) ON '
         . bookDisplayIdentifier($legacySchema) . ".ay_content TO $writeAccount");
-    $root->exec('GRANT SELECT (id, uid, istop, isrecommend, isheadline) ON '
+    $root->exec('GRANT SELECT (id, uid, mcode, istop, isrecommend, isheadline) ON '
         . bookDisplayIdentifier($myisamSchema) . ".ay_content TO $myisamAccount");
     $root->exec('GRANT UPDATE (istop, isrecommend, isheadline) ON '
         . bookDisplayIdentifier($myisamSchema) . ".ay_content TO $myisamAccount");

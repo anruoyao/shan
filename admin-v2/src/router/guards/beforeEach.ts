@@ -146,6 +146,12 @@ async function handleRouteGuard(
   const settingStore = useSettingStore()
   const userStore = useUserStore()
 
+  // Finish the confirmed, same-host handoff before fetching the previous account's menus.
+  if (to.path === RoutesAlias.Login && to.query.via === 'legacy') {
+    next()
+    return
+  }
+
   // 启动进度条
   if (settingStore.showNprogress) {
     NProgress.start()
@@ -283,6 +289,7 @@ async function handleDynamicRoutes(
     // 5. 保存菜单数据到 store
     const menuStore = useMenuStore()
     menuStore.setMenuList(menuList)
+    menuStore.applyPins(Number(useUserStore().info.userId))
     menuStore.addRemoveRouteFns(routeRegistry?.getRemoveRouteFns() || [])
 
     // 6. 保存 iframe 路由

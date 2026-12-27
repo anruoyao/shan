@@ -1,8 +1,8 @@
 <template>
-  <div class="page-wrap accounts-page">
+  <div class="page-wrap accounts-page shan-admin">
     <header class="page-heading">
       <div>
-        <ElPageHeader content="后台账号管理" />
+        <ElPageHeader content="后台账号管理" @back="$router.back()" />
       </div>
       <ElButton v-if="canManage" type="primary" :disabled="!rolesReady" @click="openCreate"
         >新建账号</ElButton
@@ -40,7 +40,42 @@
       <ElAlert v-if="rolesError" type="warning" :title="rolesError" :closable="false" show-icon>
         <ElButton size="small" @click="loadRoles">重试角色加载</ElButton>
       </ElAlert>
-      <ElTable :data="rows" v-loading="loading" row-key="id" stripe>
+      <div v-if="compact" v-loading="loading" class="record-list">
+        <ElEmpty v-if="!loading && !loadError && !rows.length" description="没有匹配的账号" />
+        <article class="record" v-for="row in rows" :key="row.id">
+          <div class="record-head"
+            ><strong>{{ row.display_name || row.username }}</strong
+            ><ElTag :type="row.active ? 'success' : 'warning'">{{
+              row.active ? '正常' : '已停用'
+            }}</ElTag></div
+          >
+          <div>{{ row.username }} · #{{ row.id }}</div>
+          <div class="record-note">{{
+            row.roles.map((r) => r.name + (r.active ? '' : '（停用）')).join('、') || '未分配角色'
+          }}</div>
+          <div class="record-actions">
+            <ElButton @click="showPermissions(row)">生效权限</ElButton>
+            <ElButton v-if="canManage" :disabled="!rolesReady" @click="openEdit(row)"
+              >编辑</ElButton
+            >
+          </div>
+          <details
+            ><summary>账号资料与安全</summary><p>{{ row.email || '未设置邮箱' }}</p>
+            <p class="record-note">创建于 {{ row.created_at }} UTC</p>
+            <div v-if="canManage && !isCurrent(row)" class="record-actions">
+              <ElButton
+                :disabled="actionPending"
+                @click="runAction(row.active ? 'disable' : 'enable', row)"
+                >{{ row.active ? '停用账号' : '启用账号' }}</ElButton
+              >
+              <ElButton :disabled="actionPending" @click="runAction('revoke', row)"
+                >撤销登录</ElButton
+              >
+            </div>
+          </details>
+        </article>
+      </div>
+      <ElTable v-else :data="rows" v-loading="loading" row-key="id" stripe>
         <ElTableColumn prop="username" label="登录账号" min-width="155" />
         <ElTableColumn prop="display_name" label="显示名称" min-width="150" />
         <ElTableColumn prop="email" label="邮箱" min-width="190" show-overflow-tooltip>
@@ -72,7 +107,7 @@
           </template>
         </ElTableColumn>
         <ElTableColumn prop="created_at" label="创建时间（UTC）" min-width="185" />
-        <ElTableColumn label="操作" fixed="right" width="270">
+        <ElTableColumn label="操作" :fixed="wide ? 'right' : false" width="235">
           <template #default="{ row }">
             <div class="row-actions">
               <ElButton link type="primary" @click="showPermissions(row)">生效权限</ElButton>
@@ -120,10 +155,11 @@
           v-model:page-size="size"
           :total="total"
           :page-sizes="[10, 20, 50, 100]"
-          layout="total, sizes, prev, pager, next"
+          :layout="pager"
           @current-change="load"
           @size-change="search"
-        />
+          ><span>{{ current }} / {{ Math.max(1, Math.ceil(total / size)) }}</span></ElPagination
+        >
       </div>
     </ElCard>
 
@@ -137,9 +173,55 @@
       destroy-on-close
       @closed="resetForm"
     >
-      <ElForm label-width="118px" class="account-form" :disabled="saving">
+      <ElForm
+        label-width="118px"
+        :label-position="compact ? 'top' : 'right'"
+        class="account-form"
+        :disabled="saving"
+      >
         <ElAlert v-if="formError" type="error" :title="formError" :closable="false" show-icon />
-        <ElFormItem label="登录账号" required>
+        <ElFormItem v-if="!editing" label="登录方式">
+          <ElRadioGroup v-model="joint" @change="changeMode">
+            <ElRadioButton :value="false">独立 V2</ElRadioButton>
+            <ElRadioButton :value="true">双端开通</ElRadioButton>
+          </ElRadioGroup>
+        </ElFormItem>
+        <template v-if="!editing && joint">
+          <ElFormItem label="① 旧管理员">
+            <div
+              >已有账号可跳过创建。新同事先在
+              <a
+                class="text-theme"
+                href="/admin.php?p=/User/index"
+                target="_blank"
+                rel="noopener noreferrer"
+                >旧后台 → 用户新增</a
+              >
+              设置登录密码、角色和区域，启用后返回。旧后台账号由原系统管理。</div
+            >
+          </ElFormItem>
+          <ElFormItem label="② 核对身份" required>
+            <div class="scope-grid w-full">
+              <ElInput
+                v-model.trim="legacyId"
+                inputmode="numeric"
+                maxlength="10"
+                placeholder="管理员 ID（非序号）"
+              />
+              <ElInput
+                v-model.trim="legacyUcode"
+                inputmode="numeric"
+                maxlength="18"
+                placeholder="用户编码 ucode"
+              />
+            </div>
+            <small class="field-hint"
+              >③ 下方设置 V2
+              别名与权限上限。核对并确认后才创建和绑定；失败不会撤回已在旧端完成的开通。</small
+            >
+          </ElFormItem>
+        </template>
+        <ElFormItem :label="joint ? 'V2 别名' : '登录账号'" required>
           <ElInput
             v-model="form.userName"
             :disabled="editing"
@@ -152,7 +234,7 @@
           ><ElInput v-model="form.displayName" maxlength="120"
         /></ElFormItem>
         <ElFormItem label="邮箱"><ElInput v-model="form.email" maxlength="190" /></ElFormItem>
-        <ElFormItem v-if="!editing" label="初始密码" required>
+        <ElFormItem v-if="!editing && !joint" label="初始密码" required>
           <ElInput
             v-model="form.password"
             type="password"
@@ -202,7 +284,9 @@
       </ElForm>
       <template #footer>
         <ElButton :disabled="saving" @click="formVisible = false">取消</ElButton>
-        <ElButton type="primary" :loading="saving" @click="save">保存变更</ElButton>
+        <ElButton type="primary" :loading="saving" @click="save">{{
+          joint ? '核对并开通 V2' : '保存变更'
+        }}</ElButton>
       </template>
     </ElDialog>
 
@@ -229,6 +313,74 @@
           }}</ElTag>
         </div>
         <div class="permission-section">
+          <h3>旧后台管理员身份</h3>
+          <template v-if="permissionSnapshot.legacy">
+            <p
+              >管理员 #{{ permissionSnapshot.legacy.legacyId }} · 编码
+              {{ permissionSnapshot.legacy.legacyUcode }}</p
+            >
+            <p v-if="permissionSnapshot.legacy.enabled"
+              >旧角色 {{ permissionSnapshot.legacy.roles.join('、') || '内置身份' }} · 区域
+              {{ permissionSnapshot.legacy.areas.join('、') }}</p
+            >
+            <p v-else>旧站授权不可用，请核对身份、区域、角色或交接开关。</p>
+            <details v-if="permissionSnapshot.legacy.excluded.length" class="my-3">
+              <summary class="cursor-pointer"
+                >未生效的 V2 授权 · {{ permissionSnapshot.legacy.excluded.length }} 项</summary
+              >
+              <p
+                >下列权限已由 V2
+                角色授予，但未通过旧站核验。请核对旧角色的操作地址。联动账号不能管理 V2
+                角色和账号，也不能读取渠道接口审计。</p
+              >
+              <div class="permission-codes"
+                ><ElTag
+                  type="warning"
+                  v-for="code in permissionSnapshot.legacy.excluded"
+                  :key="code"
+                  >{{ code }}</ElTag
+                ></div
+              >
+            </details>
+            <ElButton v-if="canManage" type="danger" plain :loading="linking" @click="saveLink"
+              >解绑并停用</ElButton
+            >
+          </template>
+          <template
+            v-else-if="
+              canManage &&
+              permissionTarget !== Number(userStore.info.userId) &&
+              !permissionSnapshot.roles.some((r) => r.code === 'super_admin')
+            "
+          >
+            <p class="muted">仅绑定已开通的旧管理员，不是前台作者。绑定后只从旧后台登录。</p>
+            <div class="scope-grid">
+              <ElInput
+                v-model.trim="legacyId"
+                inputmode="numeric"
+                maxlength="10"
+                placeholder="旧管理员 ID"
+              />
+              <ElInput
+                v-model.trim="legacyUcode"
+                inputmode="numeric"
+                maxlength="18"
+                placeholder="旧管理员编码 ucode"
+              />
+            </div>
+            <ElButton
+              class="mt-2"
+              :loading="linking"
+              :disabled="!permissionSnapshot.active || !legacyId || !legacyUcode"
+              type="primary"
+              plain
+              @click="saveLink"
+              >核对并绑定旧账号</ElButton
+            >
+          </template>
+          <p v-else>独立 V2 登录</p>
+        </div>
+        <div class="permission-section">
           <h3>角色</h3>
           <div class="role-tags"
             ><ElTag
@@ -240,7 +392,11 @@
           >
         </div>
         <div class="permission-section">
-          <h3>功能权限（合并所有启用角色）</h3>
+          <h3
+            >功能权限{{
+              permissionSnapshot.legacy ? '（与旧后台实时取交集）' : '（合并所有启用角色）'
+            }}</h3
+          >
           <div class="permission-codes"
             ><ElTag v-for="code in permissionSnapshot.permissions" :key="code" effect="plain">{{
               code
@@ -249,7 +405,10 @@
           >
         </div>
         <div class="permission-section">
-          <h3>数据范围</h3>
+          <h3>V2 静态数据范围</h3>
+          <p v-if="permissionSnapshot.legacy"
+            >联动角色另按实时区域与责编归属过滤，未分配作品仅可查看。</p
+          >
           <div class="scope-grid">
             <div
               ><span>作者</span
@@ -270,10 +429,12 @@
 <script setup lang="ts">
   import { ElMessage, ElMessageBox } from 'element-plus'
   import {
+    changeLegacyLink,
     createV2Account,
     fetchV2AccountPermissions,
     fetchV2Accounts,
     fetchV2Roles,
+    previewLegacyLink,
     revokeV2AccountTokens,
     updateV2Account,
     type V2AccountPermissions,
@@ -281,8 +442,10 @@
     type V2Role
   } from '@/api/admin-v2'
   import { useUserStore } from '@/store/modules/user'
+  import { useConsoleLayout } from '../useConsoleLayout'
 
   defineOptions({ name: 'AdminAccounts' })
+  const { compact, wide, pager } = useConsoleLayout()
   const userStore = useUserStore()
   const canManage = computed(() => userStore.info.roles?.includes('super_admin') === true)
   const loading = ref(false)
@@ -301,6 +464,11 @@
   const formVisible = ref(false)
   const permissionsVisible = ref(false)
   const editingId = ref(0)
+  const joint = ref(false)
+  function changeMode() {
+    form.password = ''
+    form.roleIds = []
+  }
   const editing = computed(() => editingId.value > 0)
   const selfEditing = computed(() => editingId.value === Number(userStore.info.userId || 0))
   const permissionSnapshot = ref<V2AccountPermissions | null>(null)
@@ -315,7 +483,9 @@
     roleIds: [] as number[],
     active: true
   })
-  const assignableRoles = computed(() => roles.value.filter((role) => role.active === 1))
+  const assignableRoles = computed(() =>
+    roles.value.filter((role) => role.active === 1 && (!joint.value || role.code !== 'super_admin'))
+  )
   const originalRoleIds = ref<number[]>([])
   const roleSetChanged = () =>
     form.roleIds.length !== originalRoleIds.value.length ||
@@ -374,6 +544,8 @@
   const isCurrent = (row: V2AdminAccount) => row.id === Number(userStore.info.userId || 0)
   const resetForm = () => {
     formError.value = ''
+    joint.value = false
+    legacyId.value = legacyUcode.value = ''
     originalRoleIds.value = []
     Object.assign(form, {
       userName: '',
@@ -388,8 +560,6 @@
   const openCreate = () => {
     editingId.value = 0
     resetForm()
-    const firstNonRoot = assignableRoles.value.find((role) => role.code !== 'super_admin')
-    if (firstNonRoot) form.roleIds = [firstNonRoot.id]
     formVisible.value = true
   }
   const openEdit = (row: V2AdminAccount) => {
@@ -421,7 +591,11 @@
       return
     }
     const passwordBytes = new TextEncoder().encode(form.password).length
-    if (!isEditing && (passwordBytes < 14 || passwordBytes > 72 || form.password.includes('\0'))) {
+    if (
+      !isEditing &&
+      !joint.value &&
+      (passwordBytes < 14 || passwordBytes > 72 || form.password.includes('\0'))
+    ) {
       ElMessage.warning('初始密码需要 14 至 72 个字节且不能包含空字符')
       return
     }
@@ -454,17 +628,26 @@
           ...(selfEditing.value ? {} : { active: form.active ? 1 : 0 })
         })
       } else {
+        const legacy = joint.value ? await verifyChoice(0) : undefined
+        if (!formVisible.value || (joint.value && !legacy)) return
         await createV2Account({
           ...common,
           userName: form.userName.trim(),
-          password: form.password,
+          ...(legacy ? { legacy } : { password: form.password }),
           roleIds: form.roleIds
         })
       }
+      const wasJoint = joint.value
       form.password = ''
       formVisible.value = false
       await load()
-      ElMessage.success(isEditing ? '账号资料已更新' : '后台账号已创建')
+      ElMessage.success(
+        isEditing
+          ? '账号资料已更新'
+          : wasJoint
+            ? '已开通并绑定，请重新登录旧后台进入 V2'
+            : '后台账号已创建'
+      )
     } catch (error) {
       formError.value = errorMessage(error, '保存后台账号失败，请重试。')
     } finally {
@@ -485,7 +668,54 @@
         permissionError.value = errorMessage(error, '生效权限加载失败。')
     }
   }
+  const legacyId = ref('')
+  const legacyUcode = ref('')
+  const linking = ref(false)
+  async function verifyChoice(id: number) {
+    const choice = { legacyId: legacyId.value, legacyUcode: legacyUcode.value }
+    if (!choice.legacyId || !choice.legacyUcode) throw new Error('请填写旧管理员 ID 与编码。')
+    const info = await previewLegacyLink(id, choice)
+    const target = id ? `V2 #${id}` : `新账号「${form.userName.trim()}」`
+    if (
+      !(await confirmAction(
+        `${target} 将绑定旧管理员「${info.name}」 #${info.legacyId}（编码 ${info.legacyUcode}）。角色 ${info.roles.join('、') || '内置身份'}，区域 ${info.areas.join('、')}。仅允许从旧后台登录，原有 V2 会话将被撤销。`,
+        '确认登录身份与权限范围'
+      ))
+    )
+      return
+    return { ...choice, version: info.version }
+  }
+  async function saveLink() {
+    const id = permissionTarget.value
+    const previous = permissionSnapshot.value?.legacy
+    const refId = previous?.legacyId ?? legacyId.value
+    const code = previous?.legacyUcode ?? legacyUcode.value
+    if (linking.value || !id) return
+    linking.value = true
+    try {
+      const choice = previous ? { legacyId: refId, legacyUcode: code } : await verifyChoice(id)
+      if (
+        !choice ||
+        (previous &&
+          !(await confirmAction('解除绑定将停用此账号，并撤销现有 V2 登录。', '核对管理员身份'))) ||
+        permissionTarget.value !== id
+      )
+        return
+      await changeLegacyLink(id, {
+        action: previous ? 'unlink' : 'link',
+        ...choice
+      })
+      ElMessage.success(previous ? '已解绑并停用' : '已绑定，请重新登录旧后台')
+      if (permissionTarget.value === id) await loadPermissions()
+      await load()
+    } catch (e) {
+      ElMessage.error(errorMessage(e, '身份绑定失败，请重新核对。'))
+    } finally {
+      linking.value = false
+    }
+  }
   const showPermissions = (row: V2AdminAccount) => {
+    legacyId.value = legacyUcode.value = ''
     permissionTarget.value = row.id
     permissionsVisible.value = true
     void loadPermissions()
@@ -589,7 +819,7 @@
 
   .security-note {
     margin-bottom: 16px;
-    border-left: 3px solid #6b8a7a;
+    border-left: 3px solid var(--el-color-primary);
   }
 
   .account-card {
@@ -651,8 +881,8 @@
   }
 
   .status-label.is-active i {
-    background: #54836c;
-    box-shadow: 0 0 0 3px rgb(84 131 108 / 12%);
+    background: var(--el-color-primary);
+    box-shadow: 0 0 0 3px var(--el-color-primary-light-9);
   }
 
   .status-label.is-disabled {
@@ -679,7 +909,7 @@
 
   .empty-mark {
     font-size: 27px;
-    color: #a8b4ad;
+    color: var(--el-text-color-placeholder);
   }
 
   .account-form {

@@ -8,6 +8,7 @@ use Shan\AdminV2\Rbac;
 require dirname(__DIR__) . '/src/HttpException.php';
 require dirname(__DIR__) . '/src/Audit.php';
 require dirname(__DIR__) . '/src/Rbac.php';
+require dirname(__DIR__) . '/src/BookAccess.php';
 require dirname(__DIR__) . '/src/LegacyReadModel.php';
 
 function sameValue(mixed $expected, mixed $actual, string $label): void

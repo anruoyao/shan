@@ -190,14 +190,14 @@ try {
     $createdSchema = $schema;
     $fixture = reviewPreviewConnect($legacyDsn, 'root', $rootPassword);
     $fixture->exec('CREATE TABLE ay_content (id BIGINT UNSIGNED PRIMARY KEY, uid BIGINT UNSIGNED NOT NULL,
-        author VARCHAR(80)) ENGINE=InnoDB');
+        mcode TINYINT UNSIGNED NOT NULL DEFAULT 18, author VARCHAR(80)) ENGINE=InnoDB');
     $fixture->exec('CREATE TABLE ay_article (xid BIGINT UNSIGNED PRIMARY KEY, id BIGINT UNSIGNED NOT NULL,
         status TINYINT NULL, body TEXT, INDEX (id, xid)) ENGINE=InnoDB');
     $fixture->exec('CREATE TABLE ay_member_add_update (queue_id INT AUTO_INCREMENT PRIMARY KEY, xid BIGINT UNSIGNED NOT NULL,
         update_time DATETIME NOT NULL, INDEX ix_preview_queue_xid (xid, update_time)) ENGINE=InnoDB');
     $root->exec("CREATE USER $account IDENTIFIED BY '$readerPassword'");
     $createdAccount = $account;
-    $root->exec("GRANT SELECT (id, uid) ON `$schema`.ay_content TO $account");
+    $root->exec("GRANT SELECT (id, uid, mcode) ON `$schema`.ay_content TO $account");
     $root->exec("GRANT SELECT (id, xid, status) ON `$schema`.ay_article TO $account");
     $root->exec("GRANT SELECT (xid, update_time) ON `$schema`.ay_member_add_update TO $account");
     $read = reviewPreviewConnect($legacyDsn, $reader, $readerPassword);

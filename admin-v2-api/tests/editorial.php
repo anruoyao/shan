@@ -1,0 +1,71 @@
+<?php
+declare(strict_types=1);
+
+use Shan\AdminV2\{ConsoleOperation,Editorial};
+
+require __DIR__ . '/isolated-console.php';
+temporaryFixture($db, 'ay_v2_operations');
+$ops = new ConsoleOperation($db, $rbac, $audit);
+$edit = new Editorial($legacy, $rbac, $ops);
+checkConsole(ConsoleOperation::ready('EDITORIAL'), 'opt into a separate EDITORIAL writer for the offline fixture');
+$id = random_int(80000000,90000000);
+$xid = $id+1;
+checkConsole(!$legacy->query("SELECT 1 FROM ay_article WHERE xid=$xid OR id=$id")->fetchColumn()
+    && !$legacy->query("SELECT 1 FROM ay_member_add_update WHERE xid=$xid")->fetchColumn(), 'reserved fixture IDs');
+$request = static function (string $action, int $child=0, array $changes=[]) use ($super,$id,$edit): array {
+    return ['operationId'=>bin2hex(random_bytes(16)), 'action'=>$action, 'changes'=>$changes,'confirm'=>true,
+        'version'=>$edit->detail($super,$id,$child)['version']];
+};
+$commit = static function (array $payload, int $child=0) use ($super,$id,$edit,$ops): void {
+    $result = $edit->submit($super,$id,$child,$payload);
+    checkConsole($result['state']==='success' && $ops->status($super,$result['operationId'])['state']==='success', $payload['action']);
+};
+fixtureRow($legacy, 'ay_content',['id'=>$id,'title'=>'海棠','author'=>'山河','ucode'=>9013,'acode'=>'cn','status'=>2,'mcode'=>18]);
+try {
+    fixtureRow($legacy, 'ay_article',['xid'=>$xid,'id'=>$id,'xtitle'=>'序章','content'=>'<p>一行文字</p>','status'=>2]);
+    $before = $request('approve');
+    rejected(422,fn()=>$edit->submit($super,$id,0,$request('edit',0,['subtitle'=>'普通副标题'])));
+    $save = $request('edit', 0, ['title'=>'春山海棠','subtitle'=>'1','sorting'=>18]);
+    $commit($save);
+    rejected(409,fn()=>$edit->submit($super,$id,0,$save));
+    rejected(409,fn()=>$edit->submit($super,$id,0,$before));
+    rejected(422,fn()=>$edit->submit($super,$id,0,$request('edit',0,['ucode'=>10])));
+    $commit($request('promote',0,['hrlz'=>1,'qljz'=>1]));
+    $commit($request('approve'));
+    $book = $edit->detail($super,$id,0);
+    checkConsole($book['title']==='春山海棠' && $book['status']===1 && $book['qljz']===1, 'book edits');
+    $legacy->exec("UPDATE ay_content SET zt=',21,' WHERE id=$id");
+    rejected(409,fn()=>$edit->submit($super,$id,0,$request('withdraw')));
+    $db->exec("INSERT INTO ay_v2_role_permissions VALUES(2,'books.read',NOW()),(2,'chapters.read',NOW()),(2,'chapters.review',NOW())");
+    $db->exec("INSERT INTO ay_v2_role_scopes VALUES(2,'books','$id',NOW())");
+    $operator=['id'=>2,'display_name'=>'运营'];
+    rejected(403,fn()=>$edit->detail($operator,$id,$xid));
+    rejected(404,fn()=>$edit->detail($super,$id,$xid+5));
+    $commit($request('edit',$xid,['body'=>"新的一章\n今夜有雪",'xtitle'=>'山城雪']),$xid);
+    checkConsole($edit->queue($operator,['keyword'=>(string) $xid])['total']===1, 'scoped queue');
+    $old=$request('approve',$xid);
+    $legacy->exec("INSERT INTO ay_member_add_update(xid,update_time) VALUES ($xid,UTC_TIMESTAMP()+INTERVAL 2 DAY)");
+    rejected(409,fn()=>$edit->submit($super,$id,$xid,$old));
+    $commit($request('approve',$xid),$xid);
+    $get=static fn()=>$edit->detail($super,$id,$xid);
+    checkConsole($get()['status']===3 && $get()['first_published_at']===null,'future appointment');
+    $legacy->exec("UPDATE ay_member_add_update SET update_time=UTC_TIMESTAMP()-INTERVAL 2 DAY WHERE xid=$xid");
+    $commit($request('approve',$xid),$xid);
+    checkConsole($get()['status']===1 && $get()['first_published_at']!==null,'due appointment');
+    $legacy->exec("UPDATE ay_article SET first_published_at='2025-11-12 03:00:00' WHERE xid=$xid");
+    $commit($request('withdraw',$xid),$xid);
+    checkConsole($get()['appointments']===[] && $get()['status']===0,'withdraw and clean');
+    $commit($request('resubmit',$xid),$xid);
+    $commit($request('approve',$xid),$xid);
+    checkConsole($get()['first_published_at']==='2025-11-12 03:00:00','no duplicate first publish');
+    checkConsole(!$db->query("SELECT 1 FROM ay_v2_audit_events WHERE after_json LIKE '%今夜有雪%'")->fetchColumn(),'private text excluded');
+    $pending = $ops->run('EDITORIAL',$super,$request('approve'), 'test.pending','book',(string) $id,(string) $id,['books.read'],
+        static function () { throw new RuntimeException('Simulated unconfirmed result'); });
+    checkConsole($pending['state']==='pending','unknown result never reported as success');
+    rejected(404,fn()=>$ops->status($operator,$pending['operationId']));
+    echo "PASS book editing, scope, review, version conflicts, replay, appointment, preservation, privacy and pending result\n";
+} finally {
+    $legacy->exec("DELETE FROM ay_member_add_update WHERE xid=$xid");
+    $legacy->exec("DELETE FROM ay_article WHERE id=$id AND xid=$xid");
+    $legacy->exec("DELETE FROM ay_content WHERE id=$id AND ucode=9013");
+}

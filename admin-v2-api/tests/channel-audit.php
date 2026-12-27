@@ -251,15 +251,22 @@ try {
     channelAuditIntegrationCheck(($regularArchive['code'] ?? 0) === 403, 'An ordinary role must not bypass channel privacy through a complete archive download.');
     $archiveMetadata = channelAuditHttpRequest('GET', '/api/v2/admin/archives', $regularToken);
     channelAuditIntegrationCheck(($archiveMetadata['code'] ?? 0) === 200 && is_array($archiveMetadata['data'] ?? null) && count($archiveMetadata['data']) <= 100, 'The archive metadata view must remain bounded and available to its read permission.');
+    $private = channelAuditHttpRequest('GET', '/api/v2/admin/audit', $regularToken, ['chapter' => $chapterId]);
+    channelAuditIntegrationCheck(($private['data']['total'] ?? -1) === 0, 'audit.read alone does not grant access to unrelated records.');
+    $grant->execute(['role_id' => $roleId, 'permission' => 'audit.site.read']);
+    $noChannel = channelAuditHttpRequest('GET', '/api/v2/admin/audit', $regularToken, ['actor' => $channelId, 'book' => $bookId]);
+    channelAuditIntegrationCheck(($noChannel['data']['total'] ?? -1) === 0, 'Site metadata excludes complete and partial channel captures.');
     $generic = channelAuditHttpRequest('GET', '/api/v2/admin/audit', $regularToken, [
         'role' => $authorRole, 'chapter' => $chapterId, 'book' => $bookId, 'source' => 'legacy_app', 'result' => 'failed',
     ]);
     channelAuditIntegrationCheck(($generic['data']['total'] ?? 0) === 1 && ($generic['data']['records'][0]['object_id'] ?? '') === $chapterId, 'General audit filters must match the historical role, chapter, source and failed result.');
+    channelAuditIntegrationCheck(!array_intersect(['user_agent','ip_address','description','before_json','after_json','detail_json'],
+        array_keys($generic['data']['records'][0])), 'Ordinary audit metadata must not expose raw details, address or snapshots.');
     foreach ([['q' => ['invalid']], ['chapter' => '-1'], ['role' => str_repeat('x', 65)]] as $invalid) {
         $rejected = channelAuditHttpRequest('GET', '/api/v2/admin/audit', $regularToken, $invalid);
         channelAuditIntegrationCheck(($rejected['code'] ?? 0) === 422, 'Invalid general audit filters must return validation errors.');
     }
-    $expectedToday = (int) $setupDb->query("SELECT COUNT(*) FROM ay_v2_audit_events WHERE occurred_at >= UTC_DATE() AND action <> 'channel.api.request' AND source <> 'channel_api' AND object_type <> 'channel_api'")->fetchColumn();
+    $expectedToday = (int) $setupDb->query("SELECT COUNT(*) FROM ay_v2_audit_events WHERE occurred_at >= DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR) - INTERVAL 8 HOUR AND action <> 'channel.api.request' AND source <> 'channel_api' AND object_type <> 'channel_api'")->fetchColumn();
     $dashboard = channelAuditHttpRequest('GET', '/api/v2/admin/dashboard', $regularToken);
     channelAuditIntegrationCheck(($dashboard['data']['auditsToday'] ?? -1) === $expectedToday, 'Ordinary dashboard totals must apply the same channel privacy boundary as audit rows.');
     $earliestOnline = (string) $setupDb->query('SELECT DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 3 MONTH)')->fetchColumn();

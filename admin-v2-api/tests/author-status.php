@@ -35,6 +35,7 @@ require dirname(__DIR__) . '/src/HttpException.php';
 require dirname(__DIR__) . '/src/Audit.php';
 require dirname(__DIR__) . '/src/Rbac.php';
 require dirname(__DIR__) . '/src/Archive.php';
+require dirname(__DIR__) . '/src/BookAccess.php';
 require dirname(__DIR__) . '/src/AuthorStatus.php';
 require __DIR__ . '/fixtures/author-status-http.php';
 
@@ -814,6 +815,7 @@ try {
     for ($pass = 0; $pass < 2; $pass++) {
         authorStatusApplyMigration($v2Owner, dirname(__DIR__) . '/database/001_admin_v2.sql');
         authorStatusApplyMigration($v2Owner, dirname(__DIR__) . '/database/008_author_status.sql');
+        authorStatusApplyMigration($v2Owner, dirname(__DIR__) . '/database/012_legacy_identity.sql');
     }
 
     $stage = 'create isolated legacy engine schemas';
@@ -829,7 +831,7 @@ try {
     $createdUsers[] = ['name' => $writerUser, 'host' => $accountHost];
     $root->exec('CREATE USER ' . authorStatusAccount($readUser, $accountHost) . ' IDENTIFIED BY ' . $root->quote($readPassword));
     $createdUsers[] = ['name' => $readUser, 'host' => $accountHost];
-    foreach (['ay_v2_users', 'ay_v2_roles', 'ay_v2_user_roles', 'ay_v2_role_permissions', 'ay_v2_role_scopes', 'ay_v2_tokens'] as $table) {
+    foreach (['ay_v2_users', 'ay_v2_roles', 'ay_v2_user_roles', 'ay_v2_role_permissions', 'ay_v2_role_scopes', 'ay_v2_tokens', 'ay_v2_admin_links'] as $table) {
         $root->exec(
             'GRANT SELECT ON ' . authorStatusIdentifier($v2Schema) . '.' . authorStatusIdentifier($table)
             . ' TO ' . authorStatusAccount($appUser, $accountHost)

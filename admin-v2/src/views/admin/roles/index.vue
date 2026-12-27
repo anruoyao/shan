@@ -1,6 +1,6 @@
 <template>
-  <div class="page-wrap">
-    <ElPageHeader content="角色与权限" />
+  <div class="page-wrap shan-admin">
+    <ElPageHeader content="角色与权限" @back="$router.back()" />
     <p class="mt-2 mb-4 text-gray-500"
       >功能权限与数据范围在服务端二次校验；超级管理员角色不可通过此页面修改。</p
     >
@@ -18,17 +18,39 @@
           >新建角色</ElButton
         ></div
       >
-      <ElTable :data="roles" v-loading="loading" row-key="id" stripe>
+      <div v-if="compact" class="record-list" v-loading="loading">
+        <article v-for="role in roles" :key="role.id" class="record">
+          <div class="record-head"
+            ><strong>{{ role.name }}</strong
+            ><ElTag>{{
+              role.linkedMode ? '旧站责编 / 指定' : scopeLabel(role.data_scope)
+            }}</ElTag></div
+          >
+          <div>{{ role.code }} · {{ role.permissions.length }} 项权限</div>
+          <div class="record-note">{{ role.description }}</div>
+          <div class="record-actions" v-if="canManage"
+            ><ElButton
+              v-if="role.code !== 'super_admin'"
+              :disabled="loading || saving || !!pageError"
+              @click="openEdit(role)"
+              >编辑权限</ElButton
+            ><span v-else>内置保护</span></div
+          >
+        </article>
+      </div>
+      <ElTable v-else :data="roles" v-loading="loading" row-key="id" stripe>
         <ElTableColumn prop="name" label="角色名称" min-width="150" />
         <ElTableColumn prop="code" label="角色编码" min-width="160" />
         <ElTableColumn label="数据范围" width="140"
-          ><template #default="{ row }">{{ scopeLabel(row.data_scope) }}</template></ElTableColumn
+          ><template #default="{ row }">{{
+            row.linkedMode ? '旧站责编 / 指定' : scopeLabel(row.data_scope)
+          }}</template></ElTableColumn
         >
         <ElTableColumn label="权限数量" width="110"
           ><template #default="{ row }">{{ row.permissions.length }}</template></ElTableColumn
         >
         <ElTableColumn prop="description" label="说明" min-width="220" show-overflow-tooltip />
-        <ElTableColumn v-if="canManage" label="操作" width="100" fixed="right"
+        <ElTableColumn v-if="canManage" label="操作" width="100" :fixed="wide ? 'right' : false"
           ><template #default="{ row }"
             ><ElButton
               v-if="row.code !== 'super_admin'"
@@ -53,7 +75,7 @@
       :close-on-press-escape="!saving"
       :before-close="beforeClose"
     >
-      <ElForm label-width="100px" :disabled="saving">
+      <ElForm label-width="100px" :label-position="compact ? 'top' : 'right'" :disabled="saving">
         <ElFormItem v-if="!editing" label="角色编码"
           ><ElInput v-model="form.code" maxlength="64" placeholder="例如 content_editor"
         /></ElFormItem>
@@ -68,6 +90,12 @@
               value="assigned" /></ElSelect
         ></ElFormItem>
         <template v-if="form.dataScope === 'assigned'">
+          <ElFormItem label="联动授权">
+            <ElCheckbox v-model="form.linkedMode">绑定账号沿用旧站责编范围</ElCheckbox>
+            <div class="scope-hint"
+              >勾选后，绑定账号的作品范围改为旧站授权区域内本人负责的作品，未分配仅可读。作者按可见作品关联，启停仍需指定作者。独立账号始终只按下方编号授权。</div
+            >
+          </ElFormItem>
           <ElFormItem label="作者编号（ucode）">
             <ElInput
               v-model="form.authorCodesText"
@@ -95,16 +123,43 @@
         </template>
         <ElFormItem label="功能权限">
           <div class="permission-groups">
+            <p class="scope-hint"
+              >作者和作品编号只限制相应资源。全站会员、订单、社区、历史归档、站点与全站统计等权限不受该编号限制，请按职责单独授予。</p
+            >
+            <div class="record-actions my-3">
+              <ElInput
+                v-model.trim="filter"
+                placeholder="筛选权限名称或权限码"
+                clearable
+                :maxlength="50"
+              />
+              <ElCheckbox v-model="selectedOnly"
+                >仅看已选 {{ form.permissions.length }} 项</ElCheckbox
+              >
+            </div>
+            <p v-if="!Object.keys(groupedPermissions).length" class="scope-hint"
+              >没有符合条件的权限</p
+            >
             <div
               v-for="(items, resource) in groupedPermissions"
               :key="resource"
               class="permission-group"
             >
               <div class="permission-title">{{ resourceLabel(resource) }}</div>
+              <p v-if="protectedGroups.includes(resource)" class="scope-hint"
+                >此项仅独立超级管理员生效，普通角色授权不会解锁入口。</p
+              >
               <ElCheckboxGroup v-model="form.permissions"
-                ><ElCheckbox v-for="item in items" :key="item.code" :value="item.code">{{
-                  item.label
-                }}</ElCheckbox></ElCheckboxGroup
+                ><ElCheckbox
+                  v-for="item in items"
+                  :key="item.code"
+                  :value="item.code"
+                  :title="item.code"
+                  :disabled="
+                    protectedGroups.includes(resource) && !form.permissions.includes(item.code)
+                  "
+                  >{{ item.label }}</ElCheckbox
+                ></ElCheckboxGroup
               >
             </div>
           </div>
@@ -119,6 +174,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useConsoleLayout } from '../useConsoleLayout'
+  import { confirmAction } from '@/api/console'
   import { ElMessage } from 'element-plus'
   import {
     createV2Role,
@@ -129,6 +186,7 @@
   } from '@/api/admin-v2'
   import { useUserStore } from '@/store/modules/user'
   defineOptions({ name: 'AdminRoles' })
+  const { compact, wide } = useConsoleLayout()
   const userStore = useUserStore()
   const canManage = computed(() => userStore.info.roles?.includes('super_admin') === true)
   const loading = ref(false)
@@ -146,12 +204,24 @@
     name: '',
     description: '',
     dataScope: 'self' as 'self' | 'assigned',
+    linkedMode: false,
     permissions: [] as string[],
     authorCodesText: '',
     bookIdsText: ''
   })
+  const filter = ref(''),
+    selectedOnly = ref(false)
+  const protectedGroups = ['accounts', 'roles', 'audit.channel']
   const groupedPermissions = computed(() =>
     permissions.value.reduce<Record<string, V2Permission[]>>((all, item) => {
+      if (selectedOnly.value && !form.permissions.includes(item.code)) return all
+      if (
+        filter.value &&
+        !`${item.label} ${item.code} ${resourceLabel(item.resource)}`
+          .toLowerCase()
+          .includes(filter.value.toLowerCase())
+      )
+        return all
       ;(all[item.resource] ||= []).push(item)
       return all
     }, {})
@@ -192,14 +262,36 @@
       books: '作品管理',
       chapters: '章节目录',
       dashboard: '管理总览',
+      analytics: '运营统计',
+      app: 'App 发布',
+      assets: '广告与推广',
+      catalog: '栏目和内容',
+      channels: '渠道授权',
+      club: '书友圈',
+      comments: '书评与段评',
+      contracts: '作品签约',
+      groups: '会员分组',
+      media: '图片素材',
+      members: '普通会员',
+      orders: '充值订单',
+      royalties: '稿费结算',
+      schema: '模型与字段',
+      settings: '搜索与参数',
+      site: '网站资料',
+      system: '运行与复核',
       roles: '角色权限'
     })[resource] || resource
+  watch(dialogVisible, () => {
+    filter.value = ''
+    selectedOnly.value = false
+  })
   const resetForm = () =>
     Object.assign(form, {
       code: '',
       name: '',
       description: '',
       dataScope: 'self',
+      linkedMode: false,
       permissions: [],
       authorCodesText: '',
       bookIdsText: ''
@@ -220,6 +312,7 @@
       name: role.name,
       description: role.description,
       dataScope: role.data_scope === 'assigned' ? 'assigned' : 'self',
+      linkedMode: !!role.linkedMode,
       permissions: [...role.permissions],
       authorCodesText: (role.scopes?.authors || []).join(', '),
       bookIdsText: (role.scopes?.books || []).join(', ')
@@ -264,9 +357,23 @@
         name: form.name.trim(),
         description: form.description.trim(),
         dataScope: form.dataScope,
+        linkedMode: form.dataScope === 'assigned' && form.linkedMode,
         permissions: form.permissions,
         ...(scopes ? { scopes } : {})
       }
+      const prior = editing.value
+        ? roles.value.find((role) => role.id === editingId.value)?.permissions || []
+        : []
+      const added = data.permissions.filter((code) => !prior.includes(code))
+      const removed = prior.filter((code) => !data.permissions.includes(code))
+      const changes = [
+        `角色「${data.name}」：共 ${data.permissions.length} 项，新增 ${added.length}、移除 ${removed.length} 项。`,
+        data.linkedMode
+          ? '绑定账号将按旧站实时责编和区域授权。'
+          : scopeLabel(data.dataScope) + '。',
+        editing.value ? '将影响所有使用该角色的账号。' : '尚未分配给任何账号。'
+      ]
+      if (!(await confirmAction(changes.join(''), '复核角色权限')) || !pageActive) return
       if (editing.value) await updateV2Role(editingId.value, data)
       else await createV2Role({ ...data, code: form.code.trim() })
       if (pageActive) {
@@ -318,6 +425,18 @@
   .permission-title {
     margin-bottom: 8px;
     font-weight: 600;
+  }
+
+  .permission-groups :deep(.el-checkbox) {
+    height: auto;
+    min-height: 36px;
+    line-height: 1.5;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .permission-groups :deep(.el-checkbox__label) {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .scope-hint {

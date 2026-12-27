@@ -1,0 +1,369 @@
+<?php
+declare(strict_types=1);
+
+namespace Shan\AdminV2;
+
+use PDO;
+use PDOException;
+use ShanAdminHandoff as Bridge;
+
+require_once dirname(__DIR__, 2) . '/include/admin-v2-handoff.php';
+
+/** Per-request policy. Old roles constrain (never add to) grants issued by V2. */
+final class LegacyIdentity
+{
+    private ?array $active = null;
+    private const INVALID = '旧后台授权已失效，请从同一站点重新登录旧后台后进入 V2。';
+
+    public function __construct(private PDO $db, private ?PDO $legacy, private Audit $audit)
+    {
+    }
+
+    public function linked(int $user): bool
+    {
+        $q = $this->db->prepare('SELECT 1 FROM ay_v2_admin_links WHERE user_id=?');
+        $q->execute([$user]);
+        return (bool) $q->fetchColumn();
+    }
+
+    public function context(int $id): ?array
+    {
+        return ($this->active['userId'] ?? null) === $id ? $this->active : null;
+    }
+
+    /** Same host only. No ticket, bearer token or return URL in query parameters. */
+    public function exchange(Rbac $rbac): array
+    {
+        if (!Bridge::sameOriginPost() || !$this->legacy) {
+            throw new HttpException(403, '本站未开启同源旧后台登录。');
+        }
+        $family = self::cookieHash(Bridge::FAMILY);
+        $pass = self::cookieHash(Bridge::PASS);
+        Bridge::cookie(Bridge::PASS, '', 1);
+        $this->db->beginTransaction();
+        try {
+            $q = $this->db->prepare('SELECT u.id,u.display_name,h.valid_until FROM ay_v2_handoffs h
+                JOIN ay_v2_admin_links l ON l.legacy_id=h.legacy_id AND l.legacy_ucode=h.legacy_ucode
+                JOIN ay_v2_users u ON u.id=l.user_id AND u.active=1
+                WHERE h.family_hash=? AND h.pass_hash=? AND h.pass_until>UTC_TIMESTAMP(6)
+                  AND h.revoked_at IS NULL AND h.valid_until>UTC_TIMESTAMP(6)
+                  AND h.issued_at>=l.linked_at AND h.issued_at>=u.updated_at FOR UPDATE');
+            $q->execute([$family, $pass]);
+            $actor = $q->fetch();
+            if (!$actor) {
+                throw new HttpException(403, '交接已过期、尚未绑定或账号发生变化。请联系管理员核对绑定，重新登录旧后台。');
+            }
+            $user = (int) $actor['id'];
+            $token = bin2hex(random_bytes(32));
+            $hash = hash('sha256', $token);
+            $ttl = max(900, min(28800, (int) (getenv('ADMIN_V2_TOKEN_TTL') ?: 28800)));
+            $expires = min($actor['valid_until'], gmdate('Y-m-d H:i:s', time() + $ttl));
+            $this->db->prepare('UPDATE ay_v2_tokens t JOIN ay_v2_handoffs h ON h.token_hash=t.token_hash
+                SET t.revoked_at=UTC_TIMESTAMP(6) WHERE h.family_hash=? AND t.revoked_at IS NULL')->execute([$family]);
+            $this->db->prepare('UPDATE ay_v2_handoffs SET pass_hash=NULL,pass_until=NULL,token_hash=? WHERE family_hash=?')->execute([$hash, $family]);
+            $this->authenticate($user, $hash, $rbac);
+            if (!$rbac->permissionCodes($user)) {
+                throw new HttpException(403, '当前账号无交集权限，请联系管理员。');
+            }
+            $this->db->prepare('INSERT INTO ay_v2_tokens (user_id,token_hash,created_at,expires_at) VALUES (?,?,UTC_TIMESTAMP(6),?)')
+                ->execute([$user, $hash, $expires]);
+            $this->audit->append(['actor_type'=>'admin','actor_id'=>(string) $user,'actor_label'=>$actor['display_name'],
+                'actor_roles'=>array_column($rbac->rolesFor($user), 'code'), 'source'=>'admin_v2','action'=>'auth.legacy.succeeded',
+                'object_type'=>'admin_account','object_id'=>(string) $user,'result'=>'success','description'=>'已核对旧后台身份、区域及角色。']);
+            $this->db->commit();
+            return ['token'=>$token, 'expiresAt'=>$expires];
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            $this->active = null;
+            if ($e instanceof HttpException) {
+                $this->audit->append(['actor_type'=>'anonymous','actor_label'=>'旧后台登录请求','source'=>'admin_v2',
+                    'action'=>'auth.legacy.denied','object_type'=>'admin_account','result'=>'denied','description'=>'未能核实有效交接及账号授权。']);
+            }
+            throw $e;
+        }
+    }
+
+    /** Re-read authoritative membership even when the token itself is still valid. */
+    public function authenticate(int $user, string $hash, Rbac $rbac, bool $lock = false): array
+    {
+        $this->active = null;
+        if (!$this->linked($user)) {
+            return [];
+        }
+        if (!Bridge::sameHost() || !$this->legacy || $rbac->isSuperAdmin($user)) {
+            throw new HttpException(401, self::INVALID);
+        }
+        $q = $this->db->prepare('SELECT l.legacy_id,l.legacy_ucode,l.legacy_created,h.login_count
+            FROM ay_v2_admin_links l JOIN ay_v2_handoffs h ON h.legacy_id=l.legacy_id AND h.legacy_ucode=l.legacy_ucode
+            WHERE l.user_id=? AND h.family_hash=? AND h.token_hash=? AND h.revoked_at IS NULL
+              AND h.valid_until>UTC_TIMESTAMP(6) AND h.issued_at>=l.linked_at' . ($lock ? ' LOCK IN SHARE MODE' : ''));
+        $q->execute([$user, self::cookieHash(Bridge::FAMILY), $hash]);
+        $link = $q->fetch();
+        if (!$link) {
+            throw new HttpException(401, self::INVALID);
+        }
+        $policy = $this->policy($user, (string) $link['legacy_id'], $link['legacy_ucode']);
+        if ($policy['created'] !== $link['legacy_created'] || $policy['count'] !== (int) $link['login_count']) {
+            throw new HttpException(401, self::INVALID);
+        }
+        // A tab may narrow its editorial region. Reapply after a lock/re-read; never
+        // accept role, user or an area list supplied by the browser as authority.
+        $policy['allAreas'] = $policy['areas'];
+        $area = $_SERVER['HTTP_X_CONSOLE_AREA'] ?? '';
+        if ($area !== '') {
+            if (!in_array($area, $policy['areas'], true)) {
+                throw new HttpException(403, '当前工作区域不在授权范围内，请刷新并重新选择。');
+            }
+            $policy['areas'] = [$area];
+            $policy['selectedArea'] = $area;
+        }
+        $this->active = $policy;
+        return ['legacyUserId'=>$policy['id'], 'legacyUcode'=>$policy['code'], '_legacy'=>$policy];
+    }
+
+    private static function cookieHash(string $name): string
+    {
+        $value = $_COOKIE[$name] ?? null;
+        if (!is_string($value) || !preg_match('/^[a-f0-9]{64}$/D', $value)) {
+            throw new HttpException(401, self::INVALID);
+        }
+        return hash('sha256', $value);
+    }
+
+    private function policy(int $user, string $id, string $code): array
+    {
+        if (!$this->legacy || !preg_match('/^[1-9][0-9]{0,9}$/D', $id) || !preg_match('/^[1-9][0-9]{0,17}$/D', $code)) {
+            throw new HttpException(401, self::INVALID);
+        }
+        $founder = $user > 0 && $id === '1' && $code === '10001' && getenv('ADMIN_V2_BRIDGE_FOUNDER_USER') === (string) $user;
+        if (($id === '1' || $code === '10001') && !$founder) {
+            throw new HttpException(403, '旧内置管理员仅可关联单独核准的非超级管理员账号。');
+        }
+        $q = $this->legacy->prepare('SELECT id,ucode,status,create_time,login_count FROM ay_user WHERE ucode=? LIMIT 2');
+        $q->execute([$code]);
+        $rows = $q->fetchAll();
+        if (count($rows) !== 1 || (string) $rows[0]['id'] !== $id || (string) $rows[0]['ucode'] !== $code || (int) $rows[0]['status'] !== 1) {
+            throw new HttpException(401, self::INVALID);
+        }
+        // A second assigned role still disqualifies a sole-role ledger operator even
+        // if it has no URL grants. Do not lose that role through an inner join.
+        $q = $this->legacy->prepare('SELECT DISTINCT ur.rcode,rl.level FROM ay_user_role ur LEFT JOIN ay_role r ON r.rcode=ur.rcode
+            LEFT JOIN ay_role_level rl ON rl.rcode=r.rcode WHERE ur.ucode=? ORDER BY ur.rcode,rl.level');
+        $q->execute([$code]);
+        $entries = $q->fetchAll();
+        $roles = array_values(array_unique(array_column($entries, 'rcode')));
+        $levels = [];
+        foreach ($entries as $row) {
+            if ($row['level'] === null || $row['level'] === '') continue;
+            // Only the literal /Sort/index activates the legacy controller's
+            // implicit edit, chapter, royalty and channel grants. The prefixed
+            // form alone permits the list, not all of its secondary actions.
+            $level = $row['level'] === '/admin/Sort/index' ? $row['level'] : preg_replace('~^/admin/~', '/', $row['level']);
+            $levels[$level][] = $row['rcode'];
+        }
+        $q = $this->legacy->prepare($founder ? 'SELECT acode FROM ay_area ORDER BY acode'
+            : 'SELECT DISTINCT a.acode FROM ay_user_role ur JOIN ay_role r ON r.rcode=ur.rcode
+              JOIN ay_role_area ra ON ra.rcode=r.rcode JOIN ay_area a ON a.acode=ra.acode WHERE ur.ucode=? ORDER BY a.acode');
+        $q->execute($founder ? [] : [$code]);
+        $areas = array_values(array_filter(array_map('strval', $q->fetchAll(PDO::FETCH_COLUMN)),
+            static fn(string $area): bool => preg_match('/^[a-zA-Z0-9_-]{1,20}$/D', $area) === 1));
+        if (!$areas || (!$founder && (!$roles || !$levels))) {
+            throw new HttpException(403, '旧后台未授权有效区域和角色。');
+        }
+        return ['userId'=>$user, 'id'=>$id, 'code'=>$code, 'founder'=>$founder, 'levels'=>$levels,
+            'areas'=>$areas, 'roles'=>$roles, 'count'=>(int) $rows[0]['login_count'], 'created'=>(string) $rows[0]['create_time']];
+    }
+
+    public static function permits(array $p, string $permission): bool
+    {
+        $level = $p['levels'];
+        $sort = isset($level['/Sort/index']);
+        if (in_array($permission, ['accounts.read','accounts.manage','roles.read','roles.manage','audit.channel.read'], true)) {
+            return false;
+        }
+        if ($p['founder']) {
+            return true;
+        }
+        return match ($permission) {
+            'dashboard.read','audit.read','audit.archive.read','audit.site.read','audit.fields.read','analytics.site.read','analytics.readers.read','profile.read' => true,
+            'audit.books.read' => $sort,
+            'analytics.legacy.read' => isset($level['/Tj/index']),
+            'books.read' => $sort || isset($level['/admin/Sort/index']),
+            'books.display.manage','books.edit','books.review','books.create','chapters.read','chapters.review.read',
+            'chapters.read.body','chapters.review','chapters.edit','chapters.create','channels.read','channels.manage',
+            'royalties.read','analytics.books.read','books.topics.manage','chapters.schedule',
+            'books.tags','books.retire','chapters.retire' => $sort,
+            'authors.read' => $sort || isset($level['/Member/author']),
+            'books.app.manage' => $sort && isset($level['/Content/mod']),
+            'authors.status.manage' => isset($level['/Member/mod']),
+            'authors.review' => isset($level['/Member/author']),
+            'royalties.manage' => $sort,
+            'royalties.ledger.manage' => $sort && $p['roles']===['R103'],
+            'contracts.read','contracts.manage','contracts.document','contracts.supplement' => isset($level['/BookContract/index']),
+            'club.read','club.reports.manage','club.content.manage','club.flags.manage','club.logs.read' => isset($level['/ClubModeration/index']),
+            'members.read' => isset($level['/Member/index']),
+            'members.create'=>isset($level['/Member/add']),
+            'members.generate'=>isset($level['/Member/addnew']),
+            'members.retire'=>isset($level['/Member/del'],$level['/Member/mod']),
+            'members.status','members.group','members.profile' => isset($level['/Member/mod']),
+            'groups.manage' => isset($level['/MemberGroup/index'],$level['/MemberGroup/mod']),
+            'orders.read' => isset($level['/Member/order']),
+            'withdrawals.read' => isset($level['/Member/tx']),
+            'members.benefits.read' => isset($level['/Member/index'],$level['/Member/mod']),
+            'comments.read' => isset($level['/MemberComment/index']),
+            'comments.replies' => isset($level['/MemberComment/re']),
+            'comments.manage' => isset($level['/MemberComment/mod']),
+            'comments.resolve'=>isset($level['/MemberComment/mod'],$level['/MemberComment/index']),
+            'comments.delete'=>isset($level['/MemberComment/del']),
+            'site.read','site.manage' => Catalog::permittedByLegacy($p, $permission),
+            'settings.read','settings.manage' => isset($level['/Config/index']),
+            'system.read' => isset($level['/Site/server']),
+            'system.cache'=>isset($level['/Site/server']),
+            'cms.text','cms.publish'=>isset($level['/Single/mod']) || isset($level['/Content/mod']),
+            'cms.create'=>isset($level['/Content/add']),
+            'cms.batch'=>isset($level['/Content/addbatch'],$level['/Content/add']),
+            'forms.read'=>isset($level['/Form/index']),
+            'assets.creative'=>isset($level['/Ad/index']) && (isset($level['/Ad/add']) || isset($level['/Ad/edit'])),
+            'assets.words.remove'=>isset($level['/Tags/index'],$level['/Tags/del']),
+            'app.retire'=>isset($level['/App/index'],$level['/App/del']),
+            'assets.retire'=>isset($level['/Tg/index'],$level['/Tg/del']),
+            'assets.delete'=>isset($level['/Ad/index'],$level['/Ad/del']) || Catalog::permittedByLegacy($p,$permission),
+            'media.read','media.upload' => isset($level['/File/index']),
+            'catalog.read','catalog.manage','catalog.create','catalog.delete','assets.read','assets.manage','schema.read','schema.manage',
+            'app.read','app.manage','app.force' => Catalog::permittedByLegacy($p, $permission),
+            default => false,
+        };
+    }
+
+    /** Read only one explicitly identified operator, never search by login name. User 0 means new V2 account. */
+    public function preview(array $actor, int $user, array $input, Rbac $rbac): array
+    {
+        if (!$rbac->isSuperAdmin((int)$actor['id']) || $user === (int)$actor['id'] || $user < 0) {
+            throw new HttpException(403, '只有独立超级管理员可核对其他账号。');
+        }
+        if (!Bridge::sameOriginPost() || !$this->legacy) {
+            throw new HttpException(409, '请先在同一域名开启旧后台登录交接。');
+        }
+        $id = $input['legacyId'] ?? null;
+        $code = $input['legacyUcode'] ?? null;
+        if (!is_string($id) || !is_string($code)) throw new HttpException(422, '请输入旧管理员 ID 和编码。');
+        try {
+            $p = $this->policy($user, $id, $code);
+        } catch (HttpException $e) {
+            throw new HttpException(422, $e->status === 401 ? '旧管理员 ID、编码不匹配或已停用。' : $e->getMessage());
+        }
+        $q = $this->legacy->prepare('SELECT username FROM ay_user WHERE id=? AND ucode=? AND status=1 AND create_time=?');
+        $q->execute([$id,$code,$p['created']]);
+        $name = $q->fetchColumn();
+        if (!$name) throw new HttpException(409, '旧身份已变化。');
+        $q = $this->db->prepare('SELECT 1 FROM ay_v2_admin_links WHERE legacy_id=? OR legacy_ucode=? OR user_id=?');
+        $q->execute([$id,$code,$user]);
+        if ($q->fetchColumn()) throw new HttpException(409, '该身份已有绑定，禁止重复绑定。');
+        $info = ['legacyId'=>$id,'legacyUcode'=>$code,'name'=>$name,'roles'=>$p['roles'],'areas'=>$p['areas']];
+        return $info + ['created'=>$p['created'],'version'=>hash('sha256',json_encode([
+            (int)$actor['id'],$user,$info,$p['created'],$p['levels']
+        ],JSON_THROW_ON_ERROR))];
+    }
+
+    /** V2 identity and grant creation must roll back together, including any failed old-account check. */
+    public function bindInTransaction(array $actor, int $user, array $input, Rbac $rbac, bool $new): void
+    {
+        if (!$this->db->inTransaction()) throw new \LogicException('Identity link requires a locked account.');
+        $info = $this->preview($actor,$new ? 0 : $user,$input,$rbac);
+        if (($input['version'] ?? null) !== $info['version']) {
+            throw new HttpException(409, '待绑定的身份、区域或角色已变化，请重新核对。');
+        }
+        try {
+            $this->db->prepare('INSERT INTO ay_v2_admin_links (user_id,legacy_id,legacy_ucode,legacy_created,linked_at,linked_by)
+                VALUES (?,?,?,?,UTC_TIMESTAMP(6),?)')->execute([$user,$info['legacyId'],$info['legacyUcode'],$info['created'],$actor['id']]);
+        } catch (PDOException $e) {
+            if ((int)($e->errorInfo[1] ?? 0) === 1062) throw new HttpException(409, '身份已绑定，请核对当前账号。');
+            throw $e;
+        }
+        $status = $this->describe($user,$rbac->permissionCodes($user));
+        if (!$status || !$status['enabled'] || !$status['permissions']) {
+            throw new HttpException(409,'旧账号与 V2 未形成有效权限交集，请核对身份和所选角色。');
+        }
+    }
+
+    /** Supply both numeric keys. No username lookup, privilege cloning or implicit creation. */
+    public function change(array $actor, int $user, array $input, Rbac $rbac): array
+    {
+        $id = $input['legacyId'] ?? null;
+        $code = $input['legacyUcode'] ?? null;
+        $unlink = ($input['action'] ?? '') === 'unlink';
+        if (!$rbac->isSuperAdmin((int) $actor['id']) || $user === (int) $actor['id']) {
+            throw new HttpException(403, '仅独立超级管理员可维护其他账号的绑定。');
+        }
+        if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,9}$/D', $id)
+            || !is_string($code) || !preg_match('/^[1-9][0-9]{0,17}$/D', $code) || !in_array($input['action'] ?? null, ['link','unlink'], true)
+            || array_diff(array_keys($input), ['legacyId','legacyUcode','action','version'])) {
+            throw new HttpException(422, '请明确指定旧管理员 ID、编码及绑定动作。');
+        }
+        $this->db->beginTransaction();
+        try {
+            $rbac->lockSuperAdmin((int) $actor['id']);
+            $q = $this->db->prepare('SELECT id,active,display_name FROM ay_v2_users WHERE id=? FOR UPDATE');
+            $q->execute([$user]);
+            $target = $q->fetch();
+            if (!$target || $rbac->isSuperAdmin($user)) {
+                throw new HttpException(409, '账号不存在或为独立超级管理员。');
+            }
+            if ($unlink) {
+                $q = $this->db->prepare('DELETE FROM ay_v2_admin_links WHERE user_id=? AND legacy_id=? AND legacy_ucode=?');
+                $q->execute([$user, $id, $code]);
+                if ($q->rowCount() !== 1) {
+                    throw new HttpException(409, '绑定已变化，请刷新账号列表。');
+                }
+            } else {
+                if (!Bridge::sameHost() || !$target['active']) {
+                    throw new HttpException(409, '请启用账号及本站同源交接后再绑定。');
+                }
+                $this->bindInTransaction($actor,$user,$input,$rbac,false);
+            }
+            $this->db->prepare('UPDATE ay_v2_users SET active=?,updated_at=GREATEST(UTC_TIMESTAMP(6),updated_at+INTERVAL 1 MICROSECOND) WHERE id=?')
+                ->execute([$unlink ? 0 : 1, $user]);
+            $this->db->prepare('UPDATE ay_v2_tokens SET revoked_at=UTC_TIMESTAMP(6) WHERE user_id=? AND revoked_at IS NULL')->execute([$user]);
+            $this->audit->append(['actor_type'=>'admin','actor_id'=>(string) $actor['id'],'actor_label'=>$actor['display_name'],
+                'actor_roles'=>$actor['roles'],'source'=>'admin_v2','action'=>$unlink?'admin_account.unlinked':'admin_account.linked',
+                'object_type'=>'admin_account','object_id'=>(string) $user,'object_label'=>$target['display_name'],'result'=>'success',
+                'description'=>$unlink?'解除旧后台身份绑定、停用账号并撤销登录。':'绑定旧后台身份并撤销原有登录。',
+                'detail'=>['legacy_id'=>$id,'legacy_ucode'=>$code]]);
+            $this->db->commit();
+            return ['linked'=>!$unlink];
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            if ($e instanceof PDOException && (int) ($e->errorInfo[1] ?? 0) === 1062) {
+                throw new HttpException(409, '该身份已有绑定，禁止重复绑定。');
+            }
+            throw $e;
+        }
+    }
+
+    /** A live, non-mutating diagnostic for the account panel. */
+    public function describe(int $user, array $permissions): ?array
+    {
+        $q = $this->db->prepare('SELECT legacy_id,legacy_ucode,legacy_created FROM ay_v2_admin_links WHERE user_id=?');
+        $q->execute([$user]);
+        $link = $q->fetch();
+        if (!$link) {
+            return null;
+        }
+        $info = ['legacyId'=>(string) $link['legacy_id'], 'legacyUcode'=>$link['legacy_ucode']];
+        try {
+            $policy = $this->policy($user, $info['legacyId'], $info['legacyUcode']);
+            if ($policy['created'] !== $link['legacy_created'] || !Bridge::sameHost()) {
+                throw new HttpException(403, self::INVALID);
+            }
+            $granted = array_values(array_filter($permissions, static fn(string $code) => self::permits($policy, $code)));
+            return $info + ['enabled'=>true,'roles'=>$policy['roles'],'areas'=>$policy['areas'],
+                'permissions'=>$granted,'excluded'=>array_values(array_diff($permissions,$granted))];
+        } catch (\Throwable) {
+            return $info + ['enabled'=>false,'roles'=>[],'areas'=>[],'permissions'=>[],'excluded'=>$permissions];
+        }
+    }
+}

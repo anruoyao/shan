@@ -1,6 +1,6 @@
 <template>
-  <div class="page-wrap">
-    <ElPageHeader content="审计归档状态" />
+  <div class="page-wrap shan-admin">
+    <ElPageHeader content="审计归档状态" @back="$router.back()" />
     <p class="intro">按归档区间倒序展示最近 100 份记录，展开可查看文件 SHA-256。</p>
 
     <ElCard shadow="never">
@@ -21,7 +21,19 @@
         <ElButton type="primary" plain @click="load">重试</ElButton>
       </div>
 
-      <ElTable :data="archives" v-loading="loading" row-key="id" stripe>
+      <div v-if="compact" class="record-list" v-loading="loading">
+        <ElEmpty v-if="!archives.length" :description="emptyDescription" />
+        <article v-for="row in archives" :key="row.id" class="record">
+          <strong>归档 {{ row.event_count.toLocaleString('zh-CN') }} 条</strong>
+          <div>{{ shanghaiTime(row.period_start) }} 至 {{ shanghaiTime(row.period_end) }}</div>
+          <div class="record-note">生成于 {{ shanghaiTime(row.created_at) }}</div>
+          <details
+            ><summary>文件与校验值</summary><p>{{ row.file_name }}</p
+            ><code>SHA-256：{{ row.sha256 || '—' }}</code></details
+          >
+        </article>
+      </div>
+      <ElTable v-else :data="archives" v-loading="loading" row-key="id" stripe>
         <template #empty>
           <ElEmpty :description="emptyDescription" />
         </template>
@@ -61,8 +73,10 @@
 
 <script setup lang="ts">
   import { fetchV2Archives, type V2AuditArchive } from '@/api/admin-v2'
+  import { useConsoleLayout } from '../useConsoleLayout'
 
   defineOptions({ name: 'AdminArchives' })
+  const { compact } = useConsoleLayout()
 
   const loading = ref(false)
   const loadError = ref('')

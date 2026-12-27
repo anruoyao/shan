@@ -24,6 +24,7 @@ final class BookDisplay
     private const OP_NOT_FOUND = '操作记录不存在或无权查看。';
     private const UNAVAILABLE = '作品展示写入需要 InnoDB、可用的作品编号唯一键及兼容字段。';
     private array $columns = [];
+    private string $editorFilter = '1=1';
 
     public function __construct(private PDO $db, private Rbac $rbac, private Audit $audit, private ?PDO $writer = null)
     {
@@ -224,7 +225,9 @@ final class BookDisplay
 
     private function authorized(array $actor): array
     {
-        return $this->rbac->lockActiveWriteActor($actor, 'books.read', self::PERMISSION);
+        $current = $this->rbac->lockActiveWriteActor($actor, 'books.read', self::PERMISSION);
+        $this->editorFilter = isset($current['_legacy']) ? BookAccess::editor($current, '', true) : '1=1';
+        return $current;
     }
 
     private function inScope(array $actor, string $book, string $owner): bool
@@ -243,7 +246,8 @@ final class BookDisplay
         // Historical details remain readable by the requester (or super admin) only, under current grants.
         if ($operation === null || (string) $operation['book_id'] !== $book
             || ((int) $operation['actor_id'] !== (int) $actor['id'] && !in_array('super_admin', $actor['roles'], true))
-            || !$this->inScope($actor, $book, (string) $operation['owner_id'])) {
+            || !$this->inScope($actor, $book, (string) $operation['owner_id'])
+            || (isset($actor['_legacy']) && !$this->book($book, (string) $operation['owner_id']))) {
             throw new HttpException(404, self::OP_NOT_FOUND);
         }
     }
@@ -258,7 +262,7 @@ final class BookDisplay
     private function book(string $book, ?string $owner = null): ?array
     {
         $writer = $this->connection();
-        $statement = $writer->prepare('SELECT id, uid, istop, isrecommend, isheadline FROM ay_content WHERE id=:id'
+        $statement = $writer->prepare('SELECT id, uid, istop, isrecommend, isheadline FROM ay_content WHERE id=:id AND mcode=18 AND ' . $this->editorFilter
             . ($owner !== null ? ' AND ' . $this->comparison('uid') . '=:owner' : ''));
         $statement->bindValue(':id', (int) $book, PDO::PARAM_INT);
         if ($owner !== null) {
@@ -283,7 +287,7 @@ final class BookDisplay
         [$column] = self::FLAGS[$flag];
         $ownerField = $this->comparison('uid');
         $valueField = $this->comparison($column);
-        $statement = $writer->prepare("UPDATE ay_content SET $column=:target WHERE id=:id AND $ownerField=:owner AND $valueField=:expected LIMIT 1");
+        $statement = $writer->prepare("UPDATE ay_content SET $column=:target WHERE id=:id AND mcode=18 AND $ownerField=:owner AND $valueField=:expected AND $this->editorFilter LIMIT 1");
         $statement->bindValue(':id', (int) $book, PDO::PARAM_INT);
         $statement->bindValue(':owner', $this->integer('uid') ? (int) $owner : $owner,
             $this->integer('uid') ? PDO::PARAM_INT : PDO::PARAM_STR);
@@ -320,7 +324,8 @@ final class BookDisplay
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ay_content' AND TABLE_TYPE='BASE TABLE'")->fetchColumn();
         $columns = $writer->query("SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ay_content'")->fetchAll(PDO::FETCH_KEY_PAIR);
-        if ($engine !== 'InnoDB' || !in_array($columns['id'] ?? null, self::INTEGER, true)) {
+        if ($engine !== 'InnoDB' || !in_array($columns['id'] ?? null, self::INTEGER, true)
+            || !in_array($columns['mcode'] ?? null, self::INTEGER, true)) {
             throw new HttpException(503, self::UNAVAILABLE);
         }
         $types = array_merge(self::INTEGER, ['char', 'varchar']);

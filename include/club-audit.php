@@ -42,6 +42,7 @@ function sh_club_audit_event(array $event, string $source): array
         'club.content.like_changed' => '会员变更社团点赞状态。',
         'club.content.reported' => '会员提交社团举报。',
         'club.content.moderated' => '旧后台处置社团内容。',
+        'club.content.notifications_read' => '会员将书友圈消息标为已读。',
     ];
     $action = $event['action'] ?? null;
     $type = $event['object_type'] ?? null;
@@ -50,7 +51,8 @@ function sh_club_audit_event(array $event, string $source): array
     $objectId = $event['object_id'] ?? null;
     if (!in_array($source, ['legacy_member_web', 'legacy_member_app'], true)
         || !is_string($action) || !isset($descriptions[$action])
-        || !in_array($type, ['topic', 'reply', 'repost', 'repost_reply', 'report'], true)
+        || !in_array($type, ['topic', 'reply', 'repost', 'repost_reply', 'report', 'inbox'], true)
+        || ($type==='inbox') !== ($action==='club.content.notifications_read')
         || !in_array($actorType, ['member', 'legacy_admin'], true)
         || (!is_int($actorId) && !is_string($actorId))
         || (!is_int($objectId) && !is_string($objectId))
@@ -71,6 +73,13 @@ function sh_club_audit_event(array $event, string $source): array
         'hide', 'restore', 'pin', 'unpin', 'feature', 'unfeature', 'resolve', 'dismiss',
     ], true)) {
         $detail['moderation_action'] = $providedDetail['moderation_action'];
+    }
+    if ($type==='inbox') {
+        $changed=$providedDetail['changed'] ?? null;
+        if (!is_int($changed) || $changed<1 || (string)($detail['actor_member_id'] ?? '')!==(string)$objectId) {
+            throw new InvalidArgumentException('书友圈消息回执无效。');
+        }
+        $detail=['changed'=>$changed];
     }
     return [
         'actor_type' => $actorType,

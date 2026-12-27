@@ -14,6 +14,7 @@ export interface V2Author {
   username?: string
   nickname?: string
   status?: string | number
+  sign?: number
   statusManageable?: boolean
 }
 
@@ -39,6 +40,8 @@ export interface V2Book {
   status?: string | number
   uid?: string
   scode?: string
+  ucode?: string | number
+  sorting?: number
   update_time?: string
   displayManageable?: boolean
 }
@@ -92,6 +95,7 @@ export interface V2Permission {
 }
 
 export interface V2Role {
+  linkedMode?: boolean
   id: number
   code: string
   name: string
@@ -124,6 +128,14 @@ export interface V2AdminAccount {
 }
 
 export interface V2AccountPermissions {
+  legacy?: {
+    legacyId: string
+    legacyUcode: string
+    enabled: boolean
+    roles: string[]
+    areas: string[]
+    excluded: string[]
+  } | null
   userId: number
   active: boolean
   roles: V2AccountRole[]
@@ -147,17 +159,16 @@ export interface V2AuditEvent {
   object_id: string
   object_label: string
   author_id: string
-  author_label: string
+  author_label?: string
   book_id: string
   book_label: string
   source: string
   result: string
-  description: string
-  before_json: Record<string, unknown>
-  after_json: Record<string, unknown>
-  detail_json: Record<string, unknown>
-  ip_address: string
-  user_agent: string
+  description?: string
+  before_json?: Record<string, unknown>
+  after_json?: Record<string, unknown>
+  detail_json?: Record<string, unknown>
+  ip_address?: string
   request_id: string
 }
 
@@ -168,6 +179,8 @@ export interface V2AuditQuery {
   to?: string
   actor?: string
   role?: string
+  request?: string
+  operation?: string
   book?: string
   chapter?: string
   author?: string
@@ -179,8 +192,54 @@ export interface V2AuditQuery {
 
 const root = '/api/v2/admin'
 
+type Audience = {
+  online: number
+  daily: number
+  weekly: number
+  monthly: number
+  readers: number
+  average: number | null
+  longest: number | null
+}
+
+export interface InsightPoint {
+  label: string
+  visits: number | null
+  active: number | null
+  published: number | null
+  bookOpens: number | null
+  chapterOpens: number | null
+  reads: number | null
+}
+
+export type Ranking = 'readers' | 'opens' | 'chapters' | 'duration' | 'favorites' | 'orders'
+export interface Insights {
+  at: string
+  summaryAt?: string
+  begin: string
+  warnings: string[]
+  coverage: { first: string | null; latest: string | null; stale: boolean } | null
+  activity: { members: Audience; guests: Audience } | null
+  trend: InsightPoint[]
+  pendingChapters: number | null
+  pendingReports?: number
+  pendingBooks: number | null
+  publications: number | null
+  rankings: Partial<Record<Ranking, { id: string; title: string; value: number }[]>> | null
+  readerBoard: Record<'members' | 'guests', { hint: string; seconds: number }[]> | null
+}
+
+export function fetchInsights(params: { days: string; surface: string }, signal?: AbortSignal) {
+  return request.get<Insights>({ url: `${root}/insights`, params, signal, showErrorMessage: false })
+}
+
 export function fetchV2Dashboard(signal?: AbortSignal) {
-  return request.get<{ authors: number | null; books: number | null; auditsToday: number | null }>({
+  return request.get<{
+    authors: number | null
+    books: number | null
+    auditsToday: number | null
+    attention?: { pending: number; previous: number; overdueArchive: boolean }
+  }>({
     url: `${root}/dashboard`,
     signal,
     showErrorMessage: false
@@ -188,7 +247,7 @@ export function fetchV2Dashboard(signal?: AbortSignal) {
 }
 
 export function fetchV2Authors(
-  params: { current: number; size: number; keyword?: string },
+  params: { current: number; size: number; keyword?: string; sign?: string; status?: string },
   signal?: AbortSignal
 ) {
   return request.get<V2Page<V2Author> & { statusWriteConfigured?: boolean }>({
@@ -222,7 +281,19 @@ export function reconcileV2AuthorStatusOperation(ucode: string, operationId: str
 }
 
 export function fetchV2Books(
-  params: { current: number; size: number; keyword?: string },
+  params: {
+    current: number
+    size: number
+    keyword?: string
+    status?: string
+    zone?: string
+    owner?: string
+    editor?: string
+    category?: string
+    ownership?: string
+    order?: string
+    app?: string
+  },
   signal?: AbortSignal
 ) {
   return request.get<V2Page<V2Book> & { displayWriteConfigured?: boolean }>({
@@ -270,7 +341,7 @@ export function reconcileV2BookDisplayOperation(bookId: string, operationId: str
 
 export function fetchV2Chapters(
   bookId: string | number,
-  params: { current: number; size: number; keyword?: string },
+  params: { current: number; size: number; keyword?: string; status?: string },
   signal?: AbortSignal
 ) {
   return request.get<V2Page<V2Chapter> & { book?: { id: string } }>({
@@ -313,11 +384,34 @@ export function fetchV2AccountPermissions(userId: number, signal?: AbortSignal) 
   })
 }
 
+type LegacyChoice = { legacyId: string; legacyUcode: string }
+export function previewLegacyLink(userId: number, data: LegacyChoice) {
+  return request.post<
+    LegacyChoice & { name: string; roles: string[]; areas: string[]; version: string }
+  >({
+    url: `${root}/accounts/${userId}/legacy-preview`,
+    data,
+    showErrorMessage: false
+  })
+}
+
+export function changeLegacyLink(
+  userId: number,
+  data: { action: 'link' | 'unlink'; legacyId: string; legacyUcode: string; version?: string }
+) {
+  return request.post<{ linked: boolean }>({
+    url: `${root}/accounts/${userId}/legacy`,
+    data,
+    showErrorMessage: false
+  })
+}
+
 export function createV2Account(data: {
   userName: string
   displayName: string
   email: string
-  password: string
+  password?: string
+  legacy?: LegacyChoice & { version: string }
   legacyMemberUcode: string | null
   roleIds: number[]
 }) {
@@ -351,6 +445,7 @@ export function fetchV2Roles(signal?: AbortSignal, showErrorMessage = true) {
 }
 
 export function createV2Role(data: {
+  linkedMode: boolean
   code: string
   name: string
   description: string
@@ -364,6 +459,7 @@ export function createV2Role(data: {
 export function updateV2Role(
   id: number,
   data: {
+    linkedMode: boolean
     name: string
     description: string
     dataScope: 'self' | 'assigned'
@@ -375,7 +471,7 @@ export function updateV2Role(
 }
 
 export function fetchV2Audit(params: V2AuditQuery, signal?: AbortSignal) {
-  return request.get<V2Page<V2AuditEvent>>({
+  return request.get<V2Page<V2AuditEvent> & { site: boolean; fields: boolean }>({
     url: `${root}/audit`,
     params,
     signal,

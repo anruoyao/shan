@@ -9,7 +9,22 @@
       <div class="auth-right-wrap">
         <div class="form">
           <h3 class="title">{{ $t('login.title') }}</h3>
-          <p class="sub-title">{{ $t('login.subTitle') }}</p>
+          <p class="sub-title">{{ systemName }}</p>
+          <ElAlert v-if="handoffError" type="warning" :title="handoffError" :closable="false" />
+          <div v-if="legacyAvailable" class="mt-4">
+            <ElButton
+              class="w-full custom-height"
+              plain
+              type="primary"
+              :loading="loading"
+              @click="openLegacy"
+              >使用旧后台账号</ElButton
+            >
+            <p class="mt-2 text-sm text-gray-500"
+              >登录后，在旧后台首页选择「使用当前账号进入 V2 管理台」。</p
+            >
+            <ElDivider>独立账号登录</ElDivider>
+          </div>
           <ElForm
             ref="formRef"
             :model="formData"
@@ -29,9 +44,9 @@
               <ElInput
                 class="custom-height"
                 :placeholder="$t('login.placeholder.password')"
-                v-model.trim="formData.password"
+                v-model="formData.password"
                 type="password"
-                autocomplete="off"
+                autocomplete="current-password"
                 show-password
               />
             </ElFormItem>
@@ -61,7 +76,9 @@
               </p>
             </div>
 
-            <p class="mt-3 text-sm text-gray-500">请使用单独创建的后台账号登录；本面板不提供公开注册或找回密码。</p>
+            <p class="mt-3 text-sm text-gray-500"
+              >仅限独立 V2 账号。已绑定的管理员请从旧后台进入。</p
+            >
 
             <div style="margin-top: 30px">
               <ElButton
@@ -74,7 +91,6 @@
                 {{ $t('login.btnText') }}
               </ElButton>
             </div>
-
           </ElForm>
         </div>
       </div>
@@ -125,10 +141,49 @@
   }))
 
   const loading = ref(false)
+  const legacyAvailable = ref(false)
+  const handoffError = ref('')
+  const openLegacy = () => location.assign('/admin.php?p=/Index/home')
+  onMounted(async () => {
+    const exchange = route.query.via === 'legacy'
+    try {
+      if (!exchange) {
+        const response = await fetch('/api/v2/admin/auth/options', { cache: 'no-store' })
+        if (response.ok) legacyAvailable.value = (await response.json()).data?.legacy === true
+        return
+      }
+      legacyAvailable.value = loading.value = true
+      const response = await fetch('/api/v2/admin/auth/legacy', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        redirect: 'error'
+      })
+      const result = await response.json()
+      if (!response.ok || !result.data?.token)
+        throw new Error(result.msg || '账号交接失败，请重新登录旧后台。')
+      userStore.setToken(result.data.token)
+      userStore.setLoginStatus(true)
+      userStore.isLock = false
+      userStore.lockPassword = ''
+      userStore.searchHistory = []
+      userStore.getWorktabState.opened = []
+      await nextTick()
+      history.replaceState(null, '', location.pathname + '#/')
+      location.reload()
+    } catch (e) {
+      if (exchange) {
+        handoffError.value = e instanceof Error ? e.message : '账号交接失败，请重新登录旧后台。'
+        history.replaceState(null, '', location.pathname + '#/auth/login')
+      }
+    } finally {
+      loading.value = false
+    }
+  })
 
   // 登录
   const handleSubmit = async () => {
-    if (!formRef.value) return
+    if (!formRef.value || loading.value) return
 
     try {
       // 表单验证
@@ -165,7 +220,7 @@
 
       // 获取 redirect 参数，如果存在则跳转到指定页面，否则跳转到首页
       const redirect = route.query.redirect as string
-      router.push(redirect || '/')
+      router.push(typeof redirect === 'string' && redirect.startsWith('/admin/') ? redirect : '/')
     } catch (error) {
       // 处理 HttpError
       if (error instanceof HttpError) {
@@ -188,6 +243,8 @@
 
   // 登录成功提示
   const showLoginSuccessNotice = () => {
+    // On phones the full-width welcome message hides the new page's actions.
+    if (window.matchMedia('(max-width: 767px)').matches) return
     setTimeout(() => {
       ElNotification({
         title: t('login.success.title'),

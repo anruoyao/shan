@@ -216,6 +216,8 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                     if ($id('shReadContent')) {
                         var section = document.createElement('div');
                         section.dataset.readingChapter = xid;
+                        var receipt = xmlHttp.getResponseHeader('X-Shan-View');
+                        if (receipt) section.dataset.pulseView = receipt;
                         section.innerHTML = cDATA;
                         var heading = section.firstElementChild;
                         if (heading && heading.tagName === 'P') heading.setAttribute('data-progress-ignore', '');
@@ -257,6 +259,8 @@ function x_get(URL, OBJ, XID, ELSE, OTHER) {
                     }else{
                         $id('tip_')?$id('tip_').style.display='none':'';
                         $id('bodybox').innerHTML=cDATA;
+                        var unlockedView = xmlHttp.getResponseHeader('X-Shan-View');
+                        if (unlockedView) $id('bodybox').dataset.pulseView = unlockedView;
                         document.dispatchEvent(new CustomEvent('shbook-reader-body', {detail: {unlocked: true}}));
                     }
                 }

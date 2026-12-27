@@ -16,17 +16,32 @@ final class LegacyReadModel
     {
     }
 
-    public function authors(array $user, int $current, int $size, string $keyword): array
+    public static function publicName(?string $name): string
+    {
+        return preg_match('/@|(?<![0-9])1[3-9][0-9]{9}(?![0-9])/', (string)$name) ? '（联系方式已隐藏）' : (string)$name;
+    }
+
+    public function authors(array $user, int $current, int $size, string $keyword, array $filters = []): array
     {
         $columns = $this->columns('ay_member');
         // Without the discriminator this would return ordinary members as authors.
         if (array_diff(['id', 'ucode', 'sign'], $columns)) {
             return ['records' => [], 'current' => $current, 'size' => $size, 'total' => 0, 'connected' => false];
         }
-        $select = array_values(array_intersect(['id', 'ucode', 'username', 'nickname', 'status'], $columns));
+        $select = array_values(array_intersect(['id', 'ucode', 'username', 'nickname', 'status', 'sign'], $columns));
         $ids = $this->rbac->resourceValues($user, 'authors');
         $where = ['sign <> 0'];
         $params = [];
+        foreach (['sign'=>['1','2','3','4'],'status'=>['0','1']] as $key=>$options) {
+            $value=$filters[$key] ?? '';
+            if ($value==='') continue;
+            if (!in_array($value,$options,true) || !in_array($key,$columns,true)) throw new HttpException(422,'请核对作者筛选条件。');
+            $where[]="$key=:$key";
+            $params[$key]=$value;
+        }
+        if (BookAccess::constrainAuthor($user)) {
+            $where[] = 'EXISTS(SELECT 1 FROM ay_content b WHERE b.mcode=18 AND b.uid=ay_member.ucode AND ' . BookAccess::editor($user, 'b.') . ')';
+        }
         if ($ids !== null) {
             if (!$ids) {
                 return ['records' => [], 'current' => $current, 'size' => $size, 'total' => 0, 'connected' => true];
@@ -35,6 +50,9 @@ final class LegacyReadModel
         }
         $page = $this->page('ay_member', $select, ['username', 'nickname', 'ucode'], $where, $params, $current, $size, $keyword);
         foreach ($page['records'] as &$row) {
+            foreach (['username','nickname'] as $field) {
+                if (isset($row[$field])) $row[$field] = self::publicName($row[$field]);
+            }
             $row['id'] = (string) $row['id'];
             if (isset($row['ucode'])) {
                 $row['ucode'] = (string) $row['ucode'];
@@ -44,18 +62,70 @@ final class LegacyReadModel
         return $page;
     }
 
-    public function books(array $user, int $current, int $size, string $keyword): array
+    public function books(array $user, int $current, int $size, string $keyword, array $filters = []): array
     {
         $columns = $this->columns('ay_content');
-        if (!$columns) {
+        // Legacy CMS pages share the same table; missing column grants must not
+        // be interpreted as a site where every record is a novel.
+        if (!in_array('mcode', $columns, true)) {
             return ['records' => [], 'current' => $current, 'size' => $size, 'total' => 0, 'connected' => false];
         }
-        $select = array_values(array_intersect(['id', 'title', 'author', 'status', 'uid', 'scode', 'update_time'], $columns));
+        $select = array_values(array_intersect(['id', 'title', 'author', 'status', 'uid', 'ucode', 'scode', 'sorting', 'update_time'], $columns));
         if (!in_array('id', $select, true)) {
             return ['records' => [], 'current' => $current, 'size' => $size, 'total' => 0, 'connected' => false];
         }
         $scope = $this->rbac->resourceScope($user, 'books');
         $where = $params = [];
+        if (isset($user['_legacy'])) {
+            $where[] = BookAccess::editor($user);
+        }
+        $where[] = 'mcode=18';
+        $topic=$filters['topic'] ?? '';
+        if ($topic!=='') {
+            if (!is_string($topic) || !preg_match('/^[1-9][0-9]{0,9}$/D',$topic) || !in_array('zt',$columns,true)) {
+                throw new HttpException(422,'请输入有效的专题编号。');
+            }
+            $where[]='FIND_IN_SET(:topic,zt)>0';
+            $params['topic']=$topic;
+        }
+        foreach (['category'=>'scode','editor'=>'ucode','app'=>'app_channel'] as $key=>$column) {
+            $value=$filters[$key] ?? '';
+            if ($value==='') continue;
+            if (!is_string($value) || !preg_match('/^(0|[1-9][0-9]{0,9})$/D',$value) || !in_array($column,$columns,true)
+                || ($key==='app' && !in_array($value,['0','1','2'],true))) throw new HttpException(422,'请核对栏目、责编或频道条件。');
+            $where[]="$column = :$key";
+            $params[$key]=$value;
+        }
+        if (($filters['ownership'] ?? '')!=='') {
+            $where[]=match($filters['ownership']) {
+                'author'=>'uid>0', 'desk'=>'uid=0', default=>throw new HttpException(422,'归属条件无效。')
+            };
+        }
+        $zone = $filters['zone'] ?? '';
+        $zones = ['top' => 'istop', 'recommend' => 'isrecommend', 'headline' => 'isheadline',
+            'choice' => 'bjlj', 'hot' => 'rdjx', 'series' => 'hrlz', 'potential' => 'qljz'];
+        if ($zone !== '') {
+            if (!is_string($zone) || !isset($zones[$zone]) || !in_array($zones[$zone], $columns, true)) {
+                throw new HttpException(422, '当前数据源不支持该推荐专区。');
+            }
+            $where[] = $zones[$zone] . ' = 1';
+        }
+        $owner = $filters['owner'] ?? '';
+        if ($owner !== '') {
+            if (!is_string($owner) || !preg_match('/^[1-9][0-9]{0,18}$/D', $owner) || !in_array('uid', $columns, true)) {
+                throw new HttpException(422, '请输入正确的作者编号。');
+            }
+            $where[] = 'uid = :owner';
+            $params['owner'] = $owner;
+        }
+        $status = $filters['status'] ?? '';
+        if ($status !== '') {
+            if (!in_array($status, ['0', '1', '2'], true) || !in_array('status', $columns, true)) {
+                throw new HttpException(422, '作品状态无效。');
+            }
+            $where[] = 'status = :status';
+            $params['status'] = $status;
+        }
         if ($scope !== null) {
             $allowed = [];
             if ($scope['ids']) {
@@ -69,7 +139,11 @@ final class LegacyReadModel
             }
             $where[] = '(' . implode(' OR ', $allowed) . ')';
         }
-        $page = $this->page('ay_content', $select, ['title', 'author'], $where, $params, $current, $size, $keyword);
+        $order = $filters['order'] ?? '';
+        if ($order!=='' && (!in_array($order,['sorting','update_time'],true) || !in_array($order,$columns,true))) {
+            throw new HttpException(422,'当前数据源不支持该排序。');
+        }
+        $page = $this->page('ay_content', $select, ['title', 'author', 'id'], $where, $params, $current, $size, $keyword,$order);
         foreach ($page['records'] as &$row) {
             // Preserve the exact route identifier even above JavaScript's safe integer range.
             $row['id'] = (string) $row['id'];
@@ -82,8 +156,11 @@ final class LegacyReadModel
      * Read chapter titles and statuses only after confirming the parent book is in the user's book scope.
      * The route must additionally require books.read and chapters.read.
      */
-    public function chapters(array $user, string $bookId, int $current, int $size, string $keyword): array
+    public function chapters(array $user, string $bookId, int $current, int $size, string $keyword, mixed $status = ''): array
     {
+        if (!in_array($status, ['', '0', '1', '2', '3', '4'], true)) {
+            throw new HttpException(422, '章节状态无效。');
+        }
         $notFound = '作品不存在或无权查看。';
         if (!preg_match('/\A[1-9][0-9]{0,19}\z/D', $bookId)) {
             throw new HttpException(404, $notFound);
@@ -104,7 +181,7 @@ final class LegacyReadModel
 
         $bookColumns = $this->columns('ay_content');
         $chapterColumns = $this->columns('ay_article');
-        if (!$bookColumns || !in_array('id', $bookColumns, true)
+        if (array_diff(['id', 'mcode'], $bookColumns)
             || !$chapterColumns
             || array_diff(['id', 'xid', 'xtitle', 'status'], $chapterColumns)) {
             return $unavailable;
@@ -129,6 +206,22 @@ final class LegacyReadModel
             }
             $scopeSql = ' AND (' . implode(' OR ', $allowed) . ')';
         }
+        $chapterScope = $this->rbac->resourceScope($user, 'books', 'chapters.read');
+        if ($chapterScope !== null && !in_array($bookId, $chapterScope['ids'], true)) {
+            if (!$chapterScope['bookOwners'] || !in_array('uid', $bookColumns, true)) {
+                throw new HttpException(404, $notFound);
+            }
+            $holders = [];
+            foreach ($chapterScope['bookOwners'] as $i => $owner) {
+                $params['chapter_owner_' . $i] = $owner;
+                $holders[] = ':chapter_owner_' . $i;
+            }
+            $scopeSql .= ' AND uid IN (' . implode(',', $holders) . ')';
+        }
+        if (isset($user['_legacy'])) {
+            $scopeSql .= ' AND ' . BookAccess::editor($user);
+        }
+        $scopeSql .= ' AND mcode=18';
 
         $ownsTransaction = !$this->db->inTransaction();
         if ($ownsTransaction) {
@@ -147,6 +240,10 @@ final class LegacyReadModel
 
             $where = 'id = :chapter_book_id AND EXISTS (SELECT 1 FROM ay_content WHERE id = :book_id' . $scopeSql . ')';
             $chapterParams = ['chapter_book_id' => $bookId] + $params;
+            if ($status !== '') {
+                $where .= ' AND status = :chapter_status';
+                $chapterParams['chapter_status'] = $status;
+            }
             if ($keyword !== '') {
                 $where .= " AND xtitle LIKE :search_title ESCAPE '!'";
                 $chapterParams['search_title'] = self::prefixPattern($keyword);
@@ -214,7 +311,7 @@ final class LegacyReadModel
         $chapterTypes = $this->columnTypes('ay_article');
         $queueTypes = $this->columnTypes('ay_member_add_update');
         // Do not let MySQL's implicit numeric conversion match a malformed text identifier.
-        if (!self::integerColumns($bookTypes, 'id') || !self::integerColumns($chapterTypes, 'id', 'xid', 'status')
+        if (!self::integerColumns($bookTypes, 'id', 'mcode') || !self::integerColumns($chapterTypes, 'id', 'xid', 'status')
             || !self::integerColumns($queueTypes, 'xid') || ($queueTypes['update_time'] ?? null) !== 'datetime'
             || !$this->hasLookupIndex('ay_content', 'id', unique: true)
             || !$this->hasLookupIndex('ay_article', 'xid', unique: true)
@@ -224,6 +321,10 @@ final class LegacyReadModel
 
         $params = ['book_id' => $bookId, 'chapter_id' => $chapterId];
         $where = ['b.id = CAST(:book_id AS UNSIGNED)', 'a.xid = CAST(:chapter_id AS UNSIGNED)'];
+        $where[] = 'b.mcode=18';
+        if (isset($user['_legacy'])) {
+            $where[] = BookAccess::editor($user, 'b.');
+        }
         $owners = null;
         foreach (['books.read', 'chapters.read', 'chapters.review.read'] as $permission) {
             $scope = $this->rbac->resourceScope($user, 'books', $permission);
@@ -288,7 +389,7 @@ final class LegacyReadModel
         ];
     }
 
-    private function page(string $table, array $select, array $searchColumns, array $where, array $params, int $current, int $size, string $keyword): array
+    private function page(string $table, array $select, array $searchColumns, array $where, array $params, int $current, int $size, string $keyword,string $order=''): array
     {
         $searchColumns = array_values(array_intersect($searchColumns, $select));
         if ($keyword !== '' && $searchColumns) {
@@ -303,7 +404,8 @@ final class LegacyReadModel
         $whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
         $count = $this->db->prepare('SELECT COUNT(*) FROM ' . $table . $whereSql);
         $offset = ($current - 1) * $size;
-        $sql = 'SELECT ' . implode(', ', $select) . ' FROM ' . $table . $whereSql . ' ORDER BY id DESC LIMIT :limit OFFSET :offset';
+        $sort = match($order) {'sorting'=>'sorting ASC, ', 'update_time'=>'update_time DESC, ', default=>''};
+        $sql = 'SELECT ' . implode(', ', $select) . ' FROM ' . $table . $whereSql . ' ORDER BY ' . $sort . 'id DESC LIMIT :limit OFFSET :offset';
         $query = $this->db->prepare($sql);
         foreach ($params as $key => $value) {
             $type = is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR;

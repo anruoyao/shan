@@ -36,6 +36,17 @@ function app_api_json($code, $msg = '', $data = null)
 
 function app_api_ok($data = null, $msg = 'ok')
 {
+    if (is_array($data) && !headers_sent() && ($_SERVER['HTTP_X_SHAN_ACTIVITY'] ?? '') === '1'
+        && getenv('SH_PULSE_APP_ENABLED') === '1') {
+        try {
+            require_once __DIR__ . '/activity.php';
+            foreach (ShanNativePulse::issue(app_api_route(), $data, time()) as $key => $value) {
+                header($key . ': ' . $value);
+            }
+        } catch (Throwable $ignored) {
+            // Never let optional observability block the original App response.
+        }
+    }
     app_api_json(0, $msg, $data);
 }
 
@@ -337,6 +348,10 @@ function app_api_user_payload($user)
 function app_api_dispatch()
 {
     $route = app_api_route();
+    if ($route === 'activity' || ($_SERVER['HTTP_X_SHAN_ACTIVITY'] ?? '') === '1') {
+        header('Cache-Control: private, no-store');
+        header('Vary: Authorization, X-Token, X-Shan-Activity, X-Shan-Visitor', false);
+    }
     if (strpos($route, 'author/') === 0 || $route === 'author' || strpos($route, 'messages/') === 0
         || strpos($route, 'club/') === 0 || strpos($route, 'redpacket/') === 0 || $route === 'user/profile'
         || $route === 'book/reviews' || strpos($route, 'book/reviews/') === 0) {
@@ -345,6 +360,10 @@ function app_api_dispatch()
         header('Vary: Authorization, X-Token', false);
     }
     app_api_cors();
+    if ($route === 'activity') {
+        require_once __DIR__ . '/activity.php';
+        app_api_activity();
+    }
     $routes = array(
         'ping' => 'app_api_ping',
         'auth/register' => 'app_api_auth_register',

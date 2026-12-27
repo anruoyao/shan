@@ -17,6 +17,10 @@ $sh_chapter_text = html_entity_decode(strip_tags($sh_content), ENT_QUOTES | ENT_
 $sh_chapter_words = mb_strlen(preg_replace('/[\s　]+/u', '', $sh_chapter_text), 'UTF-8');
 $sh_book_url = sh_book_url($sh_book_id);
 $sh_tip = isset($sh_pb['tip_']) ? $sh_pb['tip_'] : '';
+if (!$sh_tip && $sh_chapter_words && strpos($sh_content, 'url2disk') === false) {
+    $shPulseBook = $sh_book_id;
+    $shPulseChapter = $sh_xid;
+}
 $sh_ting_auto = isset($GLOBALS['TING_AUTO_PLAY']) ? $GLOBALS['TING_AUTO_PLAY'] : '';
 ?>
 <script>

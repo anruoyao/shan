@@ -2,17 +2,18 @@
 
 /* 授权页右侧区域 */
 .auth-right-wrap {
-  @apply absolute inset-0 w-[440px] h-[650px] py-[5px] m-auto overflow-hidden
-    max-sm:px-7 max-sm:w-full
+  @apply absolute inset-0 w-full max-w-[488px] m-auto px-6 overflow-y-auto
+    max-sm:px-7
     animate-[slideInRight_0.6s_cubic-bezier(0.25,0.46,0.45,0.94)_forwards]
     max-md:animate-none;
 
   .form {
-    @apply h-full py-[40px];
+    @apply mx-auto max-w-[440px] pb-9;
+    padding-top: max(76px, calc((100dvh - 560px) / 2));
   }
 
   .title {
-    @apply text-g-900 text-4xl font-semibold max-md:text-3xl max-sm:pt-10;
+    @apply text-g-900 text-4xl font-semibold max-md:text-3xl;
   }
 
   .sub-title {

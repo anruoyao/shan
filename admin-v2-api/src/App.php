@@ -13,6 +13,7 @@ final class App
     private Audit $audit;
     private Rbac $rbac;
     private Auth $auth;
+    private LegacyIdentity $identity;
     private LegacyReadModel $legacy;
     private Archive $archive;
     private AdminAccounts $accounts;
@@ -20,10 +21,11 @@ final class App
     private BookDisplay $bookDisplay;
     private ?array $user = null;
 
-    public function __construct(private PDO $db, ?PDO $legacyDb = null)
+    public function __construct(private PDO $db, private ?PDO $legacyDb = null)
     {
         $this->audit = new Audit($db);
-        $this->rbac = new Rbac($db, $this->audit);
+        $this->identity = new LegacyIdentity($db, $legacyDb, $this->audit);
+        $this->rbac = new Rbac($db, $this->audit, $this->identity);
         $this->auth = new Auth($db, $this->audit, $this->rbac);
         $this->legacy = new LegacyReadModel($legacyDb, $this->rbac);
         $this->archive = new Archive($db);
@@ -68,9 +70,19 @@ final class App
                 $this->respond(200, '登录成功。', $data);
             }
 
+            if ($method === 'POST' && $path === '/auth/legacy') {
+                $this->respond(200, '登录成功。', $this->identity->exchange($this->rbac));
+            }
+            if ($method === 'GET' && $path === '/auth/options') {
+                $this->respond(200, 'success', ['legacy'=>\ShanAdminHandoff::sameHost() && $this->legacyDb !== null]);
+            }
             $this->user = $this->auth->authenticate();
             if ($method === 'GET' && $path === '/me') {
                 $this->respond(200, 'success', $this->auth->profile($this->user));
+            }
+            if ($path === '/me/settings') {
+                if ($method==='GET') $this->respond(200,'success',$this->auth->settings($this->user));
+                if ($method==='POST') $this->respond(200,'已更新。',$this->auth->updateSettings($this->user,$this->body()));
             }
             if ($method === 'POST' && $path === '/auth/logout') {
                 $this->auth->logout($this->user);
@@ -82,6 +94,194 @@ final class App
             if ($method === 'GET' && $path === '/dashboard') {
                 $this->rbac->requirePermission($this->user, 'dashboard.read');
                 $this->respond(200, 'success', $this->dashboard());
+            }
+            if ($method === 'GET' && $path === '/insights') {
+                $insights = new Insights($this->db, $this->legacyDb, $this->rbac);
+                $this->respond(200, 'success', $insights->overview($this->user, $_GET));
+            }
+            if ($method==='GET' && $path==='/insights/legacy') {
+                $insights=new Insights($this->db,$this->requiredReader(),$this->rbac);
+                $this->respond(200,'success',$insights->legacyCounters($this->user));
+            }
+            if ($method==='GET' && preg_match('~^/insights/book/([1-9][0-9]{0,9})$~D',$path,$match)) {
+                $insights=new Insights($this->db,$this->requiredReader(),$this->rbac);
+                $this->respond(200,'success',$insights->book($this->user,(int)$match[1],$_GET));
+            }
+            $operations = new ConsoleOperation($this->db, $this->rbac, $this->audit);
+            if ($path === '/media') {
+                $media = new MediaDesk($this->db,$this->rbac,$this->audit);
+                if ($method==='GET') $this->respond(200,'success',$media->page($this->user,$_GET));
+                if ($method==='POST') $this->respond(201,'已发布图片。',$media->upload($this->user,$_POST,$_FILES));
+            }
+            if ($method === 'GET' && $path === '/system/health') {
+                $desk = new SystemDesk($this->db,$this->legacyDb,$this->rbac,$this->audit);
+                $this->respond(200,'success',$desk->health($this->user));
+            }
+            if ($method==='POST' && $path==='/system/cache') {
+                $this->operationResult(PageCache::refresh($operations,$this->user,$this->body()));
+            }
+            if ($method === 'POST' && preg_match('~^/system/check/([0-9a-f]{32})$~D',$path,$match)) {
+                $desk = new SystemDesk($this->db,$this->legacyDb,$this->rbac,$this->audit);
+                $this->respond(200,'已登记复核。',$desk->check($this->user,$match[1],$this->body()));
+            }
+            if ($method === 'GET' && preg_match('~^/operations/([0-9a-f]{32})$~D', $path, $match)) {
+                $this->respond(200, 'success', $operations->status($this->user, $match[1]));
+            }
+            if (preg_match('~^/cms/(articles|pages)/(0|[1-9][0-9]{0,9})$~D',$path,$match)) {
+                $desk=new CmsText($this->requiredReader(),$this->rbac,$operations);
+                if ($method==='GET') $this->respond(200,'success',$desk->detail($this->user,$match[1],(int)$match[2]));
+                if ($method==='POST') $this->operationResult($desk->submit($this->user,$match[1],(int)$match[2],$this->body()));
+            }
+            if (preg_match('~^/creative/(0|[1-9][0-9]{0,9})$~D',$path,$match)) {
+                $desk=new AdCreative($this->requiredReader(),$this->rbac,$operations);
+                if ($method==='GET') $this->respond(200,'success',$desk->detail($this->user,(int)$match[1]));
+                if ($method==='POST') $this->operationResult($desk->save($this->user,(int)$match[1],$this->body()));
+            }
+            if ($method==='GET' && preg_match('~^/submissions/([1-9][0-9]{0,9})$~D',$path,$match)) {
+                $result=FormRecords::page($this->requiredReader(),$this->rbac,$this->user,(int)$match[1],$_GET);
+                $this->audit->append(['actor_type'=>'admin','actor_id'=>(string)$this->user['id'],'actor_roles'=>array_column($this->user['roles'],'code'),
+                    'actor_label'=>$this->user['display_name'],'action'=>'cms.form.checked','object_type'=>'cms_forms','object_id'=>$match[1],
+                    'description'=>'查看核准表单的非敏感字段。']);
+                $this->respond(200,'success',$result);
+            }
+            if (preg_match('~^/catalog(?:/([a-z-]+)(?:/(0|[1-9][0-9]{0,9}))?)?$~D', $path, $match)) {
+                $desk = new Catalog($this->requiredReader(),$this->rbac,$operations);
+                if ($method==='GET' && !isset($match[2])) {
+                    $this->respond(200,'success',isset($match[1]) ? $desk->page($this->user,$match[1],$_GET) : $desk->resources($this->user));
+                }
+                if ($method==='POST' && isset($match[2])) {
+                    $this->operationResult($desk->submit($this->user,$match[1],(int)$match[2],$this->body()));
+                }
+            }
+            if (preg_match('~^/wap/(0|[1-9][0-9]{0,9})$~D',$path,$match)) {
+                $settings = new WapSettings($this->requiredReader(),$this->rbac,$operations);
+                if ($method==='GET') $this->respond(200,'success',$settings->view($this->user,(int)$match[1]));
+                if ($method==='POST') $this->operationResult($settings->submit($this->user,(int)$match[1],$this->body()));
+            }
+            if ($method==='GET' && preg_match('~^/members/([1-9][0-9]{0,9})/benefits$~D',$path,$match)) {
+                $desk = new MemberDesk($this->requiredReader(), $this->rbac, $operations);
+                $data=$desk->benefits($this->user,(int)$match[1]);
+                $this->audit->append(['actor_type'=>'admin','actor_id'=>(string)$this->user['id'],'actor_roles'=>array_column($this->user['roles'],'code'),
+                    'actor_label'=>$this->user['display_name'],'action'=>'member.benefits_viewed','object_type'=>'member','object_id'=>$match[1],'description'=>'查询了单个会员的权益。']);
+                $this->respond(200,'success',$data);
+            }
+            if ($method==='POST' && $path==='/members/search') {
+                $desk = new MemberDesk($this->requiredReader(), $this->rbac, $operations);
+                $this->respond(200,'success',$desk->members($this->user,$this->body()));
+            }
+            if ($method==='POST' && $path==='/members/enrol') {
+                $desk = new MemberDesk($this->requiredReader(),$this->rbac,$operations);
+                $this->operationResult($desk->enrol($this->user,$this->body()));
+            }
+            // Exact transaction numbers are body parameters, never URL fragments or query strings.
+            if ($method==='POST' && in_array($path,['/orders/search','/withdrawals/search'],true)) {
+                $desk = new MemberDesk($this->requiredReader(), $this->rbac, $operations);
+                $withdrawal=$path==='/withdrawals/search';
+                $data=$desk->orders($this->user,$this->body(),$withdrawal);
+                $this->audit->append(['actor_type'=>'admin','actor_id'=>(string)$this->user['id'],'actor_roles'=>array_column($this->user['roles'],'code'),
+                    'actor_label'=>$this->user['display_name'],'action'=>$withdrawal?'withdrawal.searched':'order.searched','object_type'=>$withdrawal?'withdrawal':'order',
+                    'description'=>'查询了脱敏站内记录，未触发外部查单。']);
+                $this->respond(200,'success',$data);
+            }
+            if ($method === 'POST' && preg_match('~^/members/([1-9][0-9]{0,9})$~D', $path, $match)) {
+                $desk = new MemberDesk($this->requiredReader(), $this->rbac, $operations);
+                $this->operationResult($desk->change($this->user, (int)$match[1], $this->body()));
+            }
+            if (preg_match('~^/comments/(review|reply|report)(?:/([1-9][0-9]{0,17}))?$~D', $path, $match)) {
+                $desk = new CommentDesk($this->requiredReader(), $this->rbac, $operations);
+                if ($method === 'GET' && !isset($match[2])) {
+                    $this->respond(200, 'success', $desk->page($this->user, $match[1], $_GET));
+                }
+                if ($method === 'POST' && isset($match[2])) {
+                    $this->operationResult($desk->submit($this->user, $match[1], (int)$match[2], $this->body()));
+                }
+            }
+            if (preg_match('~^/channels(?:/([1-9][0-9]{0,9}))?$~D', $path, $match)) {
+                $this->rbac->requirePermission($this->user, 'channels.read');
+                $desk = new Distribution($this->requiredReader(), $this->rbac, $operations);
+                if ($method === 'GET' && !isset($match[1])) {
+                    $this->respond(200, 'success', $desk->page($this->user, $_GET));
+                }
+                if ($method === 'POST' && isset($match[1])) {
+                    $this->operationResult($desk->submit($this->user, (int)$match[1], $this->body()));
+                }
+            }
+            if (preg_match('~^/royalties(?:/([1-9][0-9]{0,9}))?$~D', $path, $match)) {
+                $this->rbac->requirePermission($this->user, 'royalties.read');
+                $desk = new RoyaltyDesk($this->requiredReader(), $this->rbac, $operations);
+                if ($method === 'GET' && !isset($match[1])) {
+                    $this->respond(200, 'success', $desk->page($this->user, $_GET));
+                }
+                if ($method === 'GET' && isset($match[1])) {
+                    $this->respond(200, 'success', $desk->detail($this->user, (int)$match[1], (string)($_GET['period'] ?? '')));
+                }
+                if ($method === 'POST' && isset($match[1])) {
+                    $this->operationResult($desk->submit($this->user, (int)$match[1], $this->body()));
+                }
+            }
+            if (preg_match('~^/contracts(?:/([1-9][0-9]{0,9})/(0|[1-9][0-9]{0,9})(?:/(preview|download))?)?$~D', $path, $match)) {
+                $this->rbac->requirePermission($this->user, 'contracts.read');
+                $desk = new ContractDesk($this->requiredReader(), $this->rbac, $operations, $this->audit);
+                if ($method === 'GET' && !isset($match[1])) {
+                    $this->respond(200, 'success', $desk->page($this->user, $_GET));
+                }
+                if ($method === 'GET' && isset($match[3])) {
+                    $document = $desk->document($this->user, (int)$match[1], (int)$match[2], $match[3]);
+                    if ($match[3] === 'download') {
+                        book_contract_stream_file($document['file']);
+                    }
+                    $this->respond(200, 'success', $document);
+                }
+                if ($method === 'GET' && isset($match[1])) {
+                    $this->respond(200, 'success', $desk->detail($this->user, (int)$match[1], (int)$match[2]));
+                }
+                if ($method === 'POST' && isset($match[1]) && !isset($match[3])) {
+                    $this->operationResult($desk->submit($this->user, (int)$match[1], (int)$match[2], $this->body()));
+                }
+            }
+            if (str_starts_with($path, '/club/')) {
+                $this->rbac->requirePermission($this->user, 'club.read');
+                $club = new ClubDesk($this->requiredReader(), $this->rbac, $operations);
+                if ($method === 'GET' && $path === '/club/overview') {
+                    $this->respond(200, 'success', $club->overview($this->user));
+                }
+                if ($method === 'GET' && $path === '/club/list') {
+                    $this->respond(200, 'success', $club->page($this->user, $_GET));
+                }
+                if (preg_match('~^/club/(topic|reply|repost|repost_reply|report)/([1-9][0-9]{0,17})$~D', $path, $match)) {
+                    if ($method === 'GET') {
+                        $this->respond(200, 'success', $club->detail($this->user, $match[1], $match[2]));
+                    }
+                    if ($method === 'POST') {
+                        $this->operationResult($club->submit($this->user, $match[1], $match[2], $this->body()));
+                    }
+                }
+            }
+            if ($path === '/review' || str_starts_with($path, '/review/')) {
+                $this->rbac->requirePermission($this->user, 'books.read');
+                $editorial = new Editorial($this->requiredReader(), $this->rbac, $operations);
+                if ($method === 'GET' && $path === '/review') {
+                    $this->respond(200, 'success', $editorial->queue($this->user, $_GET));
+                }
+                if (preg_match('~^/review/create(?:/([1-9][0-9]{0,9}))?$~D',$path,$match)) {
+                    $drafts = new Manuscripts($this->requiredReader(), $this->rbac, $operations);
+                    $book=(int)($match[1] ?? 0);
+                    if ($method==='GET') $this->respond(200,'success',$drafts->options($this->user,$book));
+                    if ($method==='POST') $this->operationResult($drafts->create($this->user,$book,$this->body()));
+                }
+                if ($method==='GET' && $path==='/review/categories') {
+                    $this->respond(200,'success',Manuscripts::categories($this->requiredReader(),$this->user));
+                }
+                if (preg_match('~^/review/([1-9][0-9]{0,9})(?:/([1-9][0-9]{0,9}))?$~D', $path, $match)) {
+                    $book = (int) $match[1];
+                    $chapter = (int) ($match[2] ?? 0);
+                    if ($method === 'GET') {
+                        $this->respond(200, 'success', $editorial->detail($this->user, $book, $chapter));
+                    }
+                    if ($method === 'POST') {
+                        $this->operationResult($editorial->submit($this->user, $book, $chapter, $this->body()));
+                    }
+                }
             }
             if ($method === 'GET' && $path === '/audit') {
                 $this->rbac->requirePermission($this->user, 'audit.read');
@@ -128,9 +328,14 @@ final class App
                 fclose($file['handle']);
                 exit;
             }
+            if (preg_match('~^/authors/([1-9][0-9]{0,9})$~D',$path,$match)) {
+                $desk=new AuthorDesk($this->requiredReader(),$this->rbac,$operations);
+                if ($method==='GET') $this->respond(200,'success',$desk->profile($this->user,$match[1],$_GET));
+                if ($method==='POST') $this->operationResult($desk->approve($this->user,$match[1],$this->body()));
+            }
             if ($method === 'GET' && $path === '/authors') {
                 $this->rbac->requirePermission($this->user, 'authors.read');
-                $page = $this->legacy->authors($this->user, ...$this->paginationAndKeyword());
+                $page = $this->legacy->authors($this->user, ...$this->paginationAndKeyword(), filters: $_GET);
                 $page['statusWriteConfigured'] = $this->authorStatus->configured();
                 $canManage = $this->rbac->allows((int) $this->user['id'], 'authors.status.manage');
                 $manageScope = $canManage ? $this->rbac->resourceValues($this->user, 'authors', 'authors.status.manage') : [];
@@ -163,7 +368,7 @@ final class App
             }
             if ($method === 'GET' && $path === '/books') {
                 $this->rbac->requirePermission($this->user, 'books.read');
-                $page = $this->legacy->books($this->user, ...$this->paginationAndKeyword());
+                $page = $this->legacy->books($this->user, ...$this->paginationAndKeyword(), filters: $_GET);
                 $canManage = $this->rbac->allows((int) $this->user['id'], BookDisplay::PERMISSION);
                 $page['displayWriteConfigured'] = $canManage && $this->bookDisplay->configured();
                 $readScope = $page['displayWriteConfigured'] ? $this->rbac->resourceScope($this->user, 'books', 'books.read') : null;
@@ -174,7 +379,8 @@ final class App
                     $allowedBy = static fn (?array $scope): bool => $scope === null
                         || in_array($id, $scope['ids'], true) || in_array($owner, $scope['bookOwners'], true);
                     $row['displayManageable'] = $page['displayWriteConfigured'] && (string) (int) $id === $id && (int) $id > 0
-                        && $allowedBy($readScope) && $allowedBy($manageScope);
+                        && $allowedBy($readScope) && $allowedBy($manageScope)
+                        && (!isset($this->user['_legacy']) || $this->user['_legacy']['founder'] || (string) ($row['ucode'] ?? '') === $this->user['legacyUcode']);
                 }
                 unset($row);
                 $this->respond(200, 'success', $page);
@@ -202,7 +408,7 @@ final class App
             if ($method === 'GET' && preg_match('/\A\/books\/([1-9][0-9]{0,19})\/chapters\z/D', $path, $match)) {
                 $this->rbac->requirePermission($this->user, 'books.read');
                 $this->rbac->requirePermission($this->user, 'chapters.read');
-                $this->respond(200, 'success', $this->legacy->chapters($this->user, $match[1], ...$this->paginationAndKeyword()));
+                $this->respond(200, 'success', $this->legacy->chapters($this->user, $match[1], ...$this->paginationAndKeyword(), status: $_GET['status'] ?? ''));
             }
             if ($method === 'GET' && preg_match('/\A\/books\/([1-9][0-9]{0,19})\/chapters\/([1-9][0-9]{0,19})\/review-preview\z/D', $path, $match)) {
                 $this->rbac->requirePermission($this->user, 'books.read');
@@ -220,7 +426,22 @@ final class App
             }
             if ($method === 'GET' && preg_match('/\A\/accounts\/([1-9][0-9]*)\/permissions\z/D', $path, $match)) {
                 $this->rbac->requirePermission($this->user, 'accounts.read');
-                $this->respond(200, 'success', $this->accounts->effectivePermissions($this->actor(), (int) $match[1]));
+                $info = $this->accounts->effectivePermissions($this->actor(), (int) $match[1]);
+                $info['legacy'] = $this->identity->describe((int) $match[1], $info['permissions']);
+                if ($info['legacy']) {
+                    $info['permissions'] = $info['legacy']['permissions'];
+                }
+                $this->respond(200, 'success', $info);
+            }
+            if ($method === 'POST' && preg_match('/\A\/accounts\/(0|[1-9][0-9]{0,17})\/legacy-preview\z/D', $path, $match)) {
+                $this->rbac->requirePermission($this->user, 'accounts.manage');
+                $preview = $this->identity->preview($this->actor(), (int)$match[1], $this->body(), $this->rbac);
+                unset($preview['created']);
+                $this->respond(200, 'success', $preview);
+            }
+            if ($method === 'POST' && preg_match('/\A\/accounts\/([1-9][0-9]*)\/legacy\z/D', $path, $match)) {
+                $this->rbac->requirePermission($this->user, 'accounts.manage');
+                $this->respond(200, '绑定状态已更新。', $this->identity->change($this->actor(), (int) $match[1], $this->body(), $this->rbac));
             }
             if ($method === 'PUT' && preg_match('/\A\/accounts\/([1-9][0-9]*)\z/D', $path, $match)) {
                 $this->rbac->requirePermission($this->user, 'accounts.manage');
@@ -244,6 +465,7 @@ final class App
                 foreach ($roles as &$role) {
                     $role['permissions'] = $byRole[(int) $role['id']] ?? [];
                     $role['scopes'] = $this->rbac->scopeValuesForRole((int) $role['id']);
+                    $role['linkedMode'] = $this->rbac->linkedMode((int) $role['id']);
                 }
                 unset($role);
                 $this->respond(200, 'success', ['roles' => $roles, 'permissions' => $permissions]);
@@ -273,12 +495,12 @@ final class App
                         'source' => 'admin_v2', 'result' => 'denied', 'description' => '管理员尝试访问无权使用的管理功能。',
                     ]);
                 } catch (Throwable $auditError) {
-                    error_log('admin-v2 audit write failed for denied request: ' . $auditError->getMessage());
+                    error_log('admin-v2 denied audit unavailable: ' . get_class($auditError) . ' ' . $requestId);
                 }
             }
             $this->respond($e->status, $e->getMessage(), null);
         } catch (Throwable $e) {
-            error_log('admin-v2 request failed: ' . get_class($e) . ': ' . $e->getMessage());
+            error_log('admin-v2 request failed: ' . get_class($e) . ' ' . $e->getCode() . ' ' . $requestId);
             $this->respond(500, '后台服务暂时不可用，请稍后重试。', null);
         }
     }
@@ -295,7 +517,7 @@ final class App
         }
         header('Access-Control-Allow-Origin: ' . $origin);
         header('Vary: Origin');
-        header('Access-Control-Allow-Headers: Authorization, Content-Type, X-Request-ID');
+        header('Access-Control-Allow-Headers: Authorization, Content-Type, X-Request-ID, X-Console-Area');
         header('Access-Control-Allow-Methods: GET, POST, PUT, OPTIONS');
         header('Access-Control-Max-Age: 600');
     }
@@ -306,7 +528,10 @@ final class App
         if ($length > 65536) {
             throw new HttpException(413, '请求内容超过允许大小。');
         }
-        $raw = file_get_contents('php://input') ?: '';
+        $raw = file_get_contents('php://input', false, null, 0, 65537) ?: '';
+        if (strlen($raw) > 65536) {
+            throw new HttpException(413, '请求内容超过允许大小。');
+        }
         if ($raw === '') {
             return [];
         }
@@ -332,6 +557,9 @@ final class App
     private function dashboard(): array
     {
         $data = ['authors' => null, 'books' => null, 'auditsToday' => null, 'auditIntegrity' => 'read-only'];
+        if ($this->rbac->allows((int)$this->user['id'],'system.read')) {
+            $data['attention'] = SystemDesk::attention($this->db);
+        }
         if ($this->rbac->allows((int) $this->user['id'], 'authors.read')) {
             $authors = $this->legacy->authors($this->user, 1, 1, '');
             $data['authors'] = $authors['connected'] ? $authors['total'] : null;
@@ -341,12 +569,15 @@ final class App
             $data['books'] = $books['connected'] ? $books['total'] : null;
         }
         if ($this->rbac->allows((int) $this->user['id'], 'audit.read')) {
-            $channelCondition = $this->rbac->isSuperAdmin((int) $this->user['id'])
-                ? ' AND channel_class IN (0, 1, 2)'
-                : ' AND channel_class = 0';
-            $data['auditsToday'] = (int) $this->db->query(
-                'SELECT COUNT(*) FROM ay_v2_audit_events WHERE occurred_at >= UTC_DATE()' . $channelCondition
-            )->fetchColumn();
+            $params = [];
+            try {
+                $scope = (new AuditView($this->rbac,$this->legacyDb,$this->user))->where($params);
+                $data['auditsToday'] = (int) ConsoleOperation::query($this->db,
+                    'SELECT COUNT(*) FROM ay_v2_audit_events WHERE occurred_at >= DATE(UTC_TIMESTAMP() + INTERVAL 8 HOUR) - INTERVAL 8 HOUR AND ' . $scope,
+                    $params)->fetchColumn();
+            } catch (HttpException $e) {
+                if ($e->status !== 422) throw $e;
+            }
         }
         return $data;
     }
@@ -354,7 +585,8 @@ final class App
     private function auditPage(): array
     {
         foreach (['actor' => 100, 'role' => 64, 'book' => 100, 'chapter' => 19, 'author' => 100,
-            'action' => 100, 'source' => 100, 'result' => 100, 'from' => 64, 'to' => 64, 'q' => 100] as $key => $length) {
+            'action' => 100, 'source' => 100, 'result' => 100, 'from' => 64, 'to' => 64, 'q' => 100,
+            'request' => 32, 'operation' => 32] as $key => $length) {
             $value = $_GET[$key] ?? '';
             if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $length) {
                 throw new HttpException(422, '审计筛选值无效。');
@@ -369,11 +601,20 @@ final class App
             throw new HttpException(422, '开始时间不能晚于结束时间。');
         }
         $conditions = ['occurred_at >= :from_at', 'occurred_at <= :to_at'];
-        $isSuperAdmin = $this->rbac->isSuperAdmin((int) $this->user['id']);
-        if (!$isSuperAdmin) {
-            $conditions[] = 'channel_class = 0';
-        }
         $params = ['from_at' => $from->format('Y-m-d H:i:s.u'), 'to_at' => $to->format('Y-m-d H:i:s.u')];
+        $view = new AuditView($this->rbac,$this->legacyDb,$this->user);
+        $conditions[] = $view->where($params,trim($_GET['book'] ?? ''));
+        if (trim($_GET['request'] ?? '') !== '') {
+            $conditions[] = 'request_id=:req';
+            $params['req'] = trim($_GET['request']);
+        }
+        if (trim($_GET['operation'] ?? '') !== '') {
+            if (!$view->fields || !preg_match('/^[a-f0-9]{32}$/D',trim($_GET['operation']))) {
+                throw new HttpException(422,'需摘要权限及完整操作号。');
+            }
+            $conditions[] = 'operation_key=:operation';
+            $params['operation'] = trim($_GET['operation']);
+        }
         $filters = [
             'actor' => ['actor_id', 'actor_label'],
             'book' => ['book_id', 'book_label'],
@@ -385,9 +626,11 @@ final class App
                 if (ctype_digit($value)) {
                     $conditions[] = $idColumn . ' = :' . $key;
                     $params[$key] = $value;
-                } else {
+                } elseif ($view->super) {
                     $conditions[] = $labelColumn . ' LIKE :' . $key . " ESCAPE '!'";
                     $params[$key] = self::prefixPattern($value);
+                } else {
+                    throw new HttpException(422,'脱敏审计仅支持按编号搜索人员和作品。');
                 }
             }
         }
@@ -413,21 +656,17 @@ final class App
         }
         $keyword = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 100, 'UTF-8');
         if ($keyword !== '') {
+            if (!$view->super) throw new HttpException(422,'脱敏审计不支持按名称筛选。');
             $conditions[] = "(object_label LIKE :q1 ESCAPE '!' OR book_label LIKE :q2 ESCAPE '!' OR author_label LIKE :q3 ESCAPE '!')";
             $params['q1'] = self::prefixPattern($keyword);
             $params['q2'] = self::prefixPattern($keyword);
             $params['q3'] = self::prefixPattern($keyword);
         }
         $where = implode(' AND ', $conditions);
-        // Enumerating every class lets the broad count use the covering index.
-        $countWhere = $isSuperAdmin ? $where . ' AND channel_class IN (0, 1, 2)' : $where;
-        $count = $this->db->prepare('SELECT COUNT(*) FROM ay_v2_audit_events WHERE ' . $countWhere);
+        $count = $this->db->prepare('SELECT COUNT(*) FROM ay_v2_audit_events WHERE ' . $where);
         $count->execute($params);
         $total = (int) $count->fetchColumn();
-        $sql = 'SELECT id, event_id, occurred_at, actor_type, actor_id, actor_label, actor_roles, action,
-                       object_type, object_id, object_label, author_id, author_label, book_id, book_label,
-                       source, result, description, before_json, after_json, detail_json, ip_address, user_agent, request_id
-                FROM ay_v2_audit_events WHERE ' . $where . ' ORDER BY occurred_at DESC, id DESC LIMIT :limit OFFSET :offset';
+        $sql = 'SELECT '.$view->columns().' FROM ay_v2_audit_events WHERE ' . $where . ' ORDER BY occurred_at DESC, id DESC LIMIT :limit OFFSET :offset';
         $query = $this->db->prepare($sql);
         foreach ($params as $key => $value) {
             $query->bindValue(':' . $key, $value, PDO::PARAM_STR);
@@ -438,13 +677,12 @@ final class App
         $records = $query->fetchAll();
         foreach ($records as &$record) {
             $record['occurred_at'] = $this->isoTime((string) $record['occurred_at']);
-            foreach (['actor_roles', 'before_json', 'after_json', 'detail_json'] as $field) {
-                $record[$field] = json_decode((string) $record[$field], true) ?? [];
-            }
+            $record = $view->project($record);
         }
         unset($record);
         return [
             'records' => $records, 'current' => $current, 'size' => $size, 'total' => $total,
+            'site' => $view->site, 'fields' => $view->fields,
             'from' => $this->isoTime($from->format('Y-m-d H:i:s.u')),
             'to' => $this->isoTime($to->format('Y-m-d H:i:s.u')),
         ];
@@ -680,6 +918,40 @@ final class App
         if ($this->rbac->allows($userId, 'books.read')) {
             $actions = $this->rbac->allows($userId, BookDisplay::PERMISSION) ? [BookDisplay::PERMISSION] : [];
             $add('/admin/books', 'AdminBooks', '/admin/books', '作品管理', 'ri:book-2-line', 'books.read', $actions);
+            if ($this->rbac->allows($userId, 'chapters.read') || $this->rbac->allows($userId, 'books.review')) {
+                $add('/admin/review', 'AdminReview', '/admin/review', '审稿工作台', 'ri:edit-box-line', 'books.read');
+            }
+        }
+        if ($this->rbac->allows($userId, 'club.read')) {
+            $add('/admin/club', 'AdminClub', '/admin/club', '书友圈', 'ri:discuss-line', 'club.read');
+        }
+        if ($this->rbac->allows($userId, 'comments.read') && $this->rbac->allows($userId, 'books.read')) {
+            $add('/admin/comments', 'AdminComments', '/admin/comments', '评论与段评举报', 'ri:chat-quote-line', 'comments.read');
+        }
+        if ($this->rbac->allows($userId, 'members.read')) {
+            $add('/admin/members', 'AdminMembers', '/admin/members', '普通会员', 'ri:group-line', 'members.read');
+        }
+        if ($this->rbac->allows($userId, 'orders.read') || $this->rbac->allows($userId,'withdrawals.read')) {
+            $add('/admin/orders', 'AdminOrders', '/admin/orders', '充值与提现', 'ri:receipt-line', 'orders.read');
+        }
+        if ($this->rbac->allows($userId, 'books.read')) {
+            foreach ([['contracts','AdminContracts','作品签约','ri:file-text-line'],
+                ['channels','AdminChannels','渠道授权','ri:share-box-line'],
+                ['royalties','AdminRoyalties','稿费结算','ri:money-cny-box-line']] as [$slug,$key,$title,$icon]) {
+                if ($this->rbac->allows($userId, $slug.'.read')) {
+                    $add('/admin/'.$slug, $key, '/admin/'.$slug, $title, $icon, $slug.'.read');
+                }
+            }
+        }
+        if ($this->legacyDb && $this->user) {
+            $catalog = new Catalog($this->legacyDb,$this->rbac,new ConsoleOperation($this->db,$this->rbac,$this->audit));
+            $groups = array_column($catalog->resources($this->user),'group');
+            foreach ([['website','AdminWebsite','网站与搜索','ri:global-line',['site']],
+                ['catalog','AdminCatalog','栏目与内容','ri:folder-2-line',['catalog','schema']],
+                ['assets','AdminAssets','运营资源','ri:stack-line',['assets','orders','system']],
+                ['releases','AdminReleases','App 版本','ri:smartphone-line',['app']]] as [$slug,$key,$title,$icon,$types]) {
+                if (array_intersect($types,$groups)) $add('/admin/'.$slug,$key,'/admin/'.$slug,$title,$icon,$types[0].'.read');
+            }
         }
         if ($this->rbac->isSuperAdmin($userId) && $this->rbac->allows($userId, 'accounts.read')) {
             $add('/admin/accounts', 'AdminAccounts', '/admin/accounts', '后台账号管理', 'ri:admin-line', 'accounts.read', ['accounts.manage']);
@@ -696,7 +968,24 @@ final class App
         if ($this->rbac->allows($userId, 'audit.archive.read')) {
             $add('/admin/archives', 'AdminArchives', '/admin/archives', '历史审计归档', 'ri:archive-line', 'audit.archive.read');
         }
+        if ($this->rbac->allows($userId,'system.read')) {
+            $add('/admin/system','AdminSystem','/admin/system','运行与复核','ri:heart-pulse-line','system.read');
+        }
+        if ($this->rbac->allows($userId,'media.read')) {
+            $add('/admin/media','AdminMedia','/admin/media','图片素材','ri:image-line','media.read');
+        }
         return $menus;
+    }
+
+    private function requiredReader(): PDO
+    {
+        return $this->legacyDb ?? throw new HttpException(503, '请配置旧站业务只读连接。');
+    }
+
+    private function operationResult(array $result): never
+    {
+        $ok = $result['state'] === 'success';
+        $this->respond($ok ? 200 : 202, $ok ? '已提交。' : '结果待复核，请勿重复提交。', $result);
     }
 
     private function actor(): array

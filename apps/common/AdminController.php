@@ -127,6 +127,7 @@ class AdminController extends Controller
         $public_path = array(
             '/admin/Index/index', // 登录页
             '/admin/Index/home', // 主页
+            '/admin/Index/enterV2', // 仍需原站登录、表单校验及同源一次性交接
             '/admin/Index/loginOut', // 退出登录
             '/admin/Index/ucenter', // 用户中心
             '/admin/Index/area', // 区域选择
