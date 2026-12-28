@@ -31,7 +31,7 @@ final class BookPlacement
 
     public static function assign(PDO $db,array $user,array $row,mixed $code): array
     {
-        if (!self::enabled('assign') || empty($user['_legacy']['founder'])) throw new HttpException(403,'当前身份不可转派责编。');
+        if (!self::enabled('assign') || !LegacyIdentity::fullAccess($user['_legacy'] ?? null)) throw new HttpException(403,'当前身份不可转派责编。');
         if (!is_int($code) || $code===(int)$row['ucode'] || !in_array($code,array_column(self::editors($db,$row['acode']),'code'),true)) {
             throw new HttpException(422,'请选择同区域内有权接管作品的其他责编。');
         }

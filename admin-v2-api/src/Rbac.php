@@ -20,7 +20,7 @@ final class Rbac
             if (!$p) return [];
             // A legacy role name must never equal the reserved V2 super-admin marker.
             $codes = array_map(static fn(string $role): string => 'legacy:'.$role, $p['roles']);
-            if ($p['founder']) array_unshift($codes, 'super_admin');
+            if (LegacyIdentity::fullAccess($p)) array_unshift($codes, 'super_admin');
             return array_map(static fn(string $code): array => ['code'=>$code], $codes);
         }
         $statement = $this->db->prepare(
@@ -58,7 +58,7 @@ final class Rbac
 
     public function isSuperAdmin(int $userId): bool
     {
-        if ($this->identity?->unified) return $this->identity->context($userId)['founder'] ?? false;
+        if ($this->identity?->unified) return LegacyIdentity::fullAccess($this->identity->context($userId));
         foreach ($this->rolesFor($userId) as $role) {
             if ($role['code'] === 'super_admin') {
                 return true;

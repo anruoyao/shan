@@ -29,7 +29,7 @@ if ($contractType === 'apply') {
             <?php elseif($contractType==='missing'):?>
             <div class="layui-text" style="margin:12px 0 18px;color:#777">这里只列出合同快照中仍有“请人工填写”内容的历史签约。作者后来补充的资料不会自动覆盖已生成合同；请核实后补填并重新生成。</div>
             <?php else:?>
-            <div class="layui-text" style="margin:12px 0 18px;color:#777">当前及历史签约记录。只有总管理员（ucode 10001）可以将有效合同设为“已取消”。</div>
+            <div class="layui-text" style="margin:12px 0 18px;color:#777">当前及历史签约记录。只有总编或内置管理员可以将有效合同设为“已取消”。</div>
             <?php endif;?>
 
             <form class="book-contract-search" method="get" action="admin.php">

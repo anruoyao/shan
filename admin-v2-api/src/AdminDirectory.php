@@ -50,7 +50,7 @@ final class AdminDirectory
         }
         $labels = array_column($this->rbac->availablePermissions(),'label','code');
         $permissions = LegacyIdentity::effective($policy,array_keys($labels));
-        return ['name'=>$policy['name'],'roles'=>$policy['roles'],'areas'=>$policy['areas'],'founder'=>$policy['founder'],
+        return ['name'=>$policy['name'],'roles'=>$policy['roles'],'areas'=>$policy['areas'],'founder'=>$policy['founder'],'chief'=>$policy['chief'],
             'actions'=>array_map(static fn(string $p): array => ['code'=>$p,'label'=>$labels[$p]], $permissions)];
     }
 }

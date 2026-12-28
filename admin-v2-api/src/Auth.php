@@ -243,7 +243,7 @@ final class Auth
             ['/Model/index','schema.read','模型管理','结构调整须由运维先做备份和兼容性核查'],
             ['/Site/server','system.read','服务器信息','运行环境核对；配置缓存不在 V2 页面缓存清理范围内'],
         ] as [$path,$grant,$title,$note]) {
-            if (($who['founder'] || isset($who['levels'][$path])) && in_array($grant,$permissions,true)) {
+            if ((LegacyIdentity::fullAccess($who) || isset($who['levels'][$path])) && in_array($grant,$permissions,true)) {
                 $result[]=compact('path','title','note');
             }
         }

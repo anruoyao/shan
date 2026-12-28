@@ -60,7 +60,7 @@
 	            </table>
 	            {/foreach}
 	            
-	            {if(session('ucode')==10001 && [$messages])}
+	            {if(sh_admin_has_full_access() && [$messages])}
 			     	<a href="{url./admin/Message/clear}"  onclick='return confirm("您确定要清空么？")' class="layui-btn layui-btn-sm">清空记录</a>
 			    {/if}
 			    

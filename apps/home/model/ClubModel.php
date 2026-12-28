@@ -10,6 +10,7 @@ use PDOStatement;
 use Throwable;
 
 require_once dirname(__DIR__, 3) . '/include/public-profile.fun.php';
+require_once dirname(__DIR__, 3) . '/include/editorial-access.php';
 
 /** 书友圈读写规则；调用方先校验可信会话、开关、角色权限和 CSRF。 */
 final class ClubModel
@@ -123,20 +124,21 @@ final class ClubModel
 
     public function adminHasModerationPermission(int $id, int $ucode): bool
     {
-        if ($id === 1) {
+        if (\ShanEditorialAccess::isFounder((string)$id, (string)$ucode)) {
             return $this->adminActive($id, $ucode);
         }
-        if ($id < 1 || $ucode < 1) {
+        if ($id <= 1 || $ucode < 1 || $ucode === 10001) {
             return false;
         }
         // Match the current admin role relation on the primary, not session levels or a read replica.
         return $this->one(
             'SELECT 1 FROM ay_user u'
             . ' JOIN ay_user_role ur ON ur.ucode=u.ucode JOIN ay_role r ON r.rcode=ur.rcode'
-            . ' JOIN ay_role_level l ON l.rcode=r.rcode'
-            . ' WHERE u.id=? AND u.ucode=? AND u.status=1 AND l.level=?'
-            . ' AND CAST(l.level AS BINARY)=CAST(? AS BINARY) LIMIT 1',
-            [$id, (string) $ucode, self::MODERATION_LEVEL, self::MODERATION_LEVEL],
+            . ' LEFT JOIN ay_role_level l ON l.rcode=r.rcode'
+            . ' WHERE u.id=? AND u.ucode=? AND u.status=1'
+            . ' AND ((BINARY ur.rcode=? AND BINARY r.rcode=?) OR (l.level=? AND BINARY l.level=?)) LIMIT 1',
+            [$id, (string) $ucode, \ShanEditorialAccess::CHIEF_ROLE, \ShanEditorialAccess::CHIEF_ROLE,
+                self::MODERATION_LEVEL, self::MODERATION_LEVEL],
         ) !== null;
     }
 

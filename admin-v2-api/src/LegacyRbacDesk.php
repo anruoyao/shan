@@ -5,9 +5,10 @@ namespace Shan\AdminV2;
 
 use Closure;
 use PDO;
+use ShanEditorialAccess as EditorialAccess;
 
 /**
- * Founder-only editor for the authoritative old administrator directory.
+ * Editor for the authoritative old administrator directory.
  *
  * The old ACL tables are MyISAM on the live site. Every write is therefore
  * serialized with a short explicit table lock and registered in the V2
@@ -67,6 +68,8 @@ final class LegacyRbacDesk
             }
         }
         unset($menu);
+        $menus[] = ['mcode'=>'author-message','pcode'=>'0','name'=>'作者联络','url'=>'','status'=>1,
+            'actions'=>[['label'=>'给作者发送站内信','level'=>EditorialAccess::MESSAGE_LEVEL]]];
         return $menus;
     }
 
@@ -88,7 +91,7 @@ final class LegacyRbacDesk
 
     public function createAccount(array $actor, array $input): array
     {
-        $this->founder($actor);
+        $this->requireDirectoryAdmin($actor);
         self::only($input, ['username','realname','password','status','roles','operationId','confirm']);
         $username = self::text($input['username'] ?? null, 1, 30, '管理员账号');
         if (!preg_match('/\A[\x{4e00}-\x{9fa5}\w.@-]+\z/u', $username)) {
@@ -125,7 +128,7 @@ final class LegacyRbacDesk
 
     public function updateAccount(array $actor, string $id, array $input): array
     {
-        $this->founder($actor);
+        $this->requireDirectoryAdmin($actor);
         self::only($input, ['realname','status','roles','version','operationId','confirm']);
         $before = $this->account($id);
         if ((string) ($actor['_legacy']['id'] ?? '') === $id || $id === '1' || (string) ($before['ucode'] ?? '') === '10001') {
@@ -157,7 +160,7 @@ final class LegacyRbacDesk
 
     public function createRole(array $actor, array $input): array
     {
-        $this->founder($actor);
+        $this->requireDirectoryAdmin($actor);
         self::only($input, ['name','description','areas','levels','operationId','confirm']);
         $name = self::text($input['name'] ?? null, 1, 30, '角色名称');
         $description = self::text($input['description'] ?? '', 0, 50, '角色说明');
@@ -169,7 +172,8 @@ final class LegacyRbacDesk
                 return $this->locked($writer, $current, ['ay_role','ay_role_area','ay_role_level'], ['ay_user','ay_area','ay_menu','ay_menu_action','ay_type'], function () use ($writer, $current, $name, $description, $areas, $levels): array {
                     $this->assertKnownAreas($writer, $areas);
                     self::assertKnownLevels($writer, $levels, []);
-                    $rcode = self::nextCode($writer, 'ay_role', 'rcode', 'R', 100);
+                    // The system role code must never be reassigned to a new custom role.
+                    $rcode = self::nextCode($writer, 'ay_role', 'rcode', 'R', (int) substr(EditorialAccess::CHIEF_ROLE, 1));
                     ConsoleOperation::query($writer, 'INSERT INTO ay_role (rcode,name,description,create_user,update_user,create_time,update_time) VALUES (?,?,?,?,?,NOW(),NOW())',
                         [$rcode,$name,$description,self::actorName($current),self::actorName($current)]);
                     $id = (int) $writer->lastInsertId();
@@ -182,7 +186,7 @@ final class LegacyRbacDesk
 
     public function updateRole(array $actor, string $rcode, array $input): array
     {
-        $this->founder($actor);
+        $this->requireDirectoryAdmin($actor);
         $rcode = self::roleCode($rcode);
         self::only($input, ['name','description','areas','levels','version','operationId','confirm']);
         $before = $this->role($rcode);
@@ -212,12 +216,11 @@ final class LegacyRbacDesk
             });
     }
 
-    private function founder(array $actor): void
+    private function requireDirectoryAdmin(array $actor): void
     {
         if (!$this->identity->unified) throw new HttpException(403, '旧账号统一登录未启用。');
-        $policy = $this->identity->context((int) ($actor['id'] ?? 0));
-        if (!(bool) ($policy['founder'] ?? false) || !$this->rbac->isSuperAdmin((int) ($actor['id'] ?? 0))) {
-            throw new HttpException(403, '只有原后台内置总管理员可以维护管理员权限。');
+        if (!$this->rbac->isSuperAdmin((int) ($actor['id'] ?? 0))) {
+            throw new HttpException(403, '只有总编或内置管理员可以维护管理员权限。');
         }
     }
 
@@ -309,6 +312,7 @@ final class LegacyRbacDesk
 
     private function locked(PDO $db, array $actor, array $writes, array $reads, Closure $callback): array
     {
+        $reads = array_diff(array_unique([...$reads, 'ay_user','ay_user_role','ay_role']), $writes);
         $names = implode(',', [...array_map(static fn(string $t): string => "$t WRITE", $writes),
             ...array_map(static fn(string $t): string => "$t READ", $reads)]);
         $db->exec('SET SESSION lock_wait_timeout=3');
@@ -316,11 +320,16 @@ final class LegacyRbacDesk
         try {
             // The actor could have waited for a lock after the central token check.
             $policy = $actor['_legacy'] ?? [];
-            $founder = $db->query("SELECT ucode,status,create_time,login_count FROM ay_user WHERE id=1")->fetch();
-            if (!($policy['founder'] ?? false) || !$founder || (string)$founder['ucode'] !== '10001'
-                || (int)$founder['status'] !== 1 || (string)$founder['create_time'] !== $policy['created']
-                || (int)$founder['login_count'] !== $policy['count']) {
+            $row = ConsoleOperation::query($db, 'SELECT ucode,status,create_time,login_count FROM ay_user WHERE id=?', [$policy['id'] ?? 0])->fetch();
+            if (!LegacyIdentity::fullAccess($policy) || !$row || (string)$row['ucode'] !== $policy['code']
+                || (int)$row['status'] !== 1 || (string)$row['create_time'] !== $policy['created']
+                || (int)$row['login_count'] !== $policy['count']) {
                 throw new HttpException(403, '总管理员身份已改变，请重新登录。');
+            }
+            if (!$policy['founder'] && !ConsoleOperation::query($db, 'SELECT 1 FROM ay_user_role JOIN ay_role ON ay_role.rcode=ay_user_role.rcode
+                WHERE ay_user_role.ucode=? AND BINARY ay_user_role.rcode=? AND BINARY ay_role.rcode=? LIMIT 1',
+                [$policy['code'], EditorialAccess::CHIEF_ROLE, EditorialAccess::CHIEF_ROLE])->fetchColumn()) {
+                throw new HttpException(403, '总编角色已撤销，请刷新权限。');
             }
             return $callback();
         } finally {

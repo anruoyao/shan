@@ -15,14 +15,14 @@ final class AdCreative
     {
         $p=$actor['_legacy'] ?? null;
         if (!$p || !Op::ready('CATALOG') || getenv('ADMIN_V2_AD_CREATIVE_ENABLED')!=='1'
-            || (!$p['founder'] && !isset($p['levels']['/Ad/index']))) return [];
+            || (!LegacyIdentity::fullAccess($p) && !isset($p['levels']['/Ad/index']))) return [];
         foreach (['assets.read','assets.creative','media.read'] as $grant) {
             if (!$this->rbac->allows((int)$actor['id'],$grant)) return [];
         }
         $items=[];
         foreach (['add','edit','del'] as $name) {
             if ($name==='del' && !$this->rbac->allows((int)$actor['id'],'assets.delete')) continue;
-            if ($p['founder'] || isset($p['levels']['/Ad/'.$name])) $items[]=$name;
+            if (LegacyIdentity::fullAccess($p) || isset($p['levels']['/Ad/'.$name])) $items[]=$name;
         }
         return $items;
     }

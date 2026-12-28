@@ -32,7 +32,7 @@ final class BookAccess
     public static function constrainAuthor(array $user): bool
     {
         $p = $user['_legacy'] ?? null;
-        return $p && (!$p['founder'] || isset($p['selectedArea']));
+        return $p && (!LegacyIdentity::fullAccess($p) || isset($p['selectedArea']));
     }
 
     /** Also used with named parameters and legacy compare-and-set statements.
@@ -52,7 +52,7 @@ final class BookAccess
             }
         }
         $sql = $prefix . "acode IN ('" . implode("','", $p['areas']) . "')";
-        if (!$p['founder']) {
+        if (!LegacyIdentity::fullAccess($p)) {
             $sql .= ' AND ' . $prefix . 'ucode IN (' . $p['code'] . ($write ? ')' : ',0)');
         }
         return '(' . $sql . ')';

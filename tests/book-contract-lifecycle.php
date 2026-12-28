@@ -9,6 +9,11 @@ function author_book_word_totals($uid)
     return array();
 }
 
+function session($key)
+{
+    return null;
+}
+
 function contract_lifecycle_check($condition, $message)
 {
     if (!$condition) {
@@ -188,6 +193,7 @@ try {
 
     require dirname(__DIR__) . '/include/member/include/book-contract.fun.php';
     require dirname(__DIR__) . '/core/basic/Controller.php';
+    require dirname(__DIR__) . '/apps/common/function.php';
     require dirname(__DIR__) . '/apps/admin/controller/system/BookContractController.php';
     $dsql = new ContractLifecycleFixtureDb();
 

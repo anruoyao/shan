@@ -173,7 +173,7 @@ final class Editorial
                     $row['topicWarning']='专题索引与作品记录不一致或清单过大，请在旧站核对。';
                 }
             }
-            if (!empty($user['_legacy']['founder']) && BookPlacement::enabled('assign') && $this->can($user,$book,'books.assign')) {
+            if (LegacyIdentity::fullAccess($user['_legacy'] ?? null) && BookPlacement::enabled('assign') && $this->can($user,$book,'books.assign')) {
                 $row['editors']=BookPlacement::editors($this->reader,$row['acode']);
             }
             $row['cover']=LegacyReadModel::coverPath($row['ico']);

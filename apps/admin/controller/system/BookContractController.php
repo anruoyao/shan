@@ -39,6 +39,7 @@ class BookContractController extends Controller
         $titleFilter = $keyword !== '' ? " AND c.title LIKE '%$keywordSql%'" : '';
         $csrf = $this->csrfToken();
         $formcheck = (string) session('formcheck');
+        $fullEditor = sh_admin_has_full_access();
 
         if (isset($_GET['download'])) {
             $contractId = isset($_GET['contract_id']) ? (int) $_GET['contract_id'] : 0;
@@ -60,13 +61,13 @@ class BookContractController extends Controller
             $bookId = (int) post('book_id', 'int');
             $auditRecord = $contractId > 0 ? $this->getRecord($contractId) : array();
             if ($action === 'start') {
-                $result = book_contract_start($bookId, 'editor', $ucode);
+                $result = book_contract_start($bookId, 'editor', $ucode, $fullEditor);
             } elseif ($action === 'approve') {
-                $result = book_contract_agree($contractId, 'editor', $ucode);
+                $result = book_contract_agree($contractId, 'editor', $ucode, $fullEditor);
             } elseif ($action === 'reject') {
-                $result = book_contract_reject($contractId, 'editor', $ucode);
+                $result = book_contract_reject($contractId, 'editor', $ucode, $fullEditor);
             } elseif ($action === 'cancel') {
-                $result = book_contract_cancel($contractId, $ucode);
+                $result = book_contract_cancel($contractId, $ucode, $fullEditor);
             } elseif ($action === 'manual') {
                 $record = $auditRecord;
                 if (!$record || (string) $record['source'] !== 'legacy' || !$this->canAccess($record, $ucode)) {
@@ -136,7 +137,7 @@ class BookContractController extends Controller
 
         $page = max(1, (int) (isset($_GET['page']) ? $_GET['page'] : 1));
         $pageSize = 50;
-        $scope = $ucode === 10001 ? '' : " AND (c.ucode=$ucode OR c.ucode=0)";
+        $scope = $fullEditor ? '' : " AND (c.ucode=$ucode OR c.ucode=0)";
         if ($type === 'unsigned') {
             $where = "c.status=1 AND c.uid>4 $scope AND NOT EXISTS (SELECT 1 FROM ay_book_contract bc WHERE bc.book_id=c.id AND bc.status IN ('pending_editor','pending_author','signed')) $titleFilter";
             $countRow = $dsql->one("select count(*) as total from ay_content c where $where", 1);
@@ -180,7 +181,7 @@ class BookContractController extends Controller
         $this->assign('contract_pager', $this->pager($type, $page, (int) ceil($total / $pageSize), $keyword));
         $this->assign('contract_total', $total);
         $this->assign('contract_csrf', htmlspecialchars($csrf, ENT_QUOTES, 'UTF-8'));
-        $this->assign('contract_admin', $ucode === 10001);
+        $this->assign('contract_admin', $fullEditor);
         $this->assign('contract_preview_html', $this->previewHtml(isset($_GET['preview_id']) ? (int) $_GET['preview_id'] : 0, $ucode, $previewDate));
         $this->assign('contract_manual_form', $this->manualForm(isset($_GET['manual_id']) ? (int) $_GET['manual_id'] : 0, $ucode, $csrf, $type, $keyword, $formcheck));
         $this->display('system/bookcontract.html');
@@ -205,7 +206,7 @@ class BookContractController extends Controller
 
     private function canAccess($record, $ucode)
     {
-        return (int) $ucode === 10001
+        return sh_admin_has_full_access()
             || (int) ($record['book_editor'] ?? 0) === (int) $ucode
             || (int) ($record['book_editor'] ?? 0) === 0
             || (int) ($record['editor_ucode'] ?? 0) === (int) $ucode;
@@ -215,7 +216,7 @@ class BookContractController extends Controller
     {
         global $dsql;
         $ucode = (int) $ucode;
-        $scope = $ucode === 10001 ? '' : " AND (c.ucode=$ucode OR c.ucode=0)";
+        $scope = sh_admin_has_full_access() ? '' : " AND (c.ucode=$ucode OR c.ucode=0)";
         $signed = $dsql->one("select count(*) as total from ay_book_contract bc inner join ay_content c on c.id=bc.book_id where bc.status IN ('signed','cancelled') $scope", 1);
         $apply = $dsql->one("select count(*) as total from ay_book_contract bc inner join ay_content c on c.id=bc.book_id where bc.status IN ('pending_editor','pending_author') $scope", 1);
         $unsigned = $dsql->one("select count(*) as total from ay_content c where c.status=1 and c.uid>4 $scope and not exists (select 1 from ay_book_contract bc where bc.book_id=c.id and bc.status IN ('pending_editor','pending_author','signed'))", 1);
@@ -291,7 +292,7 @@ class BookContractController extends Controller
                 if ($status === 'pending_editor') {
                     $actions .= $this->postButton('approve', $contractId, 0, '确认签约', $type, $csrf, 'layui-btn-normal', $keyword, $formcheck);
                     $actions .= $this->postButton('reject', $contractId, 0, '拒绝申请', $type, $csrf, 'layui-btn-danger', $keyword, $formcheck);
-                } elseif ($status === 'signed' && (int) $ucode === 10001) {
+                } elseif ($status === 'signed' && sh_admin_has_full_access()) {
                     $actions .= $this->postButton('cancel', $contractId, 0, '取消签约状态', $type, $csrf, 'layui-btn-danger', $keyword, $formcheck);
                 }
                 if (in_array($status, array('signed', 'cancelled'), true) && !empty($row['contract_file'])) {

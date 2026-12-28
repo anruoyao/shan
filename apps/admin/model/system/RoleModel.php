@@ -89,7 +89,9 @@ class RoleModel extends Model
         $result = parent::table('ay_role')->where("rcode='$rcode'")
             ->autoTime()
             ->update($data);
-        if ($result) {
+        // A permission-only save issued twice in the same second can match an
+        // existing role without changing its metadata. Its grants still need saving.
+        if ($result || $this->checkRole("rcode='$rcode'")) {
             if (is_array($acodes)) {
                 $this->delRoleArea($rcode);
             }
@@ -110,6 +112,7 @@ class RoleModel extends Model
             if ($levels) {
                 $this->addRoleLevel($rcode, $levels);
             }
+            return true;
         }
         return $result;
     }
@@ -166,4 +169,3 @@ class RoleModel extends Model
         return parent::table('ay_user_role')->where("rcode='$rcode'")->update($data);
     }
 }
-

@@ -93,7 +93,7 @@ final class ContractDesk
             'start'=>$row['status']==='unsigned',
             'approve'=>$row['status']==='pending_editor' && $row['author_agreed_at'] && self::fileGate(),
             'reject'=>$row['status']==='pending_editor',
-            'cancel'=>$row['status']==='signed' && $actor['_legacy']['founder'],
+            'cancel'=>$row['status']==='signed' && LegacyIdentity::fullAccess($actor['_legacy']),
             'manual'=>in_array($row['status'],['signed','cancelled'],true) && $row['source']==='legacy' && self::fileGate(),
             'preview'=>in_array($row['status'],['signed','cancelled','pending_author','pending_editor'],true) && self::fileGate(),
             'download'=>in_array($row['status'],['signed','cancelled'],true) && self::fileGate() && $row['contract_file']!=='',
@@ -176,12 +176,13 @@ final class ContractDesk
                         $message,$book,$locked['title']);
                 }
                 $editor=(int)$current['legacyUcode'];
+                $fullEditor=LegacyIdentity::fullAccess($current['_legacy']);
                 $driver=new ContractDriver($pdo);
                 $result=$driver->call(static fn()=>match ($action) {
-                    'start'=>book_contract_start($book,'editor',$editor),
-                    'approve'=>book_contract_agree($contract,'editor',$editor),
-                    'reject'=>book_contract_reject($contract,'editor',$editor),
-                    'cancel'=>book_contract_cancel($contract,$editor),
+                    'start'=>book_contract_start($book,'editor',$editor,$fullEditor),
+                    'approve'=>book_contract_agree($contract,'editor',$editor,$fullEditor),
+                    'reject'=>book_contract_reject($contract,'editor',$editor,$fullEditor),
+                    'cancel'=>book_contract_cancel($contract,$editor,$fullEditor),
                     'manual'=>book_contract_update_legacy_fields($contract,$fields),
                 });
                 if (empty($result['ok'])) {

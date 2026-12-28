@@ -3,6 +3,14 @@
     <ElPageHeader content="作者管理" @back="$router.back()" />
     <div class="mt-2 mb-4 flex flex-wrap items-center justify-between gap-2">
       <p class="record-note">查看作者档案及月度创作。账号启停、作者初审和作品签约分别处理。</p>
+      <ElButton
+        v-if="canMessage"
+        type="primary"
+        plain
+        @click="router.push('/admin/author-messages')"
+      >
+        向全站作者发信
+      </ElButton>
       <ElButton v-if="canManageStatus" :disabled="statusSaving" @click="openRecoveryDialog">
         按编号复核
       </ElButton>
@@ -330,6 +338,7 @@
   const { compact, wide, pager } = useConsoleLayout()
   const userStore = useUserStore()
   const router = useRouter()
+  const canMessage = computed(() => userStore.info.buttons?.includes('authors.message') === true)
   const canReadBooks = computed(
     () =>
       userStore.info.roles?.includes('super_admin') ||
@@ -350,6 +359,10 @@
     composingOnOpen = ref(false)
   function openAuthor(row: V2Author, compose = false) {
     if (!row.ucode) return
+    if (compose && canMessage.value) {
+      void router.push({ path: '/admin/author-messages', query: { author: row.ucode } })
+      return
+    }
     composingOnOpen.value = compose
     inspecting.value = row.ucode
   }

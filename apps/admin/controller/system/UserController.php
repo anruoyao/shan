@@ -155,14 +155,15 @@ class UserController extends Controller
         
         // 单独修改状态
         if (($field = get('field', 'var')) && ! is_null($value = get('value', 'var'))) {
+            if ($field !== 'status' || !in_array((string) $value, ['0', '1'], true)) {
+                error('此入口只接受启用或停用状态。', -1);
+            }
             $before = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
-            if ($this->model->modUser($ucode, "$field='$value',update_user='" . session('username') . "'")) {
+            if ($this->model->modUser($ucode, ['status'=>(int)$value,'update_user'=>escape_string((string) session('username'))])) {
                 require_once ROOT_PATH . '/include/admin-v2-handoff.php';
                 \ShanAdminHandoff::accountChanged((string) $ucode);
                 $after = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_admin_account', $ucode);
-                // 旧入口也可修改其他字段，但不向审计传入原始字段名和值。
-                $statusChanged = strcasecmp($field, 'status') === 0 && $before !== null && $after !== null
-                    && $before['status'] !== $after['status'];
+                $statusChanged = $before !== null && $after !== null && $before['status'] !== $after['status'];
                 \sh_admin_audit_append(\sh_admin_audit_rbac_event(
                     $statusChanged ? 'admin_account.status_changed' : 'admin_account.updated',
                     'legacy_admin_account', $ucode, $before, $after,

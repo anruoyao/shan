@@ -75,7 +75,11 @@
           >
           <template v-if="grants">
             <h3 class="record-title mt-4">{{
-              grants.founder ? '内置总管理员 · 有效权限' : 'V2 有效权限'
+              grants.founder
+                ? '内置总管理员 · 有效权限'
+                : grants.chief
+                  ? '总编 · 有效权限'
+                  : 'V2 有效权限'
             }}</h3>
             <p class="record-note"
               >管辖区域：{{ grants.areas.join('、') }} · {{ grants.actions.length }} 项权限</p
@@ -133,7 +137,7 @@
           ></ElFormItem
         >
         <ElAlert v-if="editing?.id === 1" type="warning" :closable="false"
-          >内置总编不可通过新后台修改，避免把自己锁出系统。</ElAlert
+          >内置管理员不可通过新后台修改，避免把恢复账号锁出系统。</ElAlert
         >
       </ElForm>
       <template #footer
@@ -183,7 +187,12 @@
     version: string
   }
   type Meta = { writeEnabled: boolean; roles: Role[] }
-  type Grants = { founder: boolean; areas: string[]; actions: { code: string; label: string }[] }
+  type Grants = {
+    founder: boolean
+    chief?: boolean
+    areas: string[]
+    actions: { code: string; label: string }[]
+  }
   const { result, loading, failure, load } = useConsoleQuery<
     V2Page<Operator> & { writeEnabled: boolean }
   >()

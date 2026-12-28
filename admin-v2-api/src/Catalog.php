@@ -33,7 +33,7 @@ final class Catalog
     {
         if ($def[2]==='Content' && $action==='index') return CmsText::models($p)!==[];
         $route = $def[$action] ?? ($action === 'index' ? 'index' : null);
-        return $route !== null && ((!$p && $action==='index') || ($p['founder'] ?? false) || isset($p['levels']['/'.$def[2].'/'.$route]));
+        return $route !== null && ((!$p && $action==='index') || LegacyIdentity::fullAccess($p) || isset($p['levels']['/'.$def[2].'/'.$route]));
     }
 
     private static function module(array $def): string

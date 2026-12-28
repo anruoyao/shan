@@ -135,7 +135,7 @@ class AreaController extends Controller
             
             // 执行添加
             if ($this->model->addArea($data)) {
-                if (session('ucode') == '10001') {
+                if (sh_admin_has_full_access()) {
                     $acodes = session('acodes');
                     $acodes[] = $acode;
                     session('acodes', $acodes); // 更新管理员管理区域
@@ -264,7 +264,7 @@ class AreaController extends Controller
             
             // 执行添加
             if ($this->model->modArea($acode, $data)) {
-                if (session('ucode') == '10001') {
+                if (sh_admin_has_full_access()) {
                     $acodes = session('acodes');
                     $acodes[] = $acode_new;
                     session('acodes', $acodes); // 更新管理员管理区域

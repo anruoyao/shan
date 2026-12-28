@@ -11,6 +11,9 @@ use Shan\AdminV2\ConsoleOperation as Op;
 /** Account review never signs a book. Writing facts are scoped independently from author profiles. */
 final class AuthorDesk
 {
+    private const RECIPIENT_COLUMNS = 'id,ucode,nickname,status,sign';
+    private const RECIPIENT_FILTER = 'ucode>4 AND sign<>0 AND status=1';
+
     public function __construct(private PDO $db, private Rbac $rbac, private Op $operations)
     {
     }
@@ -41,15 +44,66 @@ final class AuthorDesk
         if (!isset($actor['_legacy']) || !Op::ready('MEMBERS') || !$this->rbac->allows((int)$actor['id'],'authors.review')
             || (string)($actor['legacy_member_ucode'] ?? '')===$code) return false;
         $scope=$this->rbac->resourceValues($actor,'authors','authors.review');
-        return $scope === null ? ($this->rbac->identity?->unified && $actor['_legacy']['founder']) : in_array($code,$scope,true);
+        return $scope === null ? ($this->rbac->identity?->unified && LegacyIdentity::fullAccess($actor['_legacy'])) : in_array($code,$scope,true);
     }
 
     private function canMessage(array $actor, string $code): bool
     {
-        if ((int)$code <= 4 || !isset($actor['_legacy']) || !Op::ready('MEMBERS')
+        if (!preg_match('/\A[1-9][0-9]{0,9}\z/', $code) || (int)$code <= 4 || !isset($actor['_legacy']) || !Op::ready('MEMBERS')
             || !$this->rbac->allows((int)$actor['id'],'authors.message')) return false;
         $scope=$this->rbac->resourceValues($actor,'authors','authors.message');
         return $scope===null || in_array($code,$scope,true);
+    }
+
+    private function requireMessageDirectory(array $actor): void
+    {
+        if (!$this->rbac->identity?->unified || $this->rbac->resourceValues($actor,'authors','authors.message') !== null) {
+            throw new HttpException(403,'未获得给作者发送站内信的权限。');
+        }
+    }
+
+    /** This list is a recipient picker, not an all-author profile or works grant. */
+    public function recipients(array $actor, int $current, int $size, string $keyword): array
+    {
+        $this->requireMessageDirectory($actor);
+        $current = max(1,min(100000,$current));
+        $size = max(1,min(50,$size));
+        $offset = ($current-1)*$size;
+        $where = self::RECIPIENT_FILTER;
+        $args = [];
+        if ($keyword !== '') {
+            if (preg_match('/\A[1-9][0-9]{0,9}\z/', $keyword)) {
+                $where .= ' AND ucode=?';
+                $args = [$keyword];
+            } else {
+                $where .= " AND nickname LIKE ? ESCAPE '!'";
+                $args = ['%'.strtr($keyword, ['!'=>'!!','%'=>'!%','_'=>'!_']).'%'];
+            }
+        }
+        $total = (int)Op::query($this->db,'SELECT COUNT(*) FROM ay_member WHERE '.$where,$args)->fetchColumn();
+        $rows = Op::query($this->db,'SELECT '.self::RECIPIENT_COLUMNS." FROM ay_member WHERE $where ORDER BY ucode DESC LIMIT $size OFFSET $offset",$args)->fetchAll();
+        return ['records'=>array_map(self::publicRecipient(...),$rows),'current'=>$current,'size'=>$size,'total'=>$total,
+            'writeEnabled'=>Op::ready('MEMBERS')];
+    }
+
+    private static function publicRecipient(array $record): array
+    {
+        return ['ucode'=>(string)$record['ucode'],'nickname'=>LegacyReadModel::publicName($record['nickname']),
+            'version'=>Op::version($record)];
+    }
+
+    private function recipientRecord(PDO $db, string $code, bool $lock = false): array
+    {
+        $record = Op::query($db,'SELECT '.self::RECIPIENT_COLUMNS.' FROM ay_member WHERE ucode=? AND '.self::RECIPIENT_FILTER
+            .($lock?' FOR UPDATE':''),[$code])->fetch();
+        if (!$record) throw new HttpException(404,'未找到可收信的启用作者账号。');
+        return $record;
+    }
+
+    public function recipient(array $actor, string $code): array
+    {
+        $this->requireMessageDirectory($actor);
+        return self::publicRecipient($this->recipientRecord($this->db,$code)) + ['writeEnabled'=>Op::ready('MEMBERS')];
     }
 
     /** One bounded lookup for the author list; the send handler still checks live ownership. */
@@ -101,22 +155,33 @@ final class AuthorDesk
         return $row;
     }
 
-    public function message(array $actor,string $code,array $input): array
+    public function message(array $actor,string $code,array $input,bool $standalone = false): array
     {
         if (($input['action'] ?? '')!=='message' || array_diff(array_keys($input),['action','message','operationId','confirm','version'])) {
             throw new HttpException(422,'请核对站内信参数。');
         }
+        if ($standalone) $this->requireMessageDirectory($actor);
         if (!$this->canMessage($actor,$code)) throw new HttpException(403,'没有向该作者发信的权限。');
         $message=AuthorNotice::text($input['message'] ?? null);
-        $this->record($this->db,$actor,$code,false);
+        if ($standalone) $this->recipientRecord($this->db,$code);
+        else $this->record($this->db,$actor,$code,false);
         return $this->operations->run('MEMBERS',$actor,$input,'author.message.sent','author',$code,'',
-            ['authors.read','authors.message'],function (PDO $db,array $current) use ($code,$input,$message) {
+            $standalone ? ['authors.message'] : ['authors.read','authors.message'],
+            function (PDO $db,array $current) use ($code,$input,$message,$standalone) {
                 if (!$this->canMessage($current,$code)) throw new HttpException(403,'发信授权已变化。');
-                Op::requireInnoDB($db,'ay_member','ay_content');
+                Op::requireInnoDB($db,'ay_member',...($standalone?[]:['ay_content']));
                 $db->beginTransaction();
-                $row=$this->record($db,$current,$code,true);
+                $row=$standalone ? $this->recipientRecord($db,$code,true) : $this->record($db,$current,$code,true);
                 Op::compare($row,$input['version'] ?? null);
                 if ((int)$row['status']!==1) throw new HttpException(409,'作者账号已停用，无法发信。');
+                // Recheck after waiting for the recipient lock. This does not
+                // give the member writer any access to the administrator tables.
+                if ($this->rbac->identity?->unified) {
+                    $before=$current['_legacy'];
+                    $live=$this->rbac->identity->directoryPolicy($before['id'],$before['code']);
+                    if ($before['created']!==$live['created'] || $before['count']!==$live['count']
+                        || !LegacyIdentity::permits($live,'authors.message')) throw new HttpException(403,'发信授权已变化。');
+                }
                 $notice=AuthorNotice::send($db,$current,(int)$code,'custom',$input['operationId'],$message);
                 $db->commit();
                 return ['notice'=>$notice,'after'=>['sent'=>true]];

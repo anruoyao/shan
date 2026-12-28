@@ -27,11 +27,14 @@ try {
     fixtureRow($legacy,'ay_area',['acode'=>'cn']);
     fixtureRow($legacy,'ay_area',['acode'=>'en']);
     fixtureRow($legacy,'ay_role',['rcode'=>'R109','name'=>'合成编辑组']);
+    fixtureRow($legacy,'ay_role',['rcode'=>'R103','name'=>'合成总编组']);
     fixtureRow($legacy,'ay_role_level',['rcode'=>'R109','level'=>'/Sort/index']);
     fixtureRow($legacy,'ay_role_area',['rcode'=>'R109','acode'=>'cn']);
     fixtureRow($legacy,'ay_user_role',['rcode'=>'R109','ucode'=>'10009']);
     fixtureRow($legacy,'ay_user',['id'=>1,'ucode'=>'10001','username'=>'fixture_founder','status'=>1,'login_count'=>3]);
     fixtureRow($legacy,'ay_user',['id'=>9,'ucode'=>'10009','username'=>'fixture_editor','status'=>1,'login_count'=>3]);
+    fixtureRow($legacy,'ay_user',['id'=>8,'ucode'=>'10008','username'=>'fixture_chief','status'=>1,'login_count'=>3]);
+    fixtureRow($legacy,'ay_user_role',['rcode'=>'R103','ucode'=>'10008']);
     foreach ([['M1','/Sort/index'],['M2','/admin/Single/index/mcode/1']] as [$code,$url]) {
         fixtureRow($legacy,'ay_menu',['mcode'=>$code,'url'=>$url,'name'=>'菜单']);
     }
@@ -78,9 +81,23 @@ try {
     rejected(401,fn()=>$auth->authenticate());
     $newStaff = $issue(9,'10009');
     checkConsole($newStaff['_legacy']['areas']===['en'] && !$rbac->allows((int)$newStaff['id'],'roles.manage'),'old role scope is live without founder escalation');
+    $chief = $issue(8,'10008');
+    $before = $desk->role('R110');
+    $levels = [...$before['levels'], ShanEditorialAccess::MESSAGE_LEVEL];
+    checkConsole($desk->updateRole($chief,'R110',['levels'=>$levels,'version'=>$before['version']]+$op())['state']==='success',
+        'chief updates role under the existing column-level privileges and locks');
+    checkConsole(in_array(ShanEditorialAccess::MESSAGE_LEVEL,$desk->role('R110')['levels'],true),'assignable notice grant persisted');
+    rejected(403,fn()=>$desk->updateAccount($chief,'1',$op()));
+    rejected(403,fn()=>$desk->updateAccount($chief,'8',$op()));
+    $new = $desk->account('9');
+    checkConsole($desk->updateAccount($chief,'9',['status'=>0,'version'=>$new['version']]+$op())['state']==='success',
+        'chief may disable another editor and revoke the handoff');
+    $legacy->exec("UPDATE ay_user_role SET rcode='R109' WHERE ucode='10008'");
+    rejected(403,fn()=>$desk->updateRole($chief,'R110',['version'=>$desk->role('R110')['version']]+$op()));
+    checkConsole(!$rbac->isSuperAdmin($auth->authenticate()['id']),'chief directory capability lost with the real role');
     $auditJson = json_encode($db->query('SELECT * FROM ay_v2_audit_events')->fetchAll());
     checkConsole(!str_contains($auditJson,$password) && !str_contains($auditJson,encrypt_string($password)), 'no password or hash in the audit');
 } finally {
     foreach ($tables as $table) $legacy->exec("DELETE FROM $table");
 }
-echo "PASS founder-only old RBAC: metadata, MyISAM, account and role changes, revocation, conflict, replay, no secrets\n";
+echo "PASS founder and chief old RBAC: metadata, locked account and role writes, revocation, conflict, replay, no secrets\n";

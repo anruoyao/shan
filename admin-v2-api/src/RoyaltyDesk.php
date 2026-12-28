@@ -215,7 +215,7 @@ final class RoyaltyDesk
      * delete/reinsert pair. All possible business rejections precede the write. */
     private function ledger(PDO $pdo,array $user,array $row,array $input): array
     {
-        if (!$user['_legacy']['founder']) {
+        if (!LegacyIdentity::fullAccess($user['_legacy'])) {
             $roles=Op::query($pdo,'SELECT rcode FROM ay_user_role WHERE ucode=?',[$user['legacyUcode']])->fetchAll(PDO::FETCH_COLUMN);
             if ($roles!==['R103']) {
                 throw new HttpException(403,'正式稿费单限旧站单一 R103 或核准总管理员。');

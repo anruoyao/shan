@@ -4,7 +4,7 @@
 
 - API 省略 `/api/v2/admin`；未写方法的**查询为 GET，变更为 POST**，冒号后是路径变量。`B` = `/review/:书`，`C` = `/review/:书/:章`。`S` = 旧权限字面 `/Sort/index`，`/admin/Sort/index` 仅够作品列表，不自动推导审核权。表中旧入口表示联动账号需要的旧权限或回退时的业务归口，不是可直接发请求的操作链接。
 - **V2 权限码按原站角色和动作实时映射，不是第二套授权。** 取当前身份、区域、对应原动作和业务范围的交集。书域默认另需 `books.read`、模型 18，联动普通责编只看本区本人和未分配，写限本人。章域再需 `chapters.read`，除列表和只读预览外，审稿与修改另需 `chapters.read.body`。作者按会员 `ucode`，分配作品按 `id`，责编按 `ay_content.ucode`，不可混用。会员客服、全站统计、社区、无区域的运营资源均是独立的全站能力，**不是**限定在责编书目的权限。
-- `联` = 已核实的原站管理员（V2 直登与原站跳转等价）；`总` = 原内置总管理员，编号和编码必须同时匹配。`读` 不修改对应业务，敏感查阅可追加审计。`V2` 只操作 V2 自有数据。大写模块名是写入门槛，`+` 后为额外专项开关或能力。关该项后停止新写，回表中原归口核对，**不是**自动撤销已办业务。`202` 只能复核。
+- `联` = 已核实的原站管理员（V2 直登与原站跳转等价）；`总` = 当前实际属于 `R103` 的总编或原内置总管理员（后者的编号和编码必须同时匹配）。`读` 不修改对应业务，敏感查阅可追加审计。`V2` 只操作 V2 自有数据。大写模块名是写入门槛，`+` 后为额外专项开关或能力。关该项后停止新写，回表中原归口核对，**不是**自动撤销已办业务。`202` 只能复核。
 - 证据列为 `tests/` 中对应的 PHP 回归入口或验收场景，表示覆盖该业务的代表路径，**不表示所有组合逐个点过**。`浏览器` 指本机 HTTPS 实际接口走查；`定义` 指核对页面/服务/白名单，未独立全流程实测。`catalog`、`cms-tools` 覆盖不同资源共用的字段、授权、版本及限制。独立回归命令见 [README](README.md)。
 
 ## 01–02　工作台与身份
@@ -73,7 +73,7 @@
 |动作|API|权限|开关与结果|证据|
 |---|---|---|---|---|
 |查作者及档案|`/authors`、`/authors/:码`|`authors.read`，S 或 Member/author|读；按授权显示关联书和提交日历|member-desk|
-|单发站内信|`/authors/:码` · message|联、S 或总、`authors.read` + `authors.message`|MEMBERS；启用作者、当前写范围、校验版本；不代填发件人|member-desk、author-inbox|
+|查找并单发给作者|`/author-messages`、`/author-messages/:码` · message|联、独立旧授权 `/admin/Member/authorMessage`（或内置账号） → `authors.message`|MEMBERS；全站启用作者，不受作品归属影响；只返回收件人所需字段，校验版本及现有授权；不代填发件人|editorial-message、author-inbox|
 |初审通过|`/authors/:码` · approve|总、`authors.review`|MEMBERS；仅启用中 1→2，不签约、不自审|member-desk|
 |启停作者的会员身份|`PUT /authors/:码/status`|Member/mod、`authors.read` + `authors.status.manage`|LEGACY_WRITE；影响会员登录，不改签约状态|author-status|
 |复核账号状态|`/authors/:码/status-operations/:号`，POST 追加 `/reconcile`|原操作者或总，需当前授权|只观察|author-status|

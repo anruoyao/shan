@@ -74,6 +74,12 @@ function make_area_Select($tree, $selectid = null)
     return $list_html;
 }
 
+/** Populated only by AdminController after checking the live old-account membership. */
+function sh_admin_has_full_access(): bool
+{
+    return session('shan_admin_full') === true;
+}
+
 // 检测指定的方法是否拥有权限
 function check_level($btnAction, $isPath = false)
 {
@@ -83,7 +89,7 @@ function check_level($btnAction, $isPath = false)
             return true;
         }
     } else {
-        if (in_array('/' . M . '/' . C . '/' . $btnAction, $user_level) || session('id') == 1) {
+        if (in_array('/' . M . '/' . C . '/' . $btnAction, $user_level) || sh_admin_has_full_access()) {
             return true;
         }
     }
@@ -108,7 +114,7 @@ function get_btn_back($btnName = '返 回')
 function get_btn_add($btnName = '新 增')
 {
     $user_level = session('levels');
-    if (! in_array('/' . M . '/' . C . '/add', $user_level) && session('id') != 1)
+    if (! in_array('/' . M . '/' . C . '/add', $user_level) && !sh_admin_has_full_access())
         return;
     $btn_html = "<a href='" . url("/" . M . '/' . C . "/add") . get_btn_qs() . "' class='layui-btn layui-btn-primary'>$btnName</a>";
     return $btn_html;
@@ -125,7 +131,7 @@ function get_btn_more($idValue, $id = 'id', $btnName = '详情')
 function get_btn_del($idValue, $id = 'id', $btnName = '删除')
 {
     $user_level = session('levels');
-    if (! in_array('/' . M . '/' . C . '/del', $user_level) && session('id') != 1)
+    if (! in_array('/' . M . '/' . C . '/del', $user_level) && !sh_admin_has_full_access())
         return;
     $btn_html = "<a href='" . url('/' . M . '/' . C . "/del/$id/$idValue") . "' onclick='return confirm(\"您确定要删除么？\")' class='layui-btn layui-btn-xs layui-btn-danger' title='$btnName'>$btnName</a>";
     return $btn_html;
@@ -135,7 +141,7 @@ function get_btn_del($idValue, $id = 'id', $btnName = '删除')
 function get_btn_mod($idValue, $id = 'id', $btnName = '修改')
 {
     $user_level = session('levels');
-    if (! in_array('/' . M . '/' . C . '/mod', $user_level) && session('id') != 1)
+    if (! in_array('/' . M . '/' . C . '/mod', $user_level) && !sh_admin_has_full_access())
         return;
     $btn_html = "<a href='" . url("/" . M . '/' . C . "/mod/$id/$idValue") . get_btn_qs() . "'  class='layui-btn layui-btn-xs'>$btnName</a>";
     return $btn_html;
@@ -145,7 +151,7 @@ function get_btn_mod($idValue, $id = 'id', $btnName = '修改')
 function get_btn($btnName, $theme, $btnAction, $idValue, $id = 'id')
 {
     $user_level = session('levels');
-    if (! in_array('/' . M . '/' . C . '/' . $btnAction, $user_level) && session('id') != 1)
+    if (! in_array('/' . M . '/' . C . '/' . $btnAction, $user_level) && !sh_admin_has_full_access())
         return;
     $btn_html = "<a href='" . url("/" . M . '/' . C . "/$btnAction/$id/$idValue") . get_btn_qs() . "'  class='layui-btn layui-btn-xs $theme'>$btnName</a>";
     return $btn_html;
@@ -290,7 +296,6 @@ function get_thumb($data,$maxwidth,$maxheight)
         echo $data = str_replace(ROOT_PATH, '', $max_out_file);
     }
 }
-
 
 
 

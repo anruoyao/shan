@@ -19,7 +19,7 @@ final class CmsText
     /** null is a generic menu grant; a model-specific URL grants only that model. */
     public static function models(?array $policy): ?array
     {
-        if (!$policy || $policy['founder'] || isset($policy['levels']['/Content/index'])) return null;
+        if (!$policy || LegacyIdentity::fullAccess($policy) || isset($policy['levels']['/Content/index'])) return null;
         $models=[];
         foreach (array_keys($policy['levels']) as $url) {
             if (preg_match('~^/Content/index/mcode/([1-9][0-9]{0,2})$~D',$url,$m)
@@ -37,7 +37,7 @@ final class CmsText
 
     private static function allowed(array $user,string $level): bool
     {
-        return !empty($user['_legacy']['founder']) || isset($user['_legacy']['levels'][$level]);
+        return LegacyIdentity::fullAccess($user['_legacy'] ?? null) || isset($user['_legacy']['levels'][$level]);
     }
 
     public function tools(array $user,string $kind): array

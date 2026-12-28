@@ -31,7 +31,7 @@
 	                        <td>[value->create_time]</td>
 	                        <td>[value->update_time]</td>
 	                        <td>
-	                        	{if($value->id!=1)}
+	                            {if($value->id!=1 && $value->rcode!='R103')}
 	                           		{fun=get_btn_del($value->rcode,'rcode')}
 	                            {/if}
 	                            {fun=get_btn_mod($value->rcode,'rcode')}
@@ -52,8 +52,7 @@
 	                     	<input type="text" name="name" required  lay-verify="required" placeholder="请输入角色名称" class="layui-input">
 	                     </div>
 	                </div>
-	                
-	                <div class="layui-form-item">
+	                 <div class="layui-form-item">
 	                     <label class="layui-form-label">角色描述</label>
 	                     <div class="layui-input-block">
 	                     	<input type="text" name="description" placeholder="请输入角色描述" class="layui-input">
@@ -73,7 +72,13 @@
 					      {$menu_list}
 					    </div>
 					 </div>
-					 
+					 <div class="layui-form-item">
+					    <label class="layui-form-label">作者联络</label>
+					    <div class="layui-input-block">
+					      <input type="checkbox" lay-skin="primary" name="levels[]" value="{$author_message_level}" title="给作者发送站内信">
+					      <div class="layui-form-mid layui-word-aux">在 V2 向所有启用的作者单发。不授予作者档案、作品或账号管理权限。</div>
+					    </div>
+					 </div>
 		  	   		 <div class="layui-form-item">
 						 <div class="layui-input-block">
 						    <button class="layui-btn" lay-submit>立即提交</button>
@@ -123,8 +128,17 @@
 					      {$menu_list}
 					    </div>
 					 </div>
-					 
-		  	   		 <div class="layui-form-item">
+					 <div class="layui-form-item">
+					    <label class="layui-form-label">作者联络</label>
+					    <div class="layui-input-block">
+					      <input type="checkbox" lay-skin="primary" name="levels[]" value="{$author_message_level}" title="给作者发送站内信" {if([$author_message_allowed])}checked{/if}>
+					      <div class="layui-form-mid layui-word-aux">在 V2 向所有启用的作者单发；取消勾选并保存可撤销。</div>
+					    </div>
+					 </div>
+					 {if([$role_is_chief])}
+					 <p class="layui-text" style="margin:0 0 16px 110px">总编（R103）拥有全站管理权限；发信单独授权。要撤销总编权限，请调整账号的编辑组。</p>
+					 {/if}
+					 <div class="layui-form-item">
 						 <div class="layui-input-block">
 						    <button class="layui-btn" lay-submit>立即提交</button>
 						    <button type="reset" class="layui-btn layui-btn-primary">重置</button>

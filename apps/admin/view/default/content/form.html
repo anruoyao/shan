@@ -111,7 +111,7 @@
 	            </table>
 	            {/foreach}
 	            
-	            {if(session('ucode')==10001 && [$formdata])}
+	            {if(sh_admin_has_full_access() && [$formdata])}
 			     	<a href="{url./admin/Form/clear/fcode/'.[$form->fcode].'}"  onclick='return confirm("您确定要清空么？")' class="layui-btn layui-btn-sm">清空记录</a>
 			    {/if}
 			    

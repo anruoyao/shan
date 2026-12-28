@@ -24,7 +24,7 @@ final class WapSettings
         if ($write) $permissions[] = $category ? 'catalog.manage' : 'settings.manage';
         foreach ($permissions as $permission) $this->rbac->requirePermission($actor,$permission);
         $p = $actor['_legacy'] ?? null;
-        if ($category && $p && !$p['founder'] && !isset($p['levels']['/ContentSort/index'],$p['levels']['/ContentSort/mod'])) {
+        if ($category && $p && !LegacyIdentity::fullAccess($p) && !isset($p['levels']['/ContentSort/index'],$p['levels']['/ContentSort/mod'])) {
             throw new HttpException(403,'需要旧后台的栏目维护权限。');
         }
         if ($write && (!$p || getenv('ADMIN_V2_WAP_CONFIG_ENABLED')!=='1')) throw new HttpException(403,'未启用 WAP 受限写入。');

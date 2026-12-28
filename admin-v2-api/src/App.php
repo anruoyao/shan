@@ -331,6 +331,15 @@ final class App
                 fclose($file['handle']);
                 exit;
             }
+            if ($method==='GET' && $path==='/author-messages') {
+                $desk=new AuthorDesk($this->requiredReader(),$this->rbac,$operations);
+                $this->respond(200,'success',$desk->recipients($this->user,...$this->paginationAndKeyword()));
+            }
+            if (preg_match('~^/author-messages/([1-9][0-9]{0,9})$~D',$path,$match)) {
+                $desk=new AuthorDesk($this->requiredReader(),$this->rbac,$operations);
+                if ($method==='GET') $this->respond(200,'success',$desk->recipient($this->user,$match[1]));
+                if ($method==='POST') $this->operationResult($desk->message($this->user,$match[1],$this->body(),true));
+            }
             if (preg_match('~^/authors/([1-9][0-9]{0,9})$~D',$path,$match)) {
                 $desk=new AuthorDesk($this->requiredReader(),$this->rbac,$operations);
                 if ($method==='GET') $this->respond(200,'success',$desk->profile($this->user,$match[1],$_GET));
@@ -391,7 +400,7 @@ final class App
                         || in_array($id, $scope['ids'], true) || in_array($owner, $scope['bookOwners'], true);
                     $row['displayManageable'] = $page['displayWriteConfigured'] && (string) (int) $id === $id && (int) $id > 0
                         && $allowedBy($readScope) && $allowedBy($manageScope)
-                        && (!isset($this->user['_legacy']) || $this->user['_legacy']['founder'] || (string) ($row['ucode'] ?? '') === $this->user['legacyUcode']);
+                        && (!isset($this->user['_legacy']) || LegacyIdentity::fullAccess($this->user['_legacy']) || (string) ($row['ucode'] ?? '') === $this->user['legacyUcode']);
                 }
                 unset($row);
                 $this->respond(200, 'success', $page);
@@ -603,7 +612,9 @@ final class App
     {
         $current = max(1, min(100000, (int) ($_GET['current'] ?? 1)));
         $size = max(1, min(100, (int) ($_GET['size'] ?? 20)));
-        $keyword = mb_substr(trim((string) ($_GET['keyword'] ?? '')), 0, 100, 'UTF-8');
+        $word = $_GET['keyword'] ?? '';
+        if (!is_string($word) || !mb_check_encoding($word,'UTF-8')) throw new HttpException(422,'请填写有效的查询关键词。');
+        $keyword = mb_substr(trim($word), 0, 100, 'UTF-8');
         return [$current, $size, $keyword];
     }
 
@@ -966,7 +977,11 @@ final class App
             $add('/admin/dashboard', 'AdminDashboard', '/admin/dashboard', '管理总览', 'ri:home-smile-2-line', 'dashboard.read');
         }
         if ($this->rbac->allows($userId, 'authors.read')) {
-            $add('/admin/authors', 'AdminAuthors', '/admin/authors', '作者管理', 'ri:user-star-line', 'authors.read', ['authors.status.manage','authors.message']);
+            $actions=array_values(array_filter(['authors.status.manage','authors.message'],fn(string $p):bool=>$this->rbac->allows($userId,$p)));
+            $add('/admin/authors', 'AdminAuthors', '/admin/authors', '作者管理', 'ri:user-star-line', 'authors.read', $actions);
+        }
+        if ($this->identity->unified && $this->rbac->allows($userId, 'authors.message')) {
+            $add('/admin/author-messages', 'AdminAuthorMessages', '/admin/author-messages', '作者站内信', 'ri:mail-send-line', 'authors.message');
         }
         if ($this->rbac->allows($userId, 'books.read')) {
             $actions = $this->rbac->allows($userId, BookDisplay::PERMISSION) ? [BookDisplay::PERMISSION] : [];

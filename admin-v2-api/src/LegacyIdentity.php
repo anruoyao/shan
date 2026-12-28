@@ -6,8 +6,10 @@ namespace Shan\AdminV2;
 use PDO;
 use PDOException;
 use ShanAdminHandoff as Bridge;
+use ShanEditorialAccess as EditorialAccess;
 
 require_once dirname(__DIR__, 2) . '/include/admin-v2-handoff.php';
+require_once dirname(__DIR__, 2) . '/include/editorial-access.php';
 
 /** The deployed console derives every grant from a verified, live administrator. */
 final class LegacyIdentity
@@ -40,9 +42,9 @@ final class LegacyIdentity
 
     public function revokeDirectoryHandoffs(string $code): void
     {
-        if (!$this->unified || !($this->active['founder'] ?? false) || !$this->db->inTransaction()
+        if (!$this->unified || !self::fullAccess($this->active) || !$this->db->inTransaction()
             || $code === '10001' || !preg_match('/^[1-9][0-9]{0,17}$/D', $code)) {
-            throw new \LogicException('A verified founder write transaction is required.');
+            throw new \LogicException('A verified directory administrator write transaction is required.');
         }
         $this->db->prepare('UPDATE ay_v2_handoffs SET revoked_at=UTC_TIMESTAMP(6),pass_hash=NULL
             WHERE legacy_ucode=? AND revoked_at IS NULL')->execute([$code]);
@@ -213,7 +215,7 @@ final class LegacyIdentity
         if (!$this->legacy || !preg_match('/^[1-9][0-9]{0,9}$/D', $id) || !preg_match('/^[1-9][0-9]{0,17}$/D', $code)) {
             throw new HttpException(401, self::INVALID);
         }
-        $founder = $id === '1' && $code === '10001' && ($this->unified ||
+        $founder = EditorialAccess::isFounder($id, $code) && ($this->unified ||
             ($user > 0 && getenv('ADMIN_V2_BRIDGE_FOUNDER_USER') === (string) $user));
         if (($id === '1' || $code === '10001') && !$founder) {
             throw new HttpException(403, '内置管理员身份不匹配，请核对原后台记录。');
@@ -224,15 +226,21 @@ final class LegacyIdentity
         if (count($rows) !== 1 || (string) $rows[0]['id'] !== $id || (string) $rows[0]['ucode'] !== $code || (int) $rows[0]['status'] !== 1) {
             throw new HttpException(401, self::INVALID);
         }
-        // A second assigned role still disqualifies a sole-role ledger operator even
-        // if it has no URL grants. Do not lose that role through an inner join.
-        $q = $this->legacy->prepare('SELECT DISTINCT ur.rcode,rl.level FROM ay_user_role ur LEFT JOIN ay_role r ON r.rcode=ur.rcode
-            LEFT JOIN ay_role_level rl ON rl.rcode=r.rcode WHERE ur.ucode=? ORDER BY ur.rcode,rl.level');
+        // Keep assigned roles with no URL grants or no remaining definition.
+        // Binary projections preserve the exact case of the system role and action.
+        $q = $this->legacy->prepare('SELECT DISTINCT CAST(ur.rcode AS BINARY) AS rcode, CAST(r.rcode AS BINARY) AS defined_role,
+            CAST(rl.level AS BINARY) AS level FROM ay_user_role ur LEFT JOIN ay_role r ON r.rcode=ur.rcode
+            LEFT JOIN ay_role_level rl ON rl.rcode=r.rcode WHERE ur.ucode=? ORDER BY rcode,level');
         $q->execute([$code]);
         $entries = $q->fetchAll();
         $roles = array_values(array_unique(array_column($entries, 'rcode')));
         $levels = [];
+        $chief = false;
+        $message = false;
         foreach ($entries as $row) {
+            $chief = $chief || ($this->unified && $row['rcode'] === EditorialAccess::CHIEF_ROLE
+                && $row['defined_role'] === EditorialAccess::CHIEF_ROLE);
+            $message = $message || $row['level'] === EditorialAccess::MESSAGE_LEVEL;
             if ($row['level'] === null || $row['level'] === '') continue;
             // Only the literal /Sort/index activates the legacy controller's
             // implicit edit, chapter, royalty and channel grants. The prefixed
@@ -240,25 +248,32 @@ final class LegacyIdentity
             $level = $row['level'] === '/admin/Sort/index' ? $row['level'] : preg_replace('~^/admin/~', '/', $row['level']);
             $levels[$level][] = $row['rcode'];
         }
-        $q = $this->legacy->prepare($founder ? 'SELECT acode FROM ay_area ORDER BY acode'
+        $full = $founder || $chief;
+        $q = $this->legacy->prepare($full ? 'SELECT acode FROM ay_area ORDER BY acode'
             : 'SELECT DISTINCT a.acode FROM ay_user_role ur JOIN ay_role r ON r.rcode=ur.rcode
               JOIN ay_role_area ra ON ra.rcode=r.rcode JOIN ay_area a ON a.acode=ra.acode WHERE ur.ucode=? ORDER BY a.acode');
-        $q->execute($founder ? [] : [$code]);
+        $q->execute($full ? [] : [$code]);
         $areas = array_values(array_filter(array_map('strval', $q->fetchAll(PDO::FETCH_COLUMN)),
             static fn(string $area): bool => preg_match('/^[a-zA-Z0-9_-]{1,20}$/D', $area) === 1));
-        if (!$areas || (!$founder && (!$roles || !$levels))) {
+        if (!$areas || (!$full && (!$roles || !$levels))) {
             throw new HttpException(403, '旧后台未授权有效区域和角色。');
         }
-        return ['userId'=>$user, 'id'=>$id, 'code'=>$code, 'name'=>(string)$rows[0]['username'], 'founder'=>$founder, 'levels'=>$levels,
+        return ['userId'=>$user, 'id'=>$id, 'code'=>$code, 'name'=>(string)$rows[0]['username'], 'founder'=>$founder, 'chief'=>$chief,
+            'message'=>$message, 'unified'=>$this->unified, 'levels'=>$levels,
             'areas'=>$areas, 'roles'=>$roles, 'count'=>(int) $rows[0]['login_count'], 'created'=>(string) $rows[0]['create_time']];
+    }
+
+    public static function fullAccess(?array $policy): bool
+    {
+        return ($policy['founder'] ?? false) || ($policy['chief'] ?? false);
     }
 
     /** A V2-only capability with no equivalent legacy action is not a default grant. */
     public static function effective(array $p, array $codes): array
     {
         return array_values(array_filter($codes, static function (string $code) use ($p): bool {
-            if (in_array($code, ['accounts.manage','roles.manage'], true)) return (bool) $p['founder'];
-            if ($p['founder']) return true;
+            if ($code === 'authors.message') return self::permits($p, $code);
+            if (self::fullAccess($p)) return true;
             return match ($code) {
                 'accounts.read'=>isset($p['levels']['/User/index']),
                 'roles.read'=>isset($p['levels']['/Role/index']),
@@ -274,10 +289,16 @@ final class LegacyIdentity
     {
         $level = $p['levels'];
         $sort = isset($level['/Sort/index']);
-        if (in_array($permission, ['accounts.read','accounts.manage','roles.read','roles.manage','audit.channel.read'], true)) {
-            return (bool) $p['founder'];
+        // Even a chief editor uses the independent sending grant. The original
+        // recovery account retains its built-in access. The old fixture-only
+        // identity provider keeps its historical permission intersection.
+        if ($permission === 'authors.message') {
+            return ($p['founder'] ?? false) || (($p['unified'] ?? false) ? ($p['message'] ?? false) : $sort);
         }
-        if ($p['founder']) {
+        if (in_array($permission, ['accounts.read','accounts.manage','roles.read','roles.manage','audit.channel.read'], true)) {
+            return self::fullAccess($p);
+        }
+        if (self::fullAccess($p)) {
             return true;
         }
         return match ($permission) {
@@ -290,7 +311,6 @@ final class LegacyIdentity
             'royalties.read','analytics.books.read','books.topics.manage','chapters.schedule',
             'books.tags','books.retire','chapters.retire' => $sort,
             'authors.read' => $sort || isset($level['/Member/author']),
-            'authors.message' => $sort, // Only a book editor, not a read-only author directory account.
             'books.app.manage' => $sort && isset($level['/Content/mod']),
             'authors.status.manage' => isset($level['/Member/mod']),
             'authors.review' => isset($level['/Member/author']),

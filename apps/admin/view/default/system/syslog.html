@@ -33,7 +33,7 @@
 	                    {/foreach}
 	                </tbody>
 	            </table>
-	            {if(session('ucode')==10001 && [$syslogs])}
+	            {if(sh_admin_has_full_access() && [$syslogs])}
 	            	<a href="{url./admin/Syslog/clear}" class="layui-btn layui-btn-sm"  onclick='return confirm("您确定要清空么？")'>清空日志</a>
 	            {/if}
 	            <div class="page">{$pagebar}</div>

@@ -10,8 +10,10 @@ namespace app\admin\controller\system;
 
 use core\basic\Controller;
 use app\admin\model\system\RoleModel;
+use ShanEditorialAccess as EditorialAccess;
 
 require_once ROOT_PATH . '/include/member/include/admin-rbac-audit.fun.php';
+require_once ROOT_PATH . '/include/editorial-access.php';
 
 class RoleController extends Controller
 {
@@ -23,6 +25,7 @@ class RoleController extends Controller
     public function __construct()
     {
         $this->model = new RoleModel();
+        $this->assign('author_message_level', EditorialAccess::MESSAGE_LEVEL);
     }
 
     // 角色列表
@@ -53,6 +56,7 @@ class RoleController extends Controller
         if ($_POST) {
             // 获取数据
             $rcode = get_auto_code($this->model->getLastCode()); // 自动编码
+            if (strcasecmp((string) $rcode, EditorialAccess::CHIEF_ROLE) === 0) $rcode = get_auto_code($rcode);
             $name = post('name');
             $description = post('description');
             $acodes = post('acodes', 'array', false, '角色数据区域', array()); // 区域
@@ -178,6 +182,9 @@ class RoleController extends Controller
         if (! $rcode = get('rcode', 'var')) {
             error('传递的参数值错误！', - 1);
         }
+        if (strcasecmp($rcode, EditorialAccess::CHIEF_ROLE) === 0) {
+            error('总编是系统角色，不能删除；可在系统用户中调整其成员。', -1);
+        }
         $before = \sh_admin_audit_rbac_snapshot($this->model, 'legacy_role', $rcode);
         if ($this->model->delRole($rcode)) {
             \sh_admin_audit_append(\sh_admin_audit_rbac_event('role.deleted', 'legacy_role', $rcode, $before, null, '旧后台删除了编辑角色。'));
@@ -244,6 +251,8 @@ class RoleController extends Controller
                 error('编辑的内容已经不存在！', - 1);
             }
             $this->assign('role', $result);
+            $this->assign('role_is_chief', $result->rcode === EditorialAccess::CHIEF_ROLE);
+            $this->assign('author_message_allowed', in_array(EditorialAccess::MESSAGE_LEVEL, $result->levels, true));
             
             // 数据区域选择
             $area_model = model('admin.system.Area');

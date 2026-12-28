@@ -30,6 +30,7 @@ namespace {
     $root = dirname(__DIR__);
     require $root . '/apps/admin/model/member/MemberModel.php';
     require $root . '/apps/admin/controller/member/MemberController.php';
+    require $root . '/apps/common/function.php';
     require $root . '/apps/common/AdminController.php';
     require $root . '/core/view/Parser.php';
 

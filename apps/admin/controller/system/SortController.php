@@ -626,7 +626,7 @@ class SortController extends Controller
 	    		$ucodesql="where ucode=$ucode";
 	    		$ucodeloc='&nbsp;&gt;&nbsp;责编书籍';
 	    	}else{
-	    		if($ucode___==10001){
+				if(sh_admin_has_full_access()){
 	    			$ucodesql="";
 	    		}else{
 	    			$ucodesql="where ucode=$ucode___ or ucode=0";
@@ -1064,7 +1064,7 @@ class SortController extends Controller
 				error('作品不存在或已删除！',-1);
 			}
 			$ucode=$x['ucode'] ?? 0;
-			if($ucode && $ucode!=$ucode___ && $ucode___!=10001){
+			if($ucode && $ucode!=$ucode___ && !sh_admin_has_full_access()){
 				error('本书属于其它责编！',-1);
 			}
 
@@ -1971,7 +1971,7 @@ class SortController extends Controller
 				error('内容不存在或已删除！',-1);
 			}
 			$ucode=$x['ucode'] ?? 0;
-			if($ucode && $ucode!=$ucode___ && $ucode___!=10001){
+			if($ucode && $ucode!=$ucode___ && !sh_admin_has_full_access()){
 				error('本书属于其它责编！',-1);
 			}
 		}else if($xid){
@@ -1982,7 +1982,7 @@ class SortController extends Controller
 			}
 			$x=$dsql->one("select ucode from ay_content where id=$id_ limit 1",1);
 			$ucode=is_array($x) ? ($x['ucode'] ?? 0) : 0;
-			if($ucode && $ucode!=$ucode___ && $ucode___!=10001){
+			if($ucode && $ucode!=$ucode___ && !sh_admin_has_full_access()){
 				error('本书属于其它责编！',-1);
 			}
 		}

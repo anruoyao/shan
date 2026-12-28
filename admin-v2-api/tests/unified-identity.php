@@ -48,7 +48,7 @@ $id=$user['id'];
 checkConsole($id>3 && $user['username']==='local_test_1' && !$rbac->isSuperAdmin($id),'no username-based merge with the local superuser');
 checkConsole($db->query("SELECT password_hash FROM ay_v2_users WHERE id=$id")->fetchColumn()==='!'
     && !$db->query("SELECT COUNT(*) FROM ay_v2_user_roles WHERE user_id=$id")->fetchColumn(),'no secondary credential or persistent role');
-checkConsole($rbac->allows($id,'books.review') && $rbac->allows($id,'authors.message') && !$rbac->allows($id,'contracts.manage') && !$rbac->allows($id,'accounts.read')
+checkConsole($rbac->allows($id,'books.review') && !$rbac->allows($id,'authors.message') && !$rbac->allows($id,'contracts.manage') && !$rbac->allows($id,'accounts.read')
     && !$rbac->allows($id,'audit.site.read') && !$rbac->allows($id,'analytics.readers.read') && !$rbac->allows($id,'royalties.ledger.manage'),'role boundaries');
 checkConsole((new LegacyReadModel($legacy,$rbac))->books($user,1,20,'')['total']===2,'area and editor scope');
 rejected(403,fn()=>$auth->updateSettings($user,['action'=>'password']));
@@ -71,7 +71,7 @@ $issue(9,'9173',4); rejected(409,fn()=>$identity->exchange($rbac));
 $issue(1,'10001'); $_SERVER['HTTP_AUTHORIZATION']=$identity->exchange($rbac)['token'];
 $root=$auth->authenticate();
 checkConsole($rbac->isSuperAdmin($root['id']) && $rbac->allows($root['id'],'club.read') && $rbac->allows($root['id'],'audit.channel.read')
-    && $rbac->allows($root['id'],'accounts.manage') && $rbac->allows($root['id'],'roles.manage'),'only exact founder may maintain the legacy directory');
+    && $rbac->allows($root['id'],'accounts.manage') && $rbac->allows($root['id'],'roles.manage'),'exact founder may maintain the legacy directory');
 checkConsole((new LegacyReadModel($legacy,$rbac))->books($root,1,20,'')['total']===4,'all authorized areas');
 $directory = new AdminDirectory($legacy,$identity,$rbac);
 checkConsole($directory->page('accounts',1,20,'')['total']===3 && $directory->page('roles',1,20,'')['records'][0]['areas']===['cn']

@@ -914,7 +914,8 @@ function book_contract_master_row($sql)
     return null;
 }
 
-function book_contract_start($bookId, $actorType, $actorUid)
+// $fullEditor is supplied only by the authenticated old/V2 controller, never request data.
+function book_contract_start($bookId, $actorType, $actorUid, bool $fullEditor = false)
 {
     global $dsql;
     $bookId = (int) $bookId;
@@ -963,7 +964,7 @@ function book_contract_start($bookId, $actorType, $actorUid)
             $dsql->query('ROLLBACK');
             return array('ok' => false, 'message' => '作品需达到一万字，并完善封面与简介后才可申请');
         }
-    } elseif ((int) $book['ucode'] !== 0 && (int) $book['ucode'] !== $actorUid && $actorUid !== 10001) {
+    } elseif (!$fullEditor && (int) $book['ucode'] !== 0 && (int) $book['ucode'] !== $actorUid && $actorUid !== 10001) {
         $dsql->query('ROLLBACK');
         return array('ok' => false, 'message' => '只能为分配给自己的作品发起签约');
     }
@@ -1003,7 +1004,7 @@ function book_contract_start($bookId, $actorType, $actorUid)
     return array('ok' => true, 'id' => $newId);
 }
 
-function book_contract_agree($contractId, $side, $actorUid)
+function book_contract_agree($contractId, $side, $actorUid, bool $fullEditor = false)
 {
     global $dsql;
     $contractId = (int) $contractId;
@@ -1026,7 +1027,7 @@ function book_contract_agree($contractId, $side, $actorUid)
         $dsql->amd("update ay_book_contract set author_agreed_at=NOW(),updated_at=NOW() where id=$contractId and status='pending_author'");
     } else {
         $book = book_contract_book((int) $record['book_id']);
-        if ($actorUid !== 10001 && (int) $book['ucode'] !== 0 && (int) $book['ucode'] !== $actorUid) {
+        if (!$fullEditor && $actorUid !== 10001 && (int) $book['ucode'] !== 0 && (int) $book['ucode'] !== $actorUid) {
             $dsql->query('ROLLBACK');
             return array('ok' => false, 'message' => '无权处理其他责编负责的作品');
         }
@@ -1066,7 +1067,7 @@ function book_contract_agree($contractId, $side, $actorUid)
     return array('ok' => true, 'signed' => true, 'file' => $fileName);
 }
 
-function book_contract_reject($contractId, $side, $actorUid)
+function book_contract_reject($contractId, $side, $actorUid, bool $fullEditor = false)
 {
     global $dsql;
     $contractId = (int) $contractId;
@@ -1100,7 +1101,7 @@ function book_contract_reject($contractId, $side, $actorUid)
         }
     } else {
         if ((string) $record['status'] !== $expectedStatus
-            || ($actorUid !== 10001 && (int) ($book['ucode'] ?? 0) !== 0 && (int) ($book['ucode'] ?? 0) !== $actorUid)) {
+            || (!$fullEditor && $actorUid !== 10001 && (int) ($book['ucode'] ?? 0) !== 0 && (int) ($book['ucode'] ?? 0) !== $actorUid)) {
             $dsql->query('ROLLBACK');
             return array('ok' => false, 'message' => '无权处理这条签约申请');
         }
@@ -1114,12 +1115,12 @@ function book_contract_reject($contractId, $side, $actorUid)
     return array('ok' => true, 'status' => 'rejected');
 }
 
-function book_contract_cancel($contractId, $actorUid)
+function book_contract_cancel($contractId, $actorUid, bool $fullEditor = false)
 {
     global $dsql;
     $contractId = (int) $contractId;
     $actorUid = (int) $actorUid;
-    if ($actorUid !== 10001 || !$contractId) {
+    if ((!$fullEditor && $actorUid !== 10001) || !$contractId || !$actorUid) {
         return array('ok' => false, 'message' => '只有总管理员可以取消签约状态');
     }
     $dsql->query('START TRANSACTION');

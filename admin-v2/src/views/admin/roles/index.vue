@@ -30,7 +30,7 @@
     >
     <OperationResult v-model="operation" @success="load('/roles')" />
     <p class="record-note"
-      >权限路径按旧后台实时读取。提交时会核对版本，且仅原后台内置总管理员可以写入。</p
+      >总编（R103）与内置管理员同等管理。作者站内信单独授权；其他角色按勾选的动作及数据范围执行。</p
     >
     <article v-for="row in result?.records" :key="row.code" class="record">
       <div class="record-head"

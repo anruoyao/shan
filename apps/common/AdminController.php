@@ -100,13 +100,37 @@ class AdminController extends Controller
             '/admin/Index/login' // 执行登录
         );
         
-        if (session('sid') && $this->checkSid()) { // 如果已经登录直接true
+        if (session('sid') && $this->checkSid() && $this->refreshPermissions(new IndexModel())) {
             return true;
         } elseif (in_array('/' . M . '/' . C . '/' . F, $public_path)) { // 免登录可访问页面
             return false;
         } else { // 未登录跳转到登录页面
             location(url('/admin/Index/index'));
         }
+    }
+
+    private function refreshPermissions(IndexModel $model): bool
+    {
+        $code = (string) session('ucode');
+        $access = $model->activeAuthorization((string) session('id'), $code);
+        if ($access === null) {
+            session_unset();
+            return false;
+        }
+        session('shan_admin_full', $access['full']);
+        session('levels', $access['levels']);
+        session('rcodes', $access['roles']);
+        $acodes = $model->getUserAcode($code, $access['full']);
+        $areas = $model->getAreas();
+        session('acodes', $acodes);
+        if (!in_array((string) session('acode'), $acodes, true)) {
+            $default = $areas[0]->acode ?? '';
+            session('acode', in_array($default, $acodes, true) ? $default : ($acodes[0] ?? ''));
+        }
+        session('area_map', get_mapping($areas, 'name', 'acode'));
+        session('area_tree', $model->getUserAreaTree($areas, 0, 'acode', 'pcode', 'son', $acodes));
+        session('menu_tree', get_tree($model->getUserMenu($code, $access['full']), 0, 'mcode', 'pcode'));
+        return true;
     }
 
     // 检查会话id
@@ -138,20 +162,21 @@ class AdminController extends Controller
         );
         $path1 = '/' . M . '/' . C;
         $path2 = $path1 . '/' . F;
+        $full = sh_admin_has_full_access();
+        $levals = (array) session('levels');
 
         if ($path2 === '/admin/BookContract/index') {
-            if (session('id') == 1) {
-                return true;
-            }
-            // 签约权限按当前角色判断，授予或撤销后无需重新登录。
-            $levels = (new IndexModel())->getUserLevel((int) session('ucode'));
-            if (in_array('/BookContract/index', $levels, true) || in_array($path2, $levels, true)) {
+            if ($full || in_array('/BookContract/index', $levals, true) || in_array($path2, $levals, true)) {
                 return true;
             }
             error('您的账号权限不足，您无法执行该操作！');
         }
 
-        $levals = session('levels');
+        // Account/role writes can confer total administrator access. A legacy
+        // URL grant alone cannot be used to assign R103 or reset a chief editor.
+        if (!$full && M === 'admin' && in_array(C, ['Role', 'User'], true) && in_array(F, ['add', 'mod', 'del'], true)) {
+            error('只有总编或内置管理员可以维护管理员权限。');
+        }
         if(in_array('/Sort/index',$levals)){
             if(strstr(URL,'/Sort/index') || strstr(URL,'/Sort/add') || strstr(URL,'/Sort/del') || strstr(URL,'/Sort/mod') || strstr(URL,'/Sort/edit') || strstr(URL,'/Sort/info') || strstr(URL,'/Sort/gf') || strstr(URL,'/Sort/sq') || strstr(URL,'/Sort/duo') || strstr(URL,'/Member/author')){
                 $URL_=1;
@@ -174,7 +199,7 @@ class AdminController extends Controller
             $URL_='';
         }
         
-        if (session('id') == 1 || in_array(URL, $levals) || in_array($path2, $levals) || in_array($path1, $public_path) || in_array($path2, $public_path) || $URL_) {
+        if ($full || in_array(URL, $levals) || in_array($path2, $levals) || in_array($path1, $public_path) || in_array($path2, $public_path) || $URL_) {
             return true;
         } else {
             error('您的账号权限不足，您无法执行该操作！');
