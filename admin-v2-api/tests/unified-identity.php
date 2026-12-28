@@ -71,7 +71,7 @@ $issue(9,'9173',4); rejected(409,fn()=>$identity->exchange($rbac));
 $issue(1,'10001'); $_SERVER['HTTP_AUTHORIZATION']=$identity->exchange($rbac)['token'];
 $root=$auth->authenticate();
 checkConsole($rbac->isSuperAdmin($root['id']) && $rbac->allows($root['id'],'club.read') && $rbac->allows($root['id'],'audit.channel.read')
-    && !$rbac->allows($root['id'],'accounts.manage') && !$rbac->allows($root['id'],'roles.manage'),'only exact founder; directory read-only');
+    && $rbac->allows($root['id'],'accounts.manage') && $rbac->allows($root['id'],'roles.manage'),'only exact founder may maintain the legacy directory');
 checkConsole((new LegacyReadModel($legacy,$rbac))->books($root,1,20,'')['total']===4,'all authorized areas');
 $directory = new AdminDirectory($legacy,$identity,$rbac);
 checkConsole($directory->page('accounts',1,20,'')['total']===3 && $directory->page('roles',1,20,'')['records'][0]['areas']===['cn']

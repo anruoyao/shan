@@ -16,6 +16,7 @@ export interface V2Author {
   status?: string | number
   sign?: number
   statusManageable?: boolean
+  messageManageable?: boolean
 }
 
 export interface V2AuthorStatusRequest {

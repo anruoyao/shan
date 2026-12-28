@@ -16,7 +16,7 @@ final class AdminDirectory
     {
         $staff = $section === 'accounts';
         $from = $staff ? 'ay_user u' : 'ay_role r';
-        $select = $staff ? 'u.id,u.username AS name,u.ucode AS code,u.status AS active' : 'r.rcode AS code';
+        $select = $staff ? 'u.id,u.username AS name,u.realname,u.ucode AS code,u.status AS active,u.login_count,u.update_time' : 'r.id,r.rcode AS code,r.name,r.description';
         $order = $staff ? 'u.id' : 'r.rcode';
         $where = $staff ? '(u.username LIKE ? OR u.ucode LIKE ?)' : 'r.rcode LIKE ?';
         $prefix = addcslashes($keyword, '\\%_').'%';

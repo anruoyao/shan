@@ -23,7 +23,7 @@
           >
         </DetailHeading>
         <dl class="desk-field">
-          <dt>会员账号</dt><dd>{{ profile.status === '1' ? '已启用' : '已停用' }}</dd>
+          <dt>会员账号</dt><dd>{{ Number(profile.status) === 1 ? '已启用' : '已停用' }}</dd>
           <dt>注册时间</dt><dd>{{ profile.register_time || '—' }}</dd> <dt>作者称号</dt
           ><dd>{{ profile.author_title || '—' }}</dd
           ><dt>作品荣誉</dt><dd>{{ profile.author_honor || '—' }}</dd
@@ -35,6 +35,12 @@
           :busy="busy || operation?.state === 'pending'"
           @submit="submit('message', $event)"
           @cancel="composing = false"
+        />
+        <ElAlert
+          v-if="composeOnOpen && !canMessage"
+          title="当前不能向此作者发送站内信，请核对账号状态和责编范围。"
+          type="warning"
+          :closable="false"
         />
         <div v-else-if="profile.canApprove || canMessage" class="record-actions">
           <ElButton
@@ -116,11 +122,15 @@
   import OperationResult from '../OperationResult.vue'
   import { useConsoleLayout } from '../useConsoleLayout'
   const { compact } = useConsoleLayout()
-  const props = defineProps<{ code: string; stages: Record<number, string> }>()
+  const props = defineProps<{
+    code: string
+    stages: Record<number, string>
+    composeOnOpen?: boolean
+  }>()
   const emit = defineEmits<{ closed: []; updated: [] }>()
   const visible = ref(true),
     busy = ref(false),
-    composing = ref(false),
+    composing = ref(!!props.composeOnOpen),
     operation = ref<OpResult>(),
     month = ref('')
   const router = useRouter()
@@ -134,7 +144,7 @@
     avatar?: string
     sign: number
     ucode: number
-    status: string
+    status: string | number
     register_time: string
     author_title: string
     author_honor: string

@@ -15,11 +15,13 @@
 |已有原站登录|旧首页「进入 V2」或登录页继续当前账号|同上|原站确认后 `/auth/legacy`；不另建账号|unified-identity、浏览器|
 |查看本人和菜单|`/me`、`/me/settings`、`/menus`|有效原站身份|读；重查角色，个人置前不改授权|浏览器|
 |变更工作区域|`X-Console-Area`|联，已授权区域|仅收窄；不改旧区域表|legacy-identity|
-|资料、密码及人员增改|原 Index/ucenter、User 与 Role|原站原权限|V2 不再提供独立建号、改密、绑定及授权写入；旧 JSON `/auth/login` 已退役|unified-identity|
+|本人资料、密码、登录|原 Index/ucenter|原站原权限|V2 不另建身份、不绑定独立账号、不重置密码；旧 JSON `/auth/login` 已退役|unified-identity|
 |退出 V2|`/auth/logout` 后旧 Index/v2Login logout|当前账号|撤令牌和对应交接，关闭同浏览器旧会话|unified-identity、浏览器|
 |旧端退出|旧 Index 退出|当前旧会话|撤对应交接；旧密码变更和账号变动另有撤销钩子|legacy-identity、浏览器|
 |查询管理员及权限|`/accounts`、`/accounts/:原管理员ID/permissions`|User/index → `accounts.read`|只读原站目录，不返回口令与凭条|unified-identity、浏览器|
-|读取角色|`/roles`|Role/index → `roles.read`|只读原站编码、区域、授权路径|unified-identity、浏览器|
+|读取角色及菜单/动作|`/roles`、`/roles/:角色编码`、`/legacy-rbac/meta`|Role/index → `roles.read`|读原站编码、区域、授权路径及菜单字典|unified-identity、legacy-rbac-desk|
+|创建原站管理员、启停或分配编辑组|`POST /accounts`、`PUT /accounts/:原管理员ID`|总；`accounts.read`、`accounts.manage`|LEGACY_RBAC；禁止内置账号变更、删除、改密；启停撤销目标 V2 交接|legacy-rbac-desk|
+|创建原站编辑组、修改区域和动作|`POST /roles`、`PUT /roles/:角色编码`|总；`roles.read`、`roles.manage`|LEGACY_RBAC；只允许新增源菜单定义的动作，版本核对和操作号；无角色删除|legacy-rbac-desk|
 
 ## 03–06　作品管理、审稿工作台
 

@@ -98,8 +98,11 @@
             >作者标识 {{ row.ucode || '—' }} · {{ stages[row.sign || 0] || '其他' }}</div
           >
           <div class="record-actions">
-            <ElButton v-if="row.ucode" type="primary" plain @click="inspecting = row.ucode"
+            <ElButton v-if="row.ucode" type="primary" plain @click="openAuthor(row)"
               >作者档案</ElButton
+            >
+            <ElButton v-if="row.messageManageable" plain @click="openAuthor(row, true)"
+              >发送站内信</ElButton
             >
             <ElButton v-if="canReadBooks && row.ucode" plain @click="showBooks(row)"
               >关联作品</ElButton
@@ -124,7 +127,7 @@
             ><button
               type="button"
               class="text-theme cursor-pointer text-left wrap-anywhere"
-              @click="inspecting = row.ucode"
+              @click="openAuthor(row)"
               >{{ row.nickname || row.username || '未署名' }}</button
             ><p class="record-note">#{{ row.id }} · {{ row.ucode }}</p></template
           ></ElTableColumn
@@ -143,6 +146,17 @@
             ></template
           ></ElTableColumn
         >
+        <ElTableColumn v-if="rows.some((row) => row.messageManageable)" label="站内信" width="105">
+          <template #default="{ row }">
+            <ElButton
+              v-if="row.messageManageable"
+              link
+              type="primary"
+              @click="openAuthor(row, true)"
+              >发送站内信</ElButton
+            >
+          </template>
+        </ElTableColumn>
         <ElTableColumn
           v-if="canManageStatus"
           label="会员账号"
@@ -190,6 +204,7 @@
       :key="inspecting"
       :code="inspecting"
       :stages="stages"
+      :compose-on-open="composingOnOpen"
       @closed="inspecting = ''"
       @updated="load"
     />
@@ -331,7 +346,13 @@
   const keyword = ref('')
   const sign = ref(''),
     status = ref(''),
-    inspecting = ref('')
+    inspecting = ref(''),
+    composingOnOpen = ref(false)
+  function openAuthor(row: V2Author, compose = false) {
+    if (!row.ucode) return
+    composingOnOpen.value = compose
+    inspecting.value = row.ucode
+  }
   const stages: Record<number, string> = {
     1: '待审作者',
     2: '普通作者',

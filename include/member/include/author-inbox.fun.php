@@ -32,6 +32,22 @@ function sh_inbox_url(string $tab = 'all', bool $unread = false, int $before = 0
     return $url . (str_contains($url, '?') ? '&' : '?') . $query;
 }
 
+/** Resolve the current unread count without exposing PHP array-index syntax to the template compiler. */
+function sh_inbox_pending_count(array $counts, string $tab): int
+{
+    return (int) ($counts[$tab] ?? 0);
+}
+
+function sh_inbox_empty_description(string $tab): string
+{
+    return match ($tab) {
+        'editor' => '签约回复、推荐位变更和编辑发来的站内信会出现在这里。',
+        'reader' => '读者投票、打赏、催更或发表评论时，会在这里提醒你。',
+        'royalty' => '收到正式稿费结算单后，会在这里提醒你。',
+        default => '收到编辑来信、结算单或读者互动后，会在这里提醒你。',
+    };
+}
+
 function sh_inbox_badge(object $db, int $uid): string
 {
     global $authorInbox;

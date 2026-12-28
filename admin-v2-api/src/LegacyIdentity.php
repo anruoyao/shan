@@ -38,6 +38,16 @@ final class LegacyIdentity
         return ($this->active['userId'] ?? null) === $id ? $this->active : null;
     }
 
+    public function revokeDirectoryHandoffs(string $code): void
+    {
+        if (!$this->unified || !($this->active['founder'] ?? false) || !$this->db->inTransaction()
+            || $code === '10001' || !preg_match('/^[1-9][0-9]{0,17}$/D', $code)) {
+            throw new \LogicException('A verified founder write transaction is required.');
+        }
+        $this->db->prepare('UPDATE ay_v2_handoffs SET revoked_at=UTC_TIMESTAMP(6),pass_hash=NULL
+            WHERE legacy_ucode=? AND revoked_at IS NULL')->execute([$code]);
+    }
+
     /** Same host only. No ticket, bearer token or return URL in query parameters. */
     public function exchange(Rbac $rbac): array
     {
@@ -247,7 +257,7 @@ final class LegacyIdentity
     public static function effective(array $p, array $codes): array
     {
         return array_values(array_filter($codes, static function (string $code) use ($p): bool {
-            if (in_array($code, ['accounts.manage','roles.manage'], true)) return false;
+            if (in_array($code, ['accounts.manage','roles.manage'], true)) return (bool) $p['founder'];
             if ($p['founder']) return true;
             return match ($code) {
                 'accounts.read'=>isset($p['levels']['/User/index']),
@@ -265,7 +275,7 @@ final class LegacyIdentity
         $level = $p['levels'];
         $sort = isset($level['/Sort/index']);
         if (in_array($permission, ['accounts.read','accounts.manage','roles.read','roles.manage','audit.channel.read'], true)) {
-            return false;
+            return (bool) $p['founder'];
         }
         if ($p['founder']) {
             return true;

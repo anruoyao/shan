@@ -68,12 +68,17 @@ export const confirmAction = (message: string, title = '确认操作') =>
     () => false
   )
 
-export async function sendCommand(path: string, data: object): Promise<OpResult> {
+export async function sendCommand(
+  path: string,
+  data: object,
+  method: 'POST' | 'PUT' = 'POST'
+): Promise<OpResult> {
   const operationId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
     b.toString(16).padStart(2, '0')
   ).join('')
   try {
-    return await request.post<OpResult>({
+    const send = method === 'PUT' ? request.put : request.post
+    return await send<OpResult>({
       url: api + path,
       data: { ...data, operationId, confirm: true },
       showErrorMessage: false

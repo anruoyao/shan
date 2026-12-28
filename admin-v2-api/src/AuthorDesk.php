@@ -52,6 +52,22 @@ final class AuthorDesk
         return $scope===null || in_array($code,$scope,true);
     }
 
+    /** One bounded lookup for the author list; the send handler still checks live ownership. */
+    public function messageable(array $actor, array $rows): array
+    {
+        $codes = [];
+        foreach ($rows as $row) {
+            $code = (string)($row['ucode'] ?? '');
+            if ((int)($row['status'] ?? 0) === 1 && $this->canMessage($actor, $code)) $codes[] = $code;
+        }
+        if ($codes && BookAccess::constrainAuthor($actor)) {
+            $marks = implode(',', array_fill(0, count($codes), '?'));
+            $codes = Op::query($this->db, "SELECT DISTINCT b.uid FROM ay_content b WHERE b.mcode=18
+                AND b.uid IN ($marks) AND ".BookAccess::editor($actor,'b.',true), $codes)->fetchAll(PDO::FETCH_COLUMN);
+        }
+        return array_fill_keys($codes, true);
+    }
+
     public function profile(array $actor,string $code,array $input): array
     {
         $row=$this->record($this->db,$actor,$code,false);
@@ -60,9 +76,9 @@ final class AuthorDesk
         $row['version']=Op::version($row);
         $row['avatar']=$avatar;
         $row['nickname']=LegacyReadModel::publicName($row['nickname']);
-        $canWrite=$row['status']==='1' && (!BookAccess::constrainAuthor($actor) || Op::query($this->db,
+        $canWrite=(int)$row['status']===1 && (!BookAccess::constrainAuthor($actor) || Op::query($this->db,
             'SELECT 1 FROM ay_content b WHERE b.uid=? AND b.mcode=18 AND '.BookAccess::editor($actor,'b.',true).' LIMIT 1',[$code])->fetchColumn());
-        $row['canApprove']=$canWrite && $row['sign']===1 && $this->canApprove($actor,$code);
+        $row['canApprove']=$canWrite && (int)$row['sign']===1 && $this->canApprove($actor,$code);
         $row['canMessage']=$canWrite && $this->canMessage($actor,$code);
         $zone=new DateTimeZone('Asia/Shanghai');
         $month=$input['month'] ?? (new DateTimeImmutable('now',$zone))->format('Y-m');
@@ -100,7 +116,7 @@ final class AuthorDesk
                 $db->beginTransaction();
                 $row=$this->record($db,$current,$code,true);
                 Op::compare($row,$input['version'] ?? null);
-                if ($row['status']!=='1') throw new HttpException(409,'作者账号已停用，无法发信。');
+                if ((int)$row['status']!==1) throw new HttpException(409,'作者账号已停用，无法发信。');
                 $notice=AuthorNotice::send($db,$current,(int)$code,'custom',$input['operationId'],$message);
                 $db->commit();
                 return ['notice'=>$notice,'after'=>['sent'=>true]];

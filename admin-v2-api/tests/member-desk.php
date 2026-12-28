@@ -105,7 +105,8 @@ try {
     rejected(403,$approve);
     $message=$input()+['version'=>$info['version'],'action'=>'message','message'=>"你好，风声。\n这是合成单发内容。🖋"];
     $send=static fn($payload)=>$authors->message($actor,(string)$uid,$payload);
-    checkConsole(!$view()['canMessage'],'read scope alone cannot send');
+    $messageable = static fn()=>$authors->messageable($actor,$read->authors($actor,1,20,(string)$uid)['records']);
+    checkConsole(!$view()['canMessage'] && !$messageable(),'read scope alone cannot send');
     rejected(403,fn()=>$send($message));
     $db->exec("INSERT INTO ay_v2_role_scopes (role_id,resource_type,resource_value,created_at) VALUES(2,'authors','$uid',NOW())");
     rejected(422,fn()=>$send($message+['sender'=>'伪造姓名']));
@@ -114,7 +115,7 @@ try {
     $legacy->beginTransaction();
     try {
         $legacy->query("SELECT id FROM ay_content WHERE id=$book LOCK IN SHARE MODE")->fetchColumn();
-        checkConsole($view()['canMessage'] && $send($message)['state']==='success','explicit send with concurrent shared ownership lock');
+        checkConsole($view()['canMessage'] && isset($messageable()[$uid]) && $send($message)['state']==='success','explicit send with concurrent shared ownership lock');
     } finally {
         $legacy->rollBack();
     }
@@ -156,7 +157,7 @@ try {
         && json_decode($delivery[0]['detail_json'],true)===['operationId'=>$firstApproval['operationId']], 'only the initial approval triggers a delivery');
     $version = $change('review',0);
     $legacy->exec("UPDATE ay_content SET ucode=0 WHERE id=$book");
-    checkConsole(!$view()['canMessage'],'unassigned work is read only');
+    checkConsole(!$view()['canMessage'] && !$messageable(),'unassigned work is read only');
     rejected(404,fn()=>$send($input()+['version'=>$view()['version']]+$message));
     $legacy->exec("UPDATE ay_content SET ucode=777 WHERE id=$book");
     rejected(404,$view);

@@ -5,7 +5,7 @@
 ## 当前能力与边界
 
 - API 前缀为 `/api/v2/admin/`，旧 Shan 后台入口保持兼容。本地开发默认使用前端 3006 端口与独立 PHP API 的 8081 端口。
-- 账号、口令、角色、区域均由原后台统一管理。V2 登录页直接填写原管理员账号密码；也可从已登录的旧后台进入。无需注册、手工绑定或再授 V2 角色。管理员和角色页是实时只读目录。
+- 账号、口令、角色、区域均使用原后台目录。V2 登录页直接填写原管理员账号密码；也可从已登录的旧后台进入。无需再注册、绑定或另授 V2 角色。只在专用写身份启用时，原内置总管理员可在 V2 新增管理员或编辑组、维护账号状态和组归属，以及角色区域和菜单动作；其他具备原站目录读取权限的账号仍只读。改密、删除与内置账号维护不由 V2 提供。
 - `ay_v2_*` 保留审计编号、令牌、交接、操作登记、统计与审计。旧站密码仅由旧站原方法验证，不向 V2 数据库复制密码或散列。父作品与责编范围、业务开关、独立的模块数据库权限仍需满足。
 - 动态菜单最多 22 项，取决于身份、授权和连接。新增业务包括编辑审稿、书友圈、普通会员与评论、充值与提现核对、渠道、月度与正式稿费单、签约、网站与搜索、栏目与内容、运营资源、App 版本、图片、运维复核和分端阅读统计。
 - 新 API 当前记录登录、登出、拒绝访问、账号创建和状态变更、令牌撤销、角色变更及归档下载等事件。旧站接入范围见下文及根目录 `后台翻新与全站审计需求.md`。
@@ -186,11 +186,11 @@ ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test \
 
 ### 完整业务离线套件（与上述最小库分离）
 
-`php tests/offline-suite.php` 依次跑 19 套、21 次（建稿、签约各加一组总管理员），也可在命令末尾指定一个测试名，如 `author-inbox`；`insights-perf` 另跑，不计入 21。只用 `@@skip_networking=1` 的隔离 MySQL 8.4 Unix socket。测试会插入和清理合成业务记录；`author-inbox` 用独立连接追加的合成审计事件保留在隔离 V2 库。绝不能指向生产或快照原表。
+`php tests/offline-suite.php` 依次跑 20 套、22 次（建稿、签约各加一组总管理员），也可在命令末尾指定一个测试名，如 `author-inbox` 或 `legacy-rbac-desk`；`insights-perf` 另跑，不计入 22。只用 `@@skip_networking=1` 的隔离 MySQL 8.4 Unix socket。旧权限测试要求旧 ACL 表完全为空，合成写入在用例结束后清理；不能复用已有浏览器账号的夹具。`author-inbox` 用独立连接追加的合成审计事件保留在隔离 V2 库。绝不能指向生产或快照原表。`php tests/author-inbox-template.php` 从仓库根目录运行，不需数据库，使用旧编译器编译包含页并渲染五个通知分类。
 
 1. 独立空库 `shan_admin_v2_test` 按 `001 → 004…030` 建 V2 表。`shan_v2_legacy_fixture` 从与目标一致的旧站**结构**创建空表，再应用两份 `20261227` 可选正向 SQL 和 [author_notice.sql](../upgrade/sql/author_notice.sql)；需完整业务表、书友圈转发及图片表、渠道测试列 `sq_1/sq_2/sq_6` 等。**不要**用 Compose 的 `003`、真实数据或含触发器/事件的导出来填充此夹具。仓库不分发站点快照。
 2. 在仅用于测试的 CLI 注入 `ADMIN_V2_ALLOW_ISOLATED_TEST=shan_admin_v2_test`、`SH_TEST_SOCKET`（真实绝对路径）、`SH_TEST_OPERATOR`、`SH_TEST_OPERATOR_PASSWORD`、`SH_TEST_WRITER`、`SH_TEST_WRITER_PASSWORD`。前者需要两库的夹具创建、临时表、读写能力；后者是不同的非 root 用户，仅在空结构合成业务库授予 SELECT、INSERT、UPDATE、DELETE、LOCK TABLES。切勿复用运行账号。`proc_open` 必须可用。
-3. 套件用独立 PHP 子进程和固定数据库名称，签约仅复制原模板到站点外的随机私有 `contract-lab`。生成的合成文档留在打印出的私有目录供核验。`editorial` 故障注入出现 `admin-v2 pending … RuntimeException 0`、`author-inbox` 断开测试审计连接出现一次「作者通知审计未确认」均属预期，最终须为 `PASS 21 offline cases` 且进程退出码 0。此入口没有创建数据库、恢复快照、开启站点或连接远端的功能。
+3. 套件用独立 PHP 子进程和固定数据库名称，签约仅复制原模板到站点外的随机私有 `contract-lab`。生成的合成文档留在打印出的私有目录供核验。`editorial` 故障注入出现 `admin-v2 pending … RuntimeException 0`、`author-inbox` 断开测试审计连接出现一次「作者通知审计未确认」均属预期，最终须为 `PASS 22 offline cases` 且进程退出码 0。此入口没有创建数据库、恢复快照、开启站点或连接远端的功能。
 
 归档集成测试使用同一隔离实例内的新随机 `shan_admin_v2_test_archives_*` schema，凭据来自本地 `MYSQL_ROOT_PASSWORD`。测试保留该合成 schema，临时 gzip 文件在检查后清理。覆盖元数据写入故障与重试、500+1 条过期记录归档、活动记录保留、NDJSON 字段投影、0600 权限和篡改拒绝。
 

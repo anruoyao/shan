@@ -6,7 +6,7 @@ $inbox = $authorInbox;
 $tab = $inbox['tab'];
 $unread = $inbox['unread'];
 $unavailable = !empty($inbox['unavailable']);
-$pending = (int)($inbox['counts'][$tab] ?? 0);
+$pending = sh_inbox_pending_count($inbox['counts'], $tab);
 $actionUrl = sh_inbox_escape(sh_inbox_url($tab, $unread, $inbox['before'], $inbox['after']));
 $csrf = sh_inbox_escape(author_csrf_token());
 $lastDay = '';
@@ -27,7 +27,7 @@ $lastDay = '';
     <div class="inbox-panel">
         <nav class="inbox-tabs" aria-label="通知分类">
         <?php foreach (SH_INBOX_CATEGORIES as $key=>$label):
-            $count = (int)($inbox['counts'][$key] ?? 0); ?>
+            $count = sh_inbox_pending_count($inbox['counts'], $key); ?>
             <a href="<?php echo sh_inbox_escape(sh_inbox_url($key));?>"<?php if ($key===$tab):?> aria-current="page"<?php endif;?>>
                 <span><?php echo $label;?><?php if ($count):?><span class="inbox-dot" aria-label="<?php echo $count;?> 条未读"></span><?php endif;?></span>
             </a>
@@ -62,7 +62,7 @@ $lastDay = '';
             <?php if ($unread || $inbox['before'] || $inbox['after']): ?>
                 <a class="inbox-link" href="<?php echo sh_inbox_escape(sh_inbox_url($tab));?>">查看全部消息</a>
             <?php else: ?>
-                <p><?php echo ['all'=>'收到编辑来信、结算单或读者互动后，会在这里提醒你。','editor'=>'签约回复、推荐位变更和编辑发来的站内信会出现在这里。','reader'=>'读者投票、打赏、催更或发表评论时，会在这里提醒你。','royalty'=>'收到正式稿费结算单后，会在这里提醒你。'][$tab];?></p>
+                <p><?php echo sh_inbox_empty_description($tab);?></p>
             <?php endif;?>
         </div>
         <?php endif;?>

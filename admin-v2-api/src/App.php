@@ -348,9 +348,12 @@ final class App
                 $canManage = $this->rbac->allows((int) $this->user['id'], 'authors.status.manage');
                 $manageScope = $canManage ? $this->rbac->resourceValues($this->user, 'authors', 'authors.status.manage') : [];
                 $manageIds = $manageScope === null ? null : array_fill_keys($manageScope, true);
+                $messageable = $page['records']
+                    ? (new AuthorDesk($this->requiredReader(), $this->rbac, $operations))->messageable($this->user, $page['records']) : [];
                 foreach ($page['records'] as &$row) {
                     $row['statusManageable'] = $page['statusWriteConfigured'] && $canManage && isset($row['ucode'])
                         && ($manageIds === null || isset($manageIds[$row['ucode']]));
+                    $row['messageManageable'] = isset($messageable[$row['ucode'] ?? '']);
                 }
                 unset($row);
                 $this->respond(200, 'success', $page);
@@ -424,17 +427,47 @@ final class App
                 $this->rbac->requirePermission($this->user, 'chapters.review.read');
                 $this->respond(200, 'success', $this->legacy->chapterReviewPreview($this->user, $match[1], $match[2]));
             }
+            if ($this->identity->unified && $method === 'GET' && $path === '/legacy-rbac/meta') {
+                $this->rbac->requirePermission($this->user, 'roles.read');
+                $legacyRbac = new LegacyRbacDesk($this->requiredReader(), $this->identity, $this->rbac, $operations);
+                $this->respond(200, 'success', $legacyRbac->meta());
+            }
             if ($this->identity->unified && preg_match('~^/(accounts|roles)(?:/|$)~D', $path, $directory)) {
                 $section = $directory[1];
                 $this->rbac->requirePermission($this->user, $section.'.read');
                 $reader = new AdminDirectory($this->requiredReader(), $this->identity, $this->rbac);
+                $legacyRbac = new LegacyRbacDesk($this->requiredReader(), $this->identity, $this->rbac, $operations);
                 if ($method === 'GET' && $path === '/'.$section) {
-                    $this->respond(200, 'success', $reader->page($section, ...$this->paginationAndKeyword()));
+                    $page = $reader->page($section, ...$this->paginationAndKeyword());
+                    $page['writeEnabled'] = ConsoleOperation::ready('LEGACY_RBAC') && $this->rbac->isSuperAdmin((int)$this->user['id']);
+                    $this->respond(200, 'success', $page);
+                }
+                if ($method === 'GET' && $section === 'accounts' && preg_match('~^/accounts/([1-9][0-9]{0,9})$~D', $path, $match)) {
+                    $this->respond(200, 'success', $legacyRbac->account($match[1]));
                 }
                 if ($method === 'GET' && preg_match('~^/accounts/([1-9][0-9]{0,9})/permissions$~D', $path, $match)) {
                     $this->respond(200, 'success', $reader->permissions($match[1]));
                 }
-                throw new HttpException(403, '管理员与角色已统一，请在原后台维护。');
+                if ($method === 'GET' && $section === 'roles' && preg_match('~^/roles/([A-Za-z][A-Za-z0-9_-]{0,19})$~D', $path, $match)) {
+                    $this->respond(200, 'success', $legacyRbac->role($match[1]));
+                }
+                if ($method === 'POST' && $path === '/accounts') {
+                    $this->rbac->requirePermission($this->user, 'accounts.manage');
+                    $this->operationResult($legacyRbac->createAccount($this->user, $this->body()));
+                }
+                if ($method === 'PUT' && preg_match('~^/accounts/([1-9][0-9]{0,9})$~D', $path, $match)) {
+                    $this->rbac->requirePermission($this->user, 'accounts.manage');
+                    $this->operationResult($legacyRbac->updateAccount($this->user, $match[1], $this->body()));
+                }
+                if ($method === 'POST' && $path === '/roles') {
+                    $this->rbac->requirePermission($this->user, 'roles.manage');
+                    $this->operationResult($legacyRbac->createRole($this->user, $this->body()));
+                }
+                if ($method === 'PUT' && preg_match('~^/roles/([A-Za-z][A-Za-z0-9_-]{0,19})$~D', $path, $match)) {
+                    $this->rbac->requirePermission($this->user, 'roles.manage');
+                    $this->operationResult($legacyRbac->updateRole($this->user, $match[1], $this->body()));
+                }
+                throw new HttpException(404, '管理员或角色接口路径不存在。');
             }
             if ($method === 'GET' && $path === '/accounts') {
                 $this->rbac->requirePermission($this->user, 'accounts.read');

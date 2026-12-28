@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli') exit(1);
 
 const CASES = [
     'personal-settings', 'legacy-identity', 'unified-identity', 'editorial', 'manuscripts', 'editorial-tools',
-    'club-desk', 'protected-books', 'contract-desk', 'member-desk', 'member-tools', 'author-inbox',
+    'club-desk', 'protected-books', 'contract-desk', 'member-desk', 'member-tools', 'author-inbox', 'legacy-rbac-desk',
     'catalog', 'cms-tools', 'media', 'audit-desk', 'audit-actors', 'reader-insights', 'native-pulse',
 ];
 const DUAL_ROLE = ['manuscripts', 'contract-desk'];
@@ -62,8 +62,16 @@ foreach ($only === 'all' ? CASES : [$only] as $suite) {
     foreach (in_array($suite, DUAL_ROLE, true) ? [0,1] : [0] as $founder) {
         echo 'RUN ' . $suite . ($founder ? ' (founder)' : '') . "\n";
         // An explicit environment avoids inheriting any site DSNs in child processes.
+        $caseEnv = $env;
+        if ($suite === 'legacy-rbac-desk') {
+            foreach (array_keys($caseEnv) as $key) {
+                if (str_ends_with($key, '_USER') && $caseEnv[$key] === getenv('SH_TEST_WRITER')) unset($caseEnv[$key]);
+            }
+            $caseEnv += ['ADMIN_V2_LEGACY_RBAC_ENABLED'=>'1','ADMIN_V2_LEGACY_RBAC_DSN'=>$env['ADMIN_V2_LEGACY_DSN'],
+                'ADMIN_V2_LEGACY_RBAC_USER'=>(string)getenv('SH_TEST_WRITER'), 'ADMIN_V2_LEGACY_RBAC_PASSWORD'=>(string)getenv('SH_TEST_WRITER_PASSWORD')];
+        }
         $process = proc_open([PHP_BINARY, __DIR__ . '/' . $suite . '.php'], [STDIN,STDOUT,STDERR], $pipes,
-            __DIR__, ['SH_TEST_FOUNDER'=>(string)$founder] + $env);
+            __DIR__, ['SH_TEST_FOUNDER'=>(string)$founder] + $caseEnv);
         if (!is_resource($process) || proc_close($process) !== 0) exit(1);
         ++$count;
     }

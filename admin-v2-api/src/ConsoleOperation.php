@@ -12,7 +12,7 @@ use Throwable;
  * Only internal routing constants and numeric IDs go to the central ledger. */
 final class ConsoleOperation
 {
-    private const MODULES = ['EDITORIAL', 'CLUB', 'CHANNELS', 'ROYALTIES', 'CONTRACTS', 'SITE', 'CATALOG', 'MEMBERS'];
+    private const MODULES = ['EDITORIAL', 'CLUB', 'CHANNELS', 'ROYALTIES', 'CONTRACTS', 'SITE', 'CATALOG', 'MEMBERS', 'LEGACY_RBAC'];
 
     public function __construct(private PDO $db, private Rbac $rbac, private Audit $audit)
     {
@@ -26,10 +26,17 @@ final class ConsoleOperation
         $key = 'ADMIN_V2_' . $module;
         $user = (string) getenv($key . '_USER');
         $dsn = (string) getenv($key . '_DSN');
-        return getenv($key . '_ENABLED') === '1' && $user !== '' && !in_array($user, [
+        $reserved = [
             'root', getenv('ADMIN_V2_DB_USER'), getenv('ADMIN_V2_LEGACY_DB_USER'),
             getenv('ADMIN_V2_LEGACY_WRITE_DB_USER'), getenv('ADMIN_V2_LEGACY_BOOK_WRITE_DB_USER'),
-        ], true) && str_starts_with($dsn, 'mysql:') && $dsn === getenv('ADMIN_V2_LEGACY_DSN');
+        ];
+        if ($module === 'LEGACY_RBAC') {
+            foreach (array_diff(self::MODULES, ['LEGACY_RBAC']) as $other) {
+                $reserved[] = getenv('ADMIN_V2_' . $other . '_USER');
+            }
+        }
+        return getenv($key . '_ENABLED') === '1' && $user !== '' && !in_array($user, $reserved, true)
+            && str_starts_with($dsn, 'mysql:') && $dsn === getenv('ADMIN_V2_LEGACY_DSN');
     }
 
     private static function writer(string $module): PDO
