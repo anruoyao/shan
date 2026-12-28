@@ -8,8 +8,19 @@ final class BookAccess
 {
     public static function where(Rbac $rbac, array $user, array &$params, string ...$required): string
     {
+        return self::filter($rbac, $user, $params, false, ...$required);
+    }
+
+    /** A caller in the review desk must also verify the specific operation and manuscript state under lock. */
+    public static function reviewWhere(Rbac $rbac, array $user, array &$params, string ...$required): string
+    {
+        return self::filter($rbac, $user, $params, ($user['_legacy']['sharedReview'] ?? false), ...$required);
+    }
+
+    private static function filter(Rbac $rbac, array $user, array &$params, bool $shared, string ...$required): string
+    {
         // ay_content also holds CMS pages. A book grant must never include those rows.
-        $conditions = ['b.mcode=18', self::editor($user, 'b.', (bool) array_filter($required,
+        $conditions = ['b.mcode=18', self::editor($user, 'b.', !$shared && (bool) array_filter($required,
             static fn(string $permission): bool => !str_ends_with($permission, '.read') && !in_array($permission, ['chapters.read.body','comments.replies'], true)))];
         foreach (array_unique(['books.read', ...$required]) as $permission) {
             $rbac->requirePermission($user, $permission);

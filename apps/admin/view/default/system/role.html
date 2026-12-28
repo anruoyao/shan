@@ -79,6 +79,15 @@
 					      <div class="layui-form-mid layui-word-aux">在 V2 向所有启用的作者单发。不授予作者档案、作品或账号管理权限。</div>
 					    </div>
 					 </div>
+					 <div class="layui-form-item">
+					    <label class="layui-form-label">审稿工作台</label>
+					    <div class="layui-input-block">
+					      {foreach $workbench_levels(key,entry)}
+					      <input type="checkbox" lay-skin="primary" name="levels[]" value="[entry->level]" title="[entry->label]" [entry->checked]>
+					      {/foreach}
+					      <div class="layui-form-mid layui-word-aux">仅用于 V2，不放开其他责编的作品，也不授予素材上传、评论删除或系统管理。</div>
+					    </div>
+					 </div>
 		  	   		 <div class="layui-form-item">
 						 <div class="layui-input-block">
 						    <button class="layui-btn" lay-submit>立即提交</button>
@@ -133,6 +142,15 @@
 					    <div class="layui-input-block">
 					      <input type="checkbox" lay-skin="primary" name="levels[]" value="{$author_message_level}" title="给作者发送站内信" {if([$author_message_allowed])}checked{/if}>
 					      <div class="layui-form-mid layui-word-aux">在 V2 向所有启用的作者单发；取消勾选并保存可撤销。</div>
+					    </div>
+					 </div>
+					 <div class="layui-form-item">
+					    <label class="layui-form-label">审稿工作台</label>
+					    <div class="layui-input-block">
+					      {foreach $workbench_levels(key,entry)}
+					      <input type="checkbox" lay-skin="primary" name="levels[]" value="[entry->level]" title="[entry->label]" [entry->checked]>
+					      {/foreach}
+					      <div class="layui-form-mid layui-word-aux">可单独撤销，只影响相应的 V2 专项权限，不改变账号的编辑组。</div>
 					    </div>
 					 </div>
 					 {if([$role_is_chief])}

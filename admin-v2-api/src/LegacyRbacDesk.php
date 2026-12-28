@@ -70,6 +70,9 @@ final class LegacyRbacDesk
         unset($menu);
         $menus[] = ['mcode'=>'author-message','pcode'=>'0','name'=>'作者联络','url'=>'','status'=>1,
             'actions'=>[['label'=>'给作者发送站内信','level'=>EditorialAccess::MESSAGE_LEVEL]]];
+        $menus[] = ['mcode'=>'shared-review','pcode'=>'0','name'=>'审稿工作台','url'=>'','status'=>1,
+            'actions'=>array_map(static fn(string $level,string $label): array => ['label'=>$label,'level'=>$level],
+                array_keys(EditorialAccess::WORKBENCH_LEVELS),array_values(EditorialAccess::WORKBENCH_LEVELS))];
         return $menus;
     }
 

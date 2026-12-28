@@ -91,7 +91,9 @@ namespace {
         $compiled = \core\view\Parser::compile($templates, $templates . '/' . $name);
         token_get_all($compiled, TOKEN_PARSE);
         if ($name==='system/role.html' && (substr_count($compiled, 'title="给作者发送站内信"')!==2
-            || !str_contains($compiled, "getVar('author_message_allowed')"))) throw new RuntimeException('Both role forms need the notice control.');
+            || !str_contains($compiled, "getVar('author_message_allowed')") || substr_count($compiled,"getVar('workbench_levels')")!==2)) {
+            throw new RuntimeException('Both role forms need the notice and scoped workbench controls.');
+        }
     }
     echo "PASS: live old workbench grants, chief revocation and changed old templates\n";
 }

@@ -1,7 +1,7 @@
 <template>
   <ElDrawer
     v-model="visible"
-    :title="chapter ? '章节审稿' : '作品资料'"
+    :title="chapter ? '章节审稿' : '作品审阅与管理'"
     append-to-body
     destroy-on-close
     :size="compact ? '100%' : 'min(720px, 94vw)'"
@@ -37,6 +37,9 @@
             :title="item.topicWarning"
           />
           <ElAlert v-if="item.blocked" type="warning" :closable="false" :title="item.blocked" />
+          <div v-if="item.sharedPending" class="record-note"
+            >本区未分配待审稿 · 审校不会自动更换责编。</div
+          >
           <div v-if="!item.writable" class="record-note">当前为只读模式，未开启编辑写入。</div>
         </article>
         <nav v-if="modes.length > 1" class="editor-modes" aria-label="审稿与维护">
@@ -63,6 +66,13 @@
             >作者的话：{{ item.author_say }}</blockquote
           >
         </div>
+        <ReviewMessagePanel
+          v-else-if="mode === '发站内信'"
+          ref="messagePanel"
+          :key="path"
+          :path="path"
+          @back="switchMode('审阅')"
+        />
         <ElForm v-else-if="mode === '编辑'" label-position="top" :disabled="busy || !item.writable">
           <ElFormItem v-if="chapter" label="章节标题"
             ><ElInput v-model="draft.xtitle" maxlength="255"
@@ -109,10 +119,37 @@
           <ElFormItem label="排序"
             ><ElInputNumber v-model="draft.sorting" :min="0" :max="2147483647" :precision="0"
           /></ElFormItem>
-          <ElFormItem v-if="chapter && item.plain" label="正文 · 纯文本，按换行分段"
-            ><ElInput v-model="draft.body" type="textarea" :rows="16"
-          /></ElFormItem>
-          <p v-else-if="chapter" class="record-note">保留原排版，富文本及长章请在原编辑器处理。</p>
+          <template v-if="chapter">
+            <ElFormItem v-if="item.plain" label="章节正文">
+              <p class="record-note mb-2">按换行分段，保存不改变审核状态或预约时间。</p>
+              <ElInput
+                v-model="draft.body"
+                type="textarea"
+                :autosize="{ minRows: 12, maxRows: 22 }"
+              />
+            </ElFormItem>
+            <fieldset v-else-if="item.proofSegments?.length" class="proof-segments">
+              <legend>章节正文 · 保留原排版</legend>
+              <p class="record-note mb-2">可逐段校对文字，原有样式与标签不变。</p>
+              <ElFormItem
+                v-for="(part, i) in item.proofSegments"
+                :key="part.index"
+                :label="`正文片段 ${i + 1}`"
+              >
+                <ElInput
+                  v-model="segmentDraft[part.index]"
+                  type="textarea"
+                  :autosize="{ minRows: 2, maxRows: 8 }"
+                />
+              </ElFormItem>
+            </fieldset>
+            <ElAlert
+              v-else
+              type="info"
+              :title="item.proofReason || '正文需在旧后台编辑。'"
+              :closable="false"
+            />
+          </template>
         </ElForm>
         <ElForm v-else-if="mode === '标签与分类'" label-position="top" :disabled="busy">
           <ElFormItem label="主栏目"
@@ -205,7 +242,10 @@
     <template #footer>
       <div class="shan-admin">
         <OperationResult v-model="op" @success="refresh" />
-        <div v-if="item && item.writable && op?.state !== 'pending'" class="record-actions">
+        <div
+          v-if="item && item.writable && mode !== '发站内信' && op?.state !== 'pending'"
+          class="record-actions"
+        >
           <template v-if="mode === '审阅' && item.canReview">
             <ElButton
               v-if="item.status !== 1"
@@ -263,6 +303,7 @@
   import MediaPicker from '../media/MediaPicker.vue'
   import { useConsoleLayout } from '../useConsoleLayout'
   import OperationResult from '../OperationResult.vue'
+  import ReviewMessagePanel from './ReviewMessagePanel.vue'
   const { compact } = useConsoleLayout()
   const emit = defineEmits<{ saved: [] }>()
   const states = ['未公开', '已公开', '待审核', '已审待发布', '预约未完成']
@@ -291,6 +332,8 @@
     uid: number
     ucode: string
     body: string
+    proofSegments?: { index: number; text: string }[]
+    proofReason?: string
     author_say: string
     status: number
     sorting: number
@@ -303,6 +346,8 @@
     writable: boolean
     canEdit: boolean
     canReview: boolean
+    canMessage: boolean
+    sharedPending?: boolean
     removedAt?: string
     canTag?: boolean
     canRetire?: boolean
@@ -315,6 +360,8 @@
   const path = ref(''),
     mode = ref('审阅')
   const draft = ref<Partial<Manuscript>>({})
+  const segmentDraft = ref<Record<number, string>>({})
+  const messagePanel = ref<InstanceType<typeof ReviewMessagePanel>>()
   const topics = ref<number[]>([]),
     assign = ref<number>(),
     schedule = ref('')
@@ -334,6 +381,7 @@
       : [
           '审阅',
           ...(item.value?.canEdit ? ['编辑'] : []),
+          ...(item.value?.canMessage ? ['发站内信'] : []),
           ...(item.value?.canTag ? ['标签与分类'] : []),
           ...(item.value?.canPromote ? ['推荐区'] : []),
           ...(item.value?.canChannel ? ['App 频道'] : []),
@@ -343,7 +391,7 @@
         ]
   )
   const changes = computed(() => {
-    if (mode.value === '审阅') return {}
+    if (mode.value === '审阅' || mode.value === '发站内信') return {}
     if (mode.value === '标签与分类')
       return draft.value.tags === item.value?.tags && draft.value.scode === item.value?.scode
         ? {}
@@ -375,19 +423,30 @@
                 'cover',
                 'scode'
               ]
-    return Object.fromEntries(
+    const fieldsChanged = Object.fromEntries(
       fields.filter((k) => draft.value[k] !== item.value?.[k]).map((k) => [k, draft.value[k]])
     )
+    if (mode.value === '编辑' && chapter.value) {
+      const segmentChanges = (item.value?.proofSegments || [])
+        .filter((part) => segmentDraft.value[part.index] !== part.text)
+        .map((part) => [part.index, segmentDraft.value[part.index]])
+      if (segmentChanges.length) fieldsChanged.segments = Object.fromEntries(segmentChanges)
+    }
+    return fieldsChanged
   })
   const dirty = computed(() => Object.keys(changes.value).length > 0)
   function resetDraft() {
     draft.value = { ...item.value }
+    segmentDraft.value = Object.fromEntries(
+      (item.value?.proofSegments || []).map((s) => [s.index, s.text])
+    )
     topics.value = [...(item.value?.topics || [])]
     schedule.value = item.value?.appointments?.[0]?.update_time || ''
     assign.value = undefined
   }
   async function switchMode(next: string) {
     if (next === mode.value || busy.value) return
+    if (messagePanel.value && !(await messagePanel.value.beforeLeave())) return
     if (dirty.value && !(await confirmAction('切换后未保存的修改会丢失，确定切换吗？', '放弃修改')))
       return
     resetDraft()
@@ -395,6 +454,7 @@
   }
   async function close(done: () => void) {
     if (!busy.value) {
+      if (messagePanel.value && !(await messagePanel.value.beforeLeave())) return
       if (
         item.value &&
         dirty.value &&
@@ -403,6 +463,7 @@
         return
       clear()
       draft.value = {}
+      segmentDraft.value = {}
       done()
     }
   }
@@ -461,35 +522,53 @@
     gap: 6px;
     margin: 12px 0 18px;
   }
+
   .editor-modes button {
-    cursor: pointer;
     min-height: 44px;
     padding: 8px 14px;
-    border-radius: 6px;
-    background: var(--el-fill-color-light);
     color: var(--el-text-color-regular);
+    cursor: pointer;
+    background: var(--el-fill-color-light);
+    border-radius: 6px;
   }
+
   .editor-modes button[aria-pressed='true'] {
-    background: var(--el-color-primary);
     color: var(--el-color-white);
+    background: var(--el-color-primary);
   }
+
   .cover {
     width: 96px;
     max-height: 150px;
-    object-fit: contain;
     margin: 8px 0;
+    object-fit: contain;
   }
+
   .manuscript {
+    padding: 16px 0 32px;
     font-size: 17px;
     line-height: 2;
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
-    padding: 16px 0 32px;
+    white-space: pre-wrap;
   }
+
+  .proof-segments {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--el-border-color-light);
+    border-radius: 8px;
+  }
+
+  .proof-segments legend {
+    padding-inline: 5px;
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+
   .zone-grid label {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    justify-content: space-between;
     padding: 14px 0;
     border-bottom: 1px solid var(--el-border-color-lighter);
   }

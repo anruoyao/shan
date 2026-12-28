@@ -31,6 +31,8 @@
 
 站内信：除三项展示身份，`CONTRACTS`、`EDITORIAL`、`ROYALTIES`、`MEMBERS` 各自对业务库 `ay_author_notice` 增授 INSERT，不授正文查询。核对送达、隐藏和旧表异常处理时遵循[升级说明](../upgrade/README.md)。
 
+审稿信复用 `MEMBERS` 的通知 INSERT；须能按 `ay_content(id,mcode,acode,ucode,uid,title)`、`ay_article(id,xid,xtitle)`、`ay_member(id,ucode,nickname,status,sign)` 做共享锁核对，三个来源表及 `ay_author_notice` 均须为 InnoDB。不要给 `MEMBERS` 增授章节正文读取或作品写入以启用此功能。审校共享待审稿、选封面及分管评论审核三个旧授权及上线顺序见[发布记录](../upgrade/README.md)。撤权后不重跑默认授权 SQL；已发送消息与侦测到未决结果按原操作号核对。
+
 作者档案头像、作品详情封面读取旧库的 `ay_member.headpic` 和 `ay_content.ico`。仅在原只读连接补缺少的列级 SELECT，不给初审写身份追加权限。确认与管理后台同源的 `/uploads/thumb/`、`/uploads/empty/`、`/uploads/media/avatars/`、`/uploads/author/` 和 `/static/upload/` 可按原规则读取公开图片，不能放开整个上传目录。缺图或不符合站内路径规则时显示占位，不改原图和业务记录。回退版本后只撤销本次新增的列授权。
 
 ### 双端开通与撤销

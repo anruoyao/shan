@@ -8,10 +8,11 @@ use Shan\AdminV2\ConsoleOperation as Op;
 
 require_once dirname(__DIR__, 2) . '/include/chapter-publish.fun.php';
 
-/** Editorial queue, plain-text proofing and publication. Never expose raw HTML. */
+/** Editorial queue, proofing and publication. Never expose raw HTML. */
 final class Editorial
 {
     private const ZONES = ['bjlj'=>'编辑力荐','rdjx'=>'热读精选','hrlz'=>'火热连载','qljz'=>'潜力佳作'];
+    private const SHARED_ACTIONS = ['books.edit','books.review','books.tags','chapters.edit','chapters.review','chapters.schedule'];
 
     public function __construct(private PDO $reader, private Rbac $rbac, private Op $operations)
     {
@@ -81,7 +82,9 @@ final class Editorial
             if ($write==='books.tags') $needed[]='books.edit';
             if (str_ends_with($write,'.retire')) $needed[]=($chapter?'chapters':'books').'.review';
         }
-        $scope = BookAccess::where($this->rbac, $user, $args, ...$needed);
+        $scope = in_array($write,self::SHARED_ACTIONS,true)
+            ? BookAccess::reviewWhere($this->rbac,$user,$args,...$needed)
+            : BookAccess::where($this->rbac,$user,$args,...$needed);
         $lock = $write === null ? '' : ' FOR UPDATE';
         $columns = $chapter ? '' : ',b.subtitle,b.keywords,b.description,b.tags,b.sorting,b.bjlj,b.rdjx,b.hrlz,b.qljz,b.zt,b.ico,b.update_time,b.content,b.app_channel';
         $row = Op::query($pdo, "SELECT b.id,b.title,b.author,b.uid,b.ucode,b.scode,b.acode,b.status$columns
@@ -105,14 +108,35 @@ final class Editorial
         return $row;
     }
 
-    private function can(array $user, int $book, string $permission): bool
+    private static function shared(array $user,array $row,string $permission): bool
+    {
+        return ($user['_legacy']['sharedReview'] ?? false) && (int)$row['ucode']===0
+            && ((int)$row['status']===2 || ($permission==='chapters.schedule' && (int)$row['status']===3));
+    }
+
+    private function can(array $user, int $book, string $permission, ?array $row = null): bool
     {
         if (!$this->rbac->allows((int) $user['id'], $permission)) {
             return false;
         }
         $args = [$book];
-        $scope = BookAccess::where($this->rbac, $user, $args, $permission);
+        $scope = $row && self::shared($user,$row,$permission)
+            ? BookAccess::reviewWhere($this->rbac,$user,$args,$permission)
+            : BookAccess::where($this->rbac,$user,$args,$permission);
         return (bool) Op::query($this->reader, "SELECT 1 FROM ay_content b WHERE b.id=? AND $scope", $args)->fetchColumn();
+    }
+
+    /** Recheck this additional right after waiting for the actual manuscript lock. */
+    private function guardShared(array $actor,array $row,string $permission,array $permissions): void
+    {
+        $p=$actor['_legacy'] ?? null;
+        if (!$p || LegacyIdentity::fullAccess($p) || (int)$row['ucode']!==0) return;
+        $live=$this->rbac->identity->directoryPolicy($p['id'],$p['code']);
+        if (!self::shared(['_legacy'=>$live],$row,$permission) || $p['created']!==$live['created'] || $p['count']!==$live['count']
+            || !in_array($row['acode'],$live['areas'],true)) throw new HttpException(403,'未分配稿件的状态或审校授权已变化。');
+        foreach ($permissions as $grant) {
+            if (!LegacyIdentity::permits($live,$grant)) throw new HttpException(403,'审校授权已变化。');
+        }
     }
 
     private function reviewBlock(PDO $pdo, array $user, array $row): string
@@ -131,7 +155,9 @@ final class Editorial
                     return '审核需同步专题索引，请由有专题操作权限的联动账号处理。';
                 }
                 $args=[$row['id']];
-                $scope=BookAccess::where($this->rbac,$user,$args,'books.topics.manage');
+                $scope=self::shared($user,$row,'books.review')
+                    ? BookAccess::reviewWhere($this->rbac,$user,$args,'books.topics.manage')
+                    : BookAccess::where($this->rbac,$user,$args,'books.topics.manage');
                 if (!Op::query($pdo,"SELECT 1 FROM ay_content b WHERE b.id=? AND $scope",$args)->fetchColumn()) {
                     return '此作品不在专题操作范围。';
                 }
@@ -152,14 +178,15 @@ final class Editorial
         $row['canRetire']=self::binEnabled() && isset($user['_legacy']) && $this->can($user,$book,$domain.'.retire')
             && $this->can($user,$book,$domain.'.review') && ($row['removedAt'] || (in_array((int)$row['status'],[0,2],true) && empty($row['appointments'])));
         if ($row['removedAt']) $row['blocked']='此稿已移入审稿回收站。恢复后仍需重新审核，不会直接发布。';
-        $row['canReview'] = !$row['blocked'] && $this->can($user, $book, $domain . '.review');
-        $row['canEdit'] = (!$chapter || in_array((int) $row['status'], [0,2], true)) && $this->can($user, $book, $domain . '.edit');
+        $row['canReview'] = !$row['blocked'] && $this->can($user,$book,$domain.'.review',$row);
+        $row['canEdit'] = (!$chapter || in_array((int) $row['status'], [0,2], true)) && $this->can($user,$book,$domain.'.edit',$row);
+        $row['sharedPending'] = !LegacyIdentity::fullAccess($user['_legacy'] ?? null) && self::shared($user,$row,$domain.'.review');
         $row['canPromote'] = !$chapter && $this->can($user, $book, 'books.display.manage');
         $row['canChannel'] = !$chapter && $this->can($user,$book,'books.app.manage');
         if ($chapter) {
             $row['canSchedule']=BookPlacement::enabled('schedule') && count($row['appointments'])===1
                 && sh_chapter_appointment_editable($row['status'],$row['appointments'][0]['update_time'],gmdate('Y-m-d H:i:s',time()+28800))
-                && $this->can($user,$book,'chapters.schedule');
+                && $this->can($user,$book,'chapters.schedule',$row);
         }
         if (!$chapter) {
             $row['topics']=BookPlacement::selection($row['zt']);
@@ -177,14 +204,23 @@ final class Editorial
                 $row['editors']=BookPlacement::editors($this->reader,$row['acode']);
             }
             $row['cover']=LegacyReadModel::coverPath($row['ico']);
-            $row['canTag']=isset($user['_legacy']) && BookTags::enabled() && $row['canEdit'] && $this->can($user,$book,'books.tags');
+            $row['canTag']=isset($user['_legacy']) && BookTags::enabled() && $row['canEdit'] && $this->can($user,$book,'books.tags',$row);
             $row['categories']=$row['canEdit'] && (!$row['tags'] || $row['canTag']) ? array_values(array_filter(Manuscripts::categories($this->reader,$user),
                 static fn(array $item):bool=>$item['acode']===$row['acode'])) : [];
         }
         $row['writable'] = Op::ready('EDITORIAL');
+        $row['canMessage'] = !$row['removedAt'] && (int)$row['uid']>4 && ReviewMessage::enabled($this->rbac,$user);
         $html = (string) $row['content'];
-        $row['plain'] = !preg_match('~<(?!/?p>|br\s*/?>)~i', $html) && strlen($html) <= 48000;
-        $row['body'] = trim(html_entity_decode(strip_tags(preg_replace('~(?:</p>|<br\s*/?>)~i', "\n", $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if ($chapter) {
+            $proof=ChapterProof::view($html);
+            $row['body']=$proof['body'];
+            $row['plain']=($proof['format'] ?? null)==='text';
+            $row['proofSegments']=$row['canEdit'] ? $proof['segments'] ?? [] : [];
+            $row['proofReason']=$proof['reason'] ?? '';
+        } else {
+            $row['plain'] = !preg_match('~<(?!/?p>|br\s*/?>)~i', $html) && strlen($html) <= 48000;
+            $row['body'] = trim(html_entity_decode(strip_tags(preg_replace('~(?:</p>|<br\s*/?>)~i', "\n", $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        }
         unset($row['content'], $row['ico'], $row['zt']);
         return $row;
     }
@@ -208,11 +244,14 @@ final class Editorial
             throw new HttpException(422, '操作与当前对象不匹配。');
         }
         $permissions = ['books.read',$permission];
+        // Refuse out-of-scope object IDs before persisting a target in the ledger.
+        $row=$this->load($this->reader,$actor,$book,$chapter);
+        $shared=in_array($permission,self::SHARED_ACTIONS,true) ? $row : null;
         $extra=match ($action) {
             'tags'=>'books.edit','retire','restore'=>$resource.'s.review',default=>null,
         };
         if ($extra) {
-            if (!isset($actor['_legacy']) || !($action==='tags' ? BookTags::enabled() : self::binEnabled()) || !$this->can($actor,$book,$extra)) {
+            if (!isset($actor['_legacy']) || !($action==='tags' ? BookTags::enabled() : self::binEnabled()) || !$this->can($actor,$book,$extra,$shared)) {
                 throw new HttpException(403,'当前未开启此操作或缺少联动身份及对应权限。');
             }
             $permissions[]=$extra;
@@ -221,14 +260,12 @@ final class Editorial
         if ($chapter) {
             array_push($permissions, 'chapters.read','chapters.read.body');
         }
-        // Refuse out-of-scope object IDs before persisting a target in the ledger.
-        $this->load($this->reader, $actor, $book, $chapter);
-        if (!$this->can($actor, $book, $permission)) {
+        if (!$this->can($actor,$book,$permission,$shared)) {
             throw new HttpException(403, '当前对象没有此操作权限。');
         }
         return $this->operations->run('EDITORIAL',$actor,$input,"$resource.$action",$resource,(string) ($chapter ?: $book),
-            (string) $book,$permissions,function (PDO $pdo, array $current) use ($book,$chapter,$permission,$input,$action,$extra) {
-                if ($extra && (!isset($current['_legacy']) || !$this->can($current,$book,$extra))) throw new HttpException(403,'操作范围已变化。');
+            (string) $book,$permissions,function (PDO $pdo, array $current) use ($book,$chapter,$permission,$permissions,$input,$action) {
+                if (in_array($action,['tags','retire','restore'],true) && !isset($current['_legacy'])) throw new HttpException(403,'联动身份已变化。');
                 if ($action==='tags') {
                     $pdo->exec('SET SESSION lock_wait_timeout=4');
                     $pdo->exec('LOCK TABLES ay_content AS b WRITE, ay_content_sort READ, ay_tagindex WRITE, ay_taglist WRITE'
@@ -236,6 +273,7 @@ final class Editorial
                     try {
                         $row=$this->load($pdo,$current,$book,0,$permission);
                         Op::compare($row,$input['version'] ?? null);
+                        $this->guardShared($current,$row,$permission,$permissions);
                         if (!empty($row['removed'])) throw new HttpException(409,'请先恢复该稿。');
                         return BookTags::change($pdo,$current,$row,is_array($input['changes'] ?? null)?$input['changes']:[]);
                     } finally {
@@ -248,6 +286,7 @@ final class Editorial
                 $pdo->beginTransaction();
                 $row = $this->load($pdo, $current, $book, $chapter, $permission);
                 Op::compare($row, $input['version'] ?? null);
+                $this->guardShared($current,$row,$permission,$permissions);
                 if (in_array($action,['retire','restore'],true)) {
                     if (isset($input['changes'])) throw new HttpException(422,'回收和恢复时不可夹带编辑。');
                     $before=(int)$row['status'];
@@ -361,15 +400,19 @@ final class Editorial
         if (!is_array($changes) || !$changes || ($chapter && !in_array((int) $row['status'],[0,2],true))) {
             throw new HttpException(422, '仅可修改未公开、待审章节或可编辑的作品字段。');
         }
-        $limits = $chapter ? ['xtitle'=>255,'sorting'=>0,'body'=>48000]
+        $limits = $chapter ? ['xtitle'=>255,'sorting'=>0,'body'=>0,'segments'=>0]
             : ['title'=>255,'subtitle'=>100,'author'=>30,'keywords'=>200,'sorting'=>0,'cover'=>100,'scode'=>0,'body'=>4000,'description'=>500];
         if (array_diff(array_keys($changes), array_keys($promote ? self::ZONES : $limits))) {
             throw new HttpException(422, '存在不允许修改的字段。');
         }
+        if (array_key_exists('body',$changes) && array_key_exists('segments',$changes)) throw new HttpException(422,'一次只能使用一种正文编辑方式。');
         $values = [];
         foreach ($changes as $field=>$value) {
             if ($field==='subtitle' && !in_array($value,['','1'],true)) throw new HttpException(422,'请选择连载或完结。');
-            if ($field==='scode') {
+            if ($chapter && in_array($field,['body','segments'],true)) {
+                $value=ChapterProof::save($pdo,(string)$row['content'],$field,$value);
+                $field='content';
+            } elseif ($field==='scode') {
                 if (!is_int($value) || $value<=0 || (string)$row['tags']!=='' || !Op::query($pdo,
                     "SELECT 1 FROM ay_content_sort WHERE scode=? AND mcode='18' AND acode=? AND status=1",[$value,$row['acode']])->fetchColumn()
                     || Op::query($pdo,'SELECT 1 FROM ay_taglist WHERE id=? LIMIT 1',[$row['id']])->fetchColumn()) {
@@ -388,7 +431,7 @@ final class Editorial
                     Manuscripts::paragraphs($pdo,$value);
                 } elseif ($field === 'body') {
                     if (strlen($value)>48000 || strlen($row['content'])>48000 || preg_match('~<(?!/?p>|br\s*/?>)~i', $row['content'])) {
-                        throw new HttpException(422, '富文本或超长章节需用原编辑器。');
+                        throw new HttpException(422, '复杂排版的作品简介需用原编辑器。');
                     }
                     $value = Manuscripts::paragraphs($pdo,$value);
                     $field = 'content';

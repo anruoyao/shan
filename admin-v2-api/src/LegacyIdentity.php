@@ -237,10 +237,14 @@ final class LegacyIdentity
         $levels = [];
         $chief = false;
         $message = false;
+        $workbench = [];
         foreach ($entries as $row) {
             $chief = $chief || ($this->unified && $row['rcode'] === EditorialAccess::CHIEF_ROLE
                 && $row['defined_role'] === EditorialAccess::CHIEF_ROLE);
             $message = $message || $row['level'] === EditorialAccess::MESSAGE_LEVEL;
+            if ($this->unified && $row['rcode'] === $row['defined_role'] && isset(EditorialAccess::WORKBENCH_LEVELS[$row['level']])) {
+                $workbench[$row['level']]=true;
+            }
             if ($row['level'] === null || $row['level'] === '') continue;
             // Only the literal /Sort/index activates the legacy controller's
             // implicit edit, chapter, royalty and channel grants. The prefixed
@@ -259,7 +263,8 @@ final class LegacyIdentity
             throw new HttpException(403, '旧后台未授权有效区域和角色。');
         }
         return ['userId'=>$user, 'id'=>$id, 'code'=>$code, 'name'=>(string)$rows[0]['username'], 'founder'=>$founder, 'chief'=>$chief,
-            'message'=>$message, 'unified'=>$this->unified, 'levels'=>$levels,
+            'message'=>$message, 'sharedReview'=>isset($workbench[EditorialAccess::SHARED_REVIEW_LEVEL]),
+            'workbench'=>$workbench, 'unified'=>$this->unified, 'levels'=>$levels,
             'areas'=>$areas, 'roles'=>$roles, 'count'=>(int) $rows[0]['login_count'], 'created'=>(string) $rows[0]['create_time']];
     }
 
@@ -289,6 +294,7 @@ final class LegacyIdentity
     {
         $level = $p['levels'];
         $sort = isset($level['/Sort/index']);
+        $scopedComments = $sort && isset($level['/MemberComment/index'],$p['workbench'][EditorialAccess::COMMENT_REVIEW_LEVEL]);
         // Even a chief editor uses the independent sending grant. The original
         // recovery account retains its built-in access. The old fixture-only
         // identity provider keeps its historical permission intersection.
@@ -328,10 +334,10 @@ final class LegacyIdentity
             'withdrawals.read' => isset($level['/Member/tx']),
             'members.benefits.read' => isset($level['/Member/index'],$level['/Member/mod']),
             'comments.read' => isset($level['/MemberComment/index']),
-            'comments.replies' => isset($level['/MemberComment/re']),
-            'comments.manage' => isset($level['/MemberComment/mod']),
-            'comments.resolve'=>isset($level['/MemberComment/mod'],$level['/MemberComment/index']),
-            'comments.delete'=>isset($level['/MemberComment/del']),
+            'comments.replies' => isset($level['/MemberComment/re']) || $scopedComments,
+            'comments.manage' => isset($level['/MemberComment/mod']) || $scopedComments,
+            'comments.resolve'=>isset($level['/MemberComment/mod'],$level['/MemberComment/index']) || $scopedComments,
+            'comments.delete'=>isset($level['/MemberComment/del']) && (!($p['unified'] ?? false) || isset($level['/MemberComment/mod'])),
             'site.read','site.manage' => Catalog::permittedByLegacy($p, $permission),
             'settings.read','settings.manage' => isset($level['/Config/index']),
             'system.read' => isset($level['/Site/server']),
@@ -345,7 +351,8 @@ final class LegacyIdentity
             'app.retire'=>isset($level['/App/index'],$level['/App/del']),
             'assets.retire'=>isset($level['/Tg/index'],$level['/Tg/del']),
             'assets.delete'=>isset($level['/Ad/index'],$level['/Ad/del']) || Catalog::permittedByLegacy($p,$permission),
-            'media.read','media.upload' => isset($level['/File/index']),
+            'media.read' => isset($level['/File/index']) || ($sort && isset($p['workbench'][EditorialAccess::COVER_CHOICE_LEVEL])),
+            'media.upload' => isset($level['/File/index']),
             'catalog.read','catalog.manage','catalog.create','catalog.delete','assets.read','assets.manage','schema.read','schema.manage',
             'app.read','app.manage','app.force' => Catalog::permittedByLegacy($p, $permission),
             default => false,

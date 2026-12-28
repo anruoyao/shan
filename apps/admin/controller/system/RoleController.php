@@ -26,6 +26,16 @@ class RoleController extends Controller
     {
         $this->model = new RoleModel();
         $this->assign('author_message_level', EditorialAccess::MESSAGE_LEVEL);
+        $this->assign('workbench_levels', $this->workbenchLevels([]));
+    }
+
+    private function workbenchLevels(array $selected): array
+    {
+        $list=[];
+        foreach (EditorialAccess::WORKBENCH_LEVELS as $level=>$label) {
+            $list[]=(object)['level'=>$level,'label'=>$label,'checked'=>in_array($level,$selected,true)?'checked':''];
+        }
+        return $list;
     }
 
     // 角色列表
@@ -253,6 +263,7 @@ class RoleController extends Controller
             $this->assign('role', $result);
             $this->assign('role_is_chief', $result->rcode === EditorialAccess::CHIEF_ROLE);
             $this->assign('author_message_allowed', in_array(EditorialAccess::MESSAGE_LEVEL, $result->levels, true));
+            $this->assign('workbench_levels', $this->workbenchLevels($result->levels));
             
             // 数据区域选择
             $area_model = model('admin.system.Area');

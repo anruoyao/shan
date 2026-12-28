@@ -275,6 +275,13 @@ final class App
                 if ($method==='GET' && $path==='/review/categories') {
                     $this->respond(200,'success',Manuscripts::categories($this->requiredReader(),$this->user));
                 }
+                if (preg_match('~^/review/([1-9][0-9]{0,9})(?:/([1-9][0-9]{0,9}))?/message$~D',$path,$match)) {
+                    $desk=new ReviewMessage($this->requiredReader(),$this->rbac,$operations);
+                    $book=(int)$match[1];
+                    $chapter=(int)($match[2] ?? 0);
+                    if ($method==='GET') $this->respond(200,'success',$desk->preview($this->user,$book,$chapter));
+                    if ($method==='POST') $this->operationResult($desk->send($this->user,$book,$chapter,$this->body()));
+                }
                 if (preg_match('~^/review/([1-9][0-9]{0,9})(?:/([1-9][0-9]{0,9}))?$~D', $path, $match)) {
                     $book = (int) $match[1];
                     $chapter = (int) ($match[2] ?? 0);
@@ -282,7 +289,7 @@ final class App
                         $this->respond(200, 'success', $editorial->detail($this->user, $book, $chapter));
                     }
                     if ($method === 'POST') {
-                        $this->operationResult($editorial->submit($this->user, $book, $chapter, $this->body()));
+                        $this->operationResult($editorial->submit($this->user, $book, $chapter, $this->body($chapter ? 786432 : 65536)));
                     }
                 }
             }
@@ -584,14 +591,14 @@ final class App
         header('Access-Control-Max-Age: 600');
     }
 
-    private function body(): array
+    private function body(int $limit = 65536): array
     {
         $length = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
-        if ($length > 65536) {
+        if ($length > $limit) {
             throw new HttpException(413, '请求内容超过允许大小。');
         }
-        $raw = file_get_contents('php://input', false, null, 0, 65537) ?: '';
-        if (strlen($raw) > 65536) {
+        $raw = file_get_contents('php://input', false, null, 0, $limit + 1) ?: '';
+        if (strlen($raw) > $limit) {
             throw new HttpException(413, '请求内容超过允许大小。');
         }
         if ($raw === '') {

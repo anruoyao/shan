@@ -33,14 +33,22 @@ final class Manuscripts
     {
         $body='<p>'.implode('</p><p>',preg_split('/\R/u',htmlspecialchars($text,ENT_QUOTES,'UTF-8'))).'</p>';
         if (strlen($body)>48000) throw new HttpException(422,'排版后正文超过 48,000 字节，请分章或使用旧编辑器。');
+        self::assertLegacyWords($pdo,$body,$text);
+        return $body;
+    }
+
+    /** The old editor may substitute random alternatives. Do not silently rewrite an editor's correction. */
+    public static function assertLegacyWords(PDO $pdo,string ...$texts): void
+    {
         foreach ($pdo->query('SELECT `key` FROM ay_jin ORDER BY id DESC') as $rule) {
             foreach (explode(',', $rule['key']) as $word) {
-                if (trim($word)!=='' && (str_contains($body,trim($word)) || str_contains($text,trim($word)))) {
-                    throw new HttpException(409,'正文涉及旧站替换规则，请在原编辑器核对。');
+                $word=trim($word);
+                if ($word==='') continue;
+                foreach ($texts as $text) {
+                    if (str_contains($text,$word)) throw new HttpException(409,'正文涉及旧站替换规则，请在原编辑器核对。');
                 }
             }
         }
-        return $body;
     }
 
     private function context(PDO $pdo,array $actor,int $book,bool $lock): array

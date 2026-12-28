@@ -79,6 +79,7 @@ function sh_inbox_target(array $row): ?array
     $id = (int)$row['owned'];
     if (!$id) return null;
     return match ($row['kind']) {
+        'custom' => ['打开作品管理', author_book_url('yc_chapter', $id)],
         'contract_start' => ['查看邀请', '?p=/member/sign&book_id='.$id.'#contract-preview'],
         'contract_approve','contract_reject','contract_cancel' => ['我的合同', pbcode('member','contracts')],
         'royalty' => ['查看结算单', author_book_url('yc_gf', $id)],

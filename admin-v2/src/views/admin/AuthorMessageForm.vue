@@ -78,4 +78,5 @@
   function submit() {
     if (!props.busy && message.value && !error.value) emit('submit', message.value)
   }
+  defineExpose({ hasDraft: computed(() => !!draft.value) })
 </script>

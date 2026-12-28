@@ -3,7 +3,7 @@
 **2026-12-27｜本地验收，非生产开关表。** 对照[22 组业务结论](../后台V2功能交付与验收清单.md)、[API 路由](src/App.php)、[旧身份判定](src/LegacyIdentity.php)、[资源定义](src/CatalogMap.php)、[开关与复核手册](RUNBOOK.md)。本表列出可执行操作，不把一个菜单等同于旧控制器全部方法。
 
 - API 省略 `/api/v2/admin`；未写方法的**查询为 GET，变更为 POST**，冒号后是路径变量。`B` = `/review/:书`，`C` = `/review/:书/:章`。`S` = 旧权限字面 `/Sort/index`，`/admin/Sort/index` 仅够作品列表，不自动推导审核权。表中旧入口表示联动账号需要的旧权限或回退时的业务归口，不是可直接发请求的操作链接。
-- **V2 权限码按原站角色和动作实时映射，不是第二套授权。** 取当前身份、区域、对应原动作和业务范围的交集。书域默认另需 `books.read`、模型 18，联动普通责编只看本区本人和未分配，写限本人。章域再需 `chapters.read`，除列表和只读预览外，审稿与修改另需 `chapters.read.body`。作者按会员 `ucode`，分配作品按 `id`，责编按 `ay_content.ucode`，不可混用。会员客服、全站统计、社区、无区域的运营资源均是独立的全站能力，**不是**限定在责编书目的权限。
+- **V2 权限码按原站角色和动作实时映射，不是第二套授权。** 取当前身份、区域、对应原动作和业务范围的交集。书域默认另需 `books.read`、模型 18，联动普通责编只看本区本人和未分配，写限本人。显式授权 `/admin/Sort/sharedReview` 后，可对本区未分配的待审稿校对、审核、改待审作品分类或标签，以及调整未到期的章节预约（待审或已审待发）；不会认领稿件、取得别人的分管作品权限或扩大其他写入范围。章域再需 `chapters.read`，除列表和只读预览外，审稿与修改另需 `chapters.read.body`。作者按会员 `ucode`，分配作品按 `id`，责编按 `ay_content.ucode`，不可混用。会员客服、全站统计、社区、无区域的运营资源均是独立的全站能力，**不是**限定在责编书目的权限。
 - `联` = 已核实的原站管理员（V2 直登与原站跳转等价）；`总` = 当前实际属于 `R103` 的总编或原内置总管理员（后者的编号和编码必须同时匹配）。`读` 不修改对应业务，敏感查阅可追加审计。`V2` 只操作 V2 自有数据。大写模块名是写入门槛，`+` 后为额外专项开关或能力。关该项后停止新写，回表中原归口核对，**不是**自动撤销已办业务。`202` 只能复核。
 - 证据列为 `tests/` 中对应的 PHP 回归入口或验收场景，表示覆盖该业务的代表路径，**不表示所有组合逐个点过**。`浏览器` 指本机 HTTPS 实际接口走查；`定义` 指核对页面/服务/白名单，未独立全流程实测。`catalog`、`cms-tools` 覆盖不同资源共用的字段、授权、版本及限制。独立回归命令见 [README](README.md)。
 
@@ -34,7 +34,7 @@
 |待审与状态队列|`/review`|书域；章另需 `chapters.read`|读；按当前范围计总数|editorial|
 |新建站内书|`/review/create`|联、S、`books.create`，查看/创建均为联动范围|EDITORIAL + MANUSCRIPTS；作者 uid=0、待审；不替用户认领|manuscripts|
 |改基础资料、简介和排序|`B` · edit|S、`books.edit`|EDITORIAL；保留所有者；连载/完结用 subtitle|editorial、manuscripts|
-|换封面|`B` · edit + cover|另需 `media.read`|EDITORIAL；仅就绪的本库素材|manuscripts、media|
+|换封面|`B` · edit + cover|另需 `media.read`；`/admin/Sort/chooseCover` 只补选图，不补上传|EDITORIAL；仅就绪的本库素材|manuscripts、media|
 |换无标签栏目|`B` · edit + scode|S、`books.edit`|EDITORIAL；同区已启用小说栏目|manuscripts|
 |改标签及关联栏目|`B` · tags|联、S、`books.tags` + `books.edit`|EDITORIAL + TAGS；最多 20 个，复核两张标签索引和计数|editorial-tools|
 |审核上架|`B` · approve|S、`books.review`|EDITORIAL；有专题再需联动专题权限，重建公开索引|editorial、manuscripts|
@@ -55,13 +55,14 @@
 |只预览审核结果|目录下 `/:章/review-preview`|另需 `chapters.review.read`|读；不消耗预约|chapter-review-preview|
 |审阅正文|`C`|章域含 `chapters.read.body`|读；按纯文本呈现|editorial、浏览器|
 |新增章节|`/review/create/:书`|S、`chapters.create`|EDITORIAL + MANUSCRIPTS；待审，可约未来时间，更新书字数|manuscripts|
-|校对未公开章|`C` · edit|S、`chapters.edit`|EDITORIAL；0/2 标题、正文、排序；复杂旧稿不强转|editorial|
+|校对未公开章|`C` · edit|S、`chapters.edit`|EDITORIAL；0/2 标题、正文、排序。普通段落用纯文本，安全样式逐段校对，正文上限 256 KiB；含图链或引用的旧稿不转写|editorial、review-workbench|
 |通过章节|`C` · approve|S、`chapters.review`|EDITORIAL；未来预约转 3，到期公开，已有首发时间不覆写|editorial、浏览器|
 |撤至未公开|`C` · withdraw|同上|EDITORIAL；按旧规则处理预约|editorial|
 |退回待审|`C` · resubmit|同上|EDITORIAL；状态 2|editorial|
 |调整预约|`C` · schedule|S、`chapters.schedule`|EDITORIAL + SCHEDULE；一条未到期预约，状态 2/3|manuscripts|
 |回收章节|`C` · retire|联、S、`chapters.retire` + `chapters.review`|EDITORIAL + REVIEW_BIN；无预约，状态 0/2|editorial-tools|
 |恢复章节|`C` · restore|同上|同上；不直接发布|editorial-tools|
+|给当前稿件作者发信|`B/message`、`C/message`|联、`authors.message` + 对应作品或章节审阅范围|MEMBERS；服务器核对作者、标题和归属，只附名称和编号，不带正文或改状态|review-workbench|
 |复核展示结果|`/books/:书/display-operations/:号`，POST 追加 `/reconcile`|原操作者或总，需当前授权|只观察，不重放|book-display|
 
 ## 07、20　作者、签约、渠道与稿费
