@@ -43,9 +43,8 @@ function SBYOU_net_error($style=null,$obj=null){
 	}
 }
 function xxx_DES($description=null){
-	$description=str_replace('&nbsp;','',$description);
-	$description=strip_tags($description);
-	return $description;
+	require_once __DIR__.'/book-description.fun.php';
+	return sh_book_description_text($description,true);
 }
 function srcBlank(){
 	$xxx='template/tpl/image/blank.gif';

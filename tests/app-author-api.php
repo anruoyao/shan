@@ -81,7 +81,9 @@ assert_author_api(app_api_author_display_text($stored) === $metadata, 'Metadata 
 assert_author_api(decode_string($stored) === $stored, 'Entities stay escaped for legacy templates that print decoded values as HTML');
 assert_author_api(app_api_book_metadata_text($stored, 10) === mb_substr(app_api_text($metadata), 0, 10, 'UTF-8'), 'Public character limits apply after decoding');
 $public = app_api_book_card(array('id' => 21, 'title' => $stored, 'description' => $stored, 'tags' => app_api_author_store_metadata('A&B,https://example.test')), array());
-assert_author_api($public['title'] === app_api_text($metadata) && $public['description'] === app_api_text($metadata) && $public['tags'] === array('A&B', 'https://example.test'), 'Public book metadata remains plain text');
+assert_author_api($public['title'] === app_api_text($metadata) && $public['description'] === $metadata && $public['tags'] === array('A&B', 'https://example.test'), 'Book synopsis preserves plain-text literals without changing other metadata');
+$export = "&amp;ldquo;旧简介&rdquo;<br> &LT;原词&GT;";
+assert_author_api(app_api_book_card(['id'=>21,'description'=>$export], [])['description'] === '“旧简介” <原词>', 'App synopsis decodes before flattening or truncating');
 assert_author_api(app_api_book_metadata_text('<i>Legacy</i> &amp; Existing') === 'Legacy & Existing', 'Existing public metadata formatting still works');
 
 class AuthorApiResult {

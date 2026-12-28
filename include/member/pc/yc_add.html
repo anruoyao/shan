@@ -2,6 +2,7 @@
 {include file=../../../include/member/pc/header.html}
 <?php global $scode,$id,$article,$title,$content,$author_say,$draftId,$draftRevision,$chapterDraftTitle,$draftSavedAt,$draftPickerRows,$draftCreateKey,$draftPlainText,$newBookCharacters;
 $draftStateText=$draftSavedAt?'已保存 '.substr($draftSavedAt,11,5):'填写标题和正文后自动保存';
+$plainSynopsis=!$article && ycvar('ycbook');
 ?>
 <div class="aw-page-head">
     <div>
@@ -211,6 +212,7 @@ $draftStateText=$draftSavedAt?'已保存 '.substr($draftSavedAt,11,5):'填写标
                 <label for="yccontent"><?php echo ycvar('ycc',$article);?></label>
                 <?php if($article):?><span class="aw-save-state" data-draft-save-state data-state="<?php echo $draftSavedAt?'saved':'';?>" aria-hidden="true"><?php echo htmlspecialchars($draftStateText,ENT_QUOTES,'UTF-8');?></span><?php endif;?>
             </div>
+            <?php if($plainSynopsis):?><input type="hidden" name="ycdescription_format" value="text"><?php endif;?>
             <textarea class="aw-textarea" name="yccontent" id="yccontent" rows="10" cols="60"
                 <?php if($article && $draftId && isset($draftPlainText) && $draftPlainText!==$content):?>data-draft-text="<?php echo htmlspecialchars($draftPlainText,ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');?>"<?php endif;?>>
 <?php echo htmlspecialchars($article?$content:'',ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');?></textarea>
@@ -237,6 +239,7 @@ $draftStateText=$draftSavedAt?'已保存 '.substr($draftSavedAt,11,5):'填写标
     </div>
 </form>
 
+<?php if(!$plainSynopsis):?>
 <script type="text/javascript" src="include/member/js/author-drafts.js?v=20261226-draft-revision"></script>
 <script type="text/javascript" src="include/ckeditor/ckeditor.js"></script>
 <script type="text/javascript">
@@ -257,4 +260,5 @@ if (!window.CKEDITOR || !CKEDITOR.env || !CKEDITOR.env.isCompatible) {
     "on": {"instanceReady": function(){ if(window.AuthorDrafts) window.AuthorDrafts.init(this, authorDraftConfig); }}
 });
 </script>
+<?php endif;?>
 {include file=../../../include/member/pc/footer.html}

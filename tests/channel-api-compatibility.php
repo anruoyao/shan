@@ -137,6 +137,7 @@ declare(strict_types=1);
 if (!defined('ROOT_PATH')) {
     define('ROOT_PATH', __DIR__);
 }
+date_default_timezone_set('Asia/Shanghai');
 
 final class ChannelApiCompatDsql
 {
@@ -156,7 +157,7 @@ final class ChannelApiCompatDsql
                 'status' => 1,
                 'title' => 'Synthetic "Book" title',
                 'author' => 'Synthetic author',
-                'description' => '<b>Synthetic</b> description',
+                'description' => '<p>&ldquo;旧稿&#8221;&nbsp;A &amp; B</p><div>&amp;ldquo;双层&rdquo;<br>&quot;引号&quot;&bsol;&LT;示例&GT;</div>',
                 'subtitle' => 1,
                 'ico' => 'https://synthetic.invalid/cover.png',
                 'scode' => 8,
@@ -266,15 +267,13 @@ try {
             $source = $label === 'head' ? $headSources[$route] : $currentSources[$route];
             channelApiCompatWrite($fixtureRoot . DIRECTORY_SEPARATOR . $route, $source);
         }
+        channelApiCompatCheck(mkdir($fixtureRoot . '/include', 0700), 'Cannot create synthetic include directory.');
+        foreach (['channel-audit.php', 'book-description.fun.php'] as $name) {
+            $helper = realpath($repoRoot . '/include/' . $name);
+            channelApiCompatCheck(is_string($helper) && symlink($helper, $fixtureRoot . '/include/' . $name),
+                'Cannot link required read-only helper: ' . $name);
+        }
     }
-
-    $helper = realpath($repoRoot . DIRECTORY_SEPARATOR . 'include/channel-audit.php');
-    channelApiCompatCheck(is_string($helper), 'Cannot resolve the current read-only ChannelAudit helper.');
-    channelApiCompatCheck(mkdir($fixtureRoots['current'] . DIRECTORY_SEPARATOR . 'include', 0700), 'Cannot create synthetic include directory.');
-    channelApiCompatCheck(
-        symlink($helper, $fixtureRoots['current'] . DIRECTORY_SEPARATOR . 'include/channel-audit.php'),
-        'Cannot link the real ChannelAudit helper into the current-source fixture.'
-    );
 
     $specs = [
         'api/list.php' => ['secret' => 'classic', 'params' => [], 'missing' => null],
@@ -288,11 +287,9 @@ try {
     ];
     $successMarkers = [
         'api/list.php' => '"content": [',
-        'api/book.php' => '"content": {"authorPename":',
         'api/chapter.php' => '"content": [{"bookId":',
         'api/article.php' => '"content": {"chapterName":',
         'api/hy/getBookList.php' => '"data": {"books":[',
-        'api/hy/getBookInfo.php' => '"data": {',
         'api/hy/getChapterList.php' => '"data": {"volumes": [',
         'api/hy/getChapterInfo.php' => '"data": {',
     ];
@@ -334,6 +331,33 @@ try {
                     . ' current_stderr_sha256=' . hash('sha256', $current['stderr'])
                 );
             }
+            $bookDetails = in_array($route, ['api/book.php', 'api/hy/getBookInfo.php'], true);
+            if ($bookDetails && $case['name'] === 'success') {
+                // Audit is intentionally offline. A missing isolated audit DSN is the only expected diagnostic.
+                channelApiCompatCheck(in_array(trim($current['stderr']), ['', '渠道审计失败：RuntimeException (0)'], true),
+                    'Unexpected diagnostic in synthetic route: ' . $route . ' ' . $current['stderr']);
+                $actual = json_decode($current['stdout'], true, 16, JSON_THROW_ON_ERROR);
+                $intro = '“旧稿”A&B“双层”"引号"\\<示例>';
+                $date = '2024-03-04 05:06:07';
+                $epoch = (string) (new DateTimeImmutable($date, new DateTimeZone('Asia/Shanghai')))->getTimestamp();
+                $update = $isHy ? $epoch . substr($epoch, -3) : $date;
+                $expected = $isHy ? [
+                    'id'=>31,'name'=>'Synthetic "Book" title','author'=>'Synthetic author','authorId'=>31,
+                    'introduce'=>$intro,'group'=>7,'sort'=>4,'tags'=>'synthetic-tag',
+                    'icon'=>'https://synthetic.invalid/cover.png','ico_base64'=>'','finish'=>1,'isbn'=>'',
+                    'finishTime'=>$update,'updateTime'=>$update,
+                ] : [
+                    'authorPename'=>'Synthetic author','bookId'=>31,'bookName'=>'Synthetic "Book" title','bookStatus'=>1,
+                    'categoryId'=>8,'categoryName'=>'Synthetic "Category"','coverImageUrl'=>'https://synthetic.invalid/cover.png',
+                    'coverImageBase64'=>'','introduction'=>$intro,'keyWord'=>'synthetic-tag','lastUpdateChapterName'=>'Synthetic "Chapter"',
+                    'lastUpdateChapterDate'=>$update,'wordCount'=>321,
+                    'chapterUrl'=>'https://synthetic.invalid/api/chapter.php?bookId=31&uid=42&sign=synthetic-classic-sign',
+                ];
+                channelApiCompatCheck($actual === ['code'=>$successCode,($isHy?'data':'content')=>$expected,'msg'=>'success'],
+                    'Changed field names, field types, timestamps or text content: ' . $route);
+                ++$caseCount;
+                continue;
+            }
             if ($head['stdout'] !== $current['stdout']) {
                 throw new RuntimeException(
                     'Response bytes differ route=' . $route . ' case=' . $case['name']
@@ -365,7 +389,7 @@ try {
         }
     }
 
-    fwrite(STDOUT, 'PASS channel API byte compatibility: ' . count($routes) . ' routes, ' . $caseCount . " cases\n");
+    fwrite(STDOUT, 'PASS channel API contracts and synopsis JSON: ' . count($routes) . ' routes, ' . $caseCount . " cases\n");
 } finally {
     channelApiCompatRemoveTree($verifiedTempRoot);
 }

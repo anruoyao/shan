@@ -26,7 +26,7 @@ try {
     checkConsole(!$options['writable'] && count(array_filter($options['categories'],static fn($item)=>$item['acode']===$area))===2,'accessible categories, opt in required');
     rejected(403,fn()=>$desk->options($super,0));
     putenv('ADMIN_V2_MANUSCRIPTS_ENABLED=1');
-    $values=['category'=>$code,'title'=>'待审新书'.$code,'body'=>"书的内容\n第二段",'filename'=>'demo-'.$code,'author'=>'测试署名'];
+    $values=['category'=>$code,'title'=>'待审新书'.$code,'body'=>"“书的内容”\n符号 &ldquo;",'filename'=>'demo-'.$code,'author'=>'测试署名'];
     rejected(422,fn()=>$desk->create($actor,0,$request($options)+$values+['uid'=>8]));
     rejected(422,fn()=>$desk->create($actor,0,$request($options)+$values+['cover'=>'/static/other.jpg']));
     $added=$desk->create($actor,0,$request($options)+$values);
@@ -36,6 +36,7 @@ try {
     rejected(409,fn()=>$desk->create($actor,0,$request($options)+$values));
     $info=$edit->detail($actor,$book,0);
     checkConsole($info['status']===2 && !$info['uid'] && $info['canChannel'],'no author reassignment or bypass of review');
+    checkConsole($info['description']===$values['body'],'new synopsis treats its source as plain text');
     checkConsole($edit->submit($actor,$book,0,$request($info)+['action'=>'edit','changes'=>['cover'=>'/static/upload/v2-media/'.$media.'.webp',
         'body'=>'新简介','description'=>'新摘要','scode'=>$code+1]])['state']==='success','category and media');
     $edit->submit($actor,$book,0,$request($edit->detail($actor,$book,0))+['action'=>'app','changes'=>['app_channel'=>2]]);

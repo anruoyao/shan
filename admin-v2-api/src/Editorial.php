@@ -7,6 +7,7 @@ use PDO;
 use Shan\AdminV2\ConsoleOperation as Op;
 
 require_once dirname(__DIR__, 2) . '/include/chapter-publish.fun.php';
+require_once dirname(__DIR__, 2) . '/include/book-description.fun.php';
 
 /** Editorial queue, proofing and publication. Never expose raw HTML. */
 final class Editorial
@@ -218,6 +219,7 @@ final class Editorial
             $row['proofSegments']=$row['canEdit'] ? $proof['segments'] ?? [] : [];
             $row['proofReason']=$proof['reason'] ?? '';
         } else {
+            $row['description'] = sh_book_description_text($row['description'], true);
             $row['plain'] = !preg_match('~<(?!/?p>|br\s*/?>)~i', $html) && strlen($html) <= 48000;
             $row['body'] = trim(html_entity_decode(strip_tags(preg_replace('~(?:</p>|<br\s*/?>)~i', "\n", $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
         }
@@ -422,16 +424,24 @@ final class Editorial
                 if (!is_int($value) || $value<0 || $value>($promote ? 1 : 2147483647)) {
                     throw new HttpException(422, '专区或排序值无效。');
                 }
+            } elseif ($field === 'description') {
+                if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value)>$limits[$field]
+                    || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value)) {
+                    throw new HttpException(422, '简介格式有误或超过 500 字。');
+                }
+                $value=trim(str_replace(["\r\n","\r"],"\n",$value));
+                if ($value===sh_book_description_text($row['description'], true)) continue;
+                $stored=sh_book_description_store($value);
+                Manuscripts::assertLegacyWords($pdo,$value,$stored);
+                $value=$stored;
             } else {
                 $value = Manuscripts::text($value,$limits[$field],in_array($field,['title','xtitle','body','cover'],true));
                 if ($field==='cover') {
                     $this->operations->requireMedia($value);
                     $field='ico';
-                } elseif ($field==='description') {
-                    Manuscripts::paragraphs($pdo,$value);
                 } elseif ($field === 'body') {
                     if (strlen($value)>48000 || strlen($row['content'])>48000 || preg_match('~<(?!/?p>|br\s*/?>)~i', $row['content'])) {
-                        throw new HttpException(422, '复杂排版的作品简介需用原编辑器。');
+                        throw new HttpException(422, '复杂排版的作品附文需用原编辑器。');
                     }
                     $value = Manuscripts::paragraphs($pdo,$value);
                     $field = 'content';

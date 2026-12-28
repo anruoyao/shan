@@ -1,5 +1,6 @@
 <?php
 require_once(dirname(__DIR__) . '/include/channel-audit.php');
+require_once(dirname(__DIR__) . '/include/book-description.fun.php');
 ChannelAudit::begin('api/book.php');
 if(!isset($dsql)){
 	define('IS_INDEX',true);
@@ -30,7 +31,7 @@ if(!$bookId || !is_numeric($bookId)){
 	}else{
 		$title=$x['title'] ?? '';
 		$author=$x['author'] ?? '';
-		$description=(string)($x['description'] ?? '');
+		$description=sh_book_description_distribution($x['description'] ?? '');
 		$subtitle=$x['subtitle'] ?? '';
 		if($subtitle){
 			$subtitle=1;
@@ -42,9 +43,6 @@ if(!$bookId || !is_numeric($bookId)){
 		$tags=$x['tags'] ?? '';
 		$update_time=$x['update_time'] ?? '';
 		$subscode=$x['subscode'] ?? 0;
-		$description=strip_tags($description);
-		$description=str_replace(array(PHP_EOL,"	"," ","　","\t","\n","\r"),"",$description);
-		$description=str_replace('"','\"',$description);
 		if(!strstr($ico,'http')){
 			$ico_=ltrim($ico,'/');
 			$ico_=ROOT_PATH.'/'.$ico;
@@ -59,13 +57,21 @@ if(!$bookId || !is_numeric($bookId)){
 		$xid=is_array($x) ? ($x['xid'] ?? 0) : 0;
 		$xtitle=is_array($x) ? ($x['xtitle'] ?? '') : '';
 		$chapterUrl=$pcbaseall.'api/chapter.php?bookId='.$id.'&uid='.$uid.'&sign='.$sign;
-		$xxx='{"code": 200,"content": {"authorPename": "'.$author.'","bookId": '.$id.',"bookName": "'.$title.'","bookStatus": '.$subtitle.',"categoryId": '.$scode.',"categoryName": "'.$name.'","coverImageUrl": "'.$ico.'","coverImageBase64": "'.$ico_base64.'","introduction": "'.$description.'","keyWord": "'.$tags.'","lastUpdateChapterName": "'.$xtitle.'","lastUpdateChapterDate": "'.$update_time.'","wordCount": '.$subscode.',"chapterUrl": "'.$chapterUrl.'"},"msg": "success"}';
+		$xxx=json_encode(['code'=>200,'content'=>[
+			'authorPename'=>(string)$author,'bookId'=>(int)$id,'bookName'=>(string)$title,
+			'bookStatus'=>$subtitle,'categoryId'=>(int)$scode,'categoryName'=>(string)$name,
+			'coverImageUrl'=>(string)$ico,'coverImageBase64'=>$ico_base64,'introduction'=>$description,
+			'keyWord'=>(string)$tags,'lastUpdateChapterName'=>(string)$xtitle,'lastUpdateChapterDate'=>(string)$update_time,
+			'wordCount'=>(int)$subscode,'chapterUrl'=>$chapterUrl,
+		],'msg'=>'success'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 		ChannelAudit::returnedItem($id, $id);
 	}
 }
 
 
 
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
 echo $xxx;
 /*
 200 成功

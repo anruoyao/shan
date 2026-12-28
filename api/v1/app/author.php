@@ -1,6 +1,7 @@
 <?php
 /** Authenticated native author workspace. Never invokes WAP form handlers. */
 defined('IS_INDEX') || exit('Forbidden');
+require_once ROOT_PATH . '/include/book-description.fun.php';
 class AppApiAuthorException extends RuntimeException {}
 function app_api_author_error($code, $message) { throw new AppApiAuthorException($message, $code); }
 
@@ -218,7 +219,7 @@ function app_api_author_audit_book_snapshot($book)
         'scode' => (int) ($book['scode'] ?? 0),
         'subtitle' => (int) ($book['subtitle'] ?? 0),
         'tags' => app_api_author_display_text($book['tags'] ?? ''),
-        'description' => app_api_author_audit_body_summary(app_api_author_display_text($book['description'] ?? '')),
+        'description' => app_api_author_audit_body_summary(sh_book_description_text($book['description'] ?? '', true)),
         'chapter_count' => (int) ($book['chapter_count'] ?? 0),
         'word_count' => max(0, (int) ($book['subscode'] ?? 0)),
     );
@@ -275,7 +276,7 @@ function app_api_author_book_card($row, $sign, $contractState = null)
         $contractState = (string) ($states[(int) $row['id']] ?? 'unknown');
     }
     return array('id' => (int) $row['id'], 'title' => app_api_author_display_text($row['title']),
-        'description' => app_api_author_display_text($row['description'] ?? ''), 'ico' => app_api_cover($row['ico'] ?? ''),
+        'description' => sh_book_description_text($row['description'] ?? '', true), 'ico' => app_api_cover($row['ico'] ?? ''),
         'status' => (int) $row['status'], 'update_time' => (string) ($row['update_time'] ?? ''),
         'author' => app_api_author_display_text($row['author'] ?? ''), 'editor_name' => sh_reader_text($editor['name'] ?? ''),
         'chapter_count' => (int) ($row['chapter_count'] ?? 0), 'word_count' => max(0, (int) ($row['subscode'] ?? 0)),
@@ -650,7 +651,10 @@ function app_api_author_save_book($uid)
     $tags = app_api_author_string($body['tags'] ?? app_api_author_display_text($book['tags'] ?? ''), '作品标签', 500, false);
     $tags = implode(',', array_filter(array_map('trim', explode(',', str_replace('，', ',', $tags))), 'strlen'));
     $sqlTitle = app_api_author_checked_storage('ay_content', 'title', app_api_author_store_metadata($title), '作品标题');
-    $sqlDescription = app_api_author_checked_storage('ay_content', 'description', app_api_author_store_metadata($description), '作品简介');
+    $priorDescription = (string) ($book['description'] ?? '');
+    $storedDescription = $id && sh_book_description_text($priorDescription, true) === $description
+        ? $priorDescription : sh_book_description_store($description);
+    $sqlDescription = app_api_author_checked_storage('ay_content', 'description', $storedDescription, '作品简介');
     $sqlTags = app_api_author_checked_storage('ay_content', 'tags', app_api_author_store_metadata($tags), '作品标签');
     $now = get_datetime();
     $coverPath = app_api_author_store_cover_upload();

@@ -6,6 +6,7 @@
 defined('IS_INDEX') || exit('Forbidden');
 require_once ROOT_PATH . '/include/book-contract-state.fun.php';
 require_once ROOT_PATH . '/include/app-channel.fun.php';
+require_once ROOT_PATH . '/include/book-description.fun.php';
 
 /**
  * Normalize the channel carried by App catalogue requests.
@@ -63,7 +64,7 @@ function app_api_book_card($row, $categories = null)
         'title' => app_api_book_metadata_text($row['title'] ?? ''),
         'author' => sh_public_author_name(app_api_text(isset($row['author']) ? $row['author'] : '')),
         'cover' => app_api_cover(isset($row['ico']) ? $row['ico'] : ''),
-        'description' => app_api_book_metadata_text($row['description'] ?? '', 120),
+        'description' => mb_substr(sh_book_description_text($row['description'] ?? ''), 0, 120, 'UTF-8'),
         'category_id' => $scode,
         'category' => isset($categories[$scode]) ? $categories[$scode]['name'] : '',
         'state' => intval(isset($row['subtitle']) ? $row['subtitle'] : 0) === 1 ? '完结' : '连载',
@@ -403,7 +404,7 @@ function app_api_book()
 
     $categories = sh_wap_catalog_categories();
     $card = app_api_book_card($book, $categories);
-    $card['description'] = app_api_book_metadata_text($book['description'] ?? '');
+    $card['description'] = sh_book_description_text($book['description'] ?? '', true);
     $count = $dsql->one("select count(*) as c from ay_article where status=1 and id=$id", 1);
     $chapterCount = $count ? intval($count['c']) : 0;
     $first = $dsql->one("select xid,xtitle from ay_article where status=1 and id=$id order by xid asc limit 1", 1);

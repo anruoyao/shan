@@ -90,8 +90,10 @@ if($scode!='none' && !is_numeric($scode) && is_numeric($id)){
 	$tip_=$arr[1];
 	$title=decode_string($title);
 	$keywords=decode_string($keywords);
-	$description=decode_string($description);
-	$description=str_replace(array(PHP_EOL,"\t","\n","\r"),'<br>',$description);
+	if((int)$mcode!==18){
+		$description=decode_string($description);
+		$description=str_replace(array(PHP_EOL,"\t","\n","\r"),'<br>',$description);
+	}
 	$content=reptags($content);
 	$author=decode_string($author);
 	$ico=ico($ico,1);

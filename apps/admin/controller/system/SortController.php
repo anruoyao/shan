@@ -6,6 +6,7 @@ use core\basic\Model;
 require_once ROOT_PATH . '/include/site-notice.fun.php';
 require_once ROOT_PATH . '/include/member/include/admin-audit.fun.php';
 require_once ROOT_PATH . '/include/member/include/admin-desk-audit.fun.php';
+require_once ROOT_PATH . '/include/book-description.fun.php';
 
 function sort_admin_audit_snapshot($dsql, $entity, $id)
 {
@@ -493,6 +494,19 @@ function sort_safe_post($name = null, $default = '')
     }
     $value=post($name);
     return is_scalar($value) ? $value : $default;
+}
+
+function sort_novel_description(string $content, ?string $previous = null): ?string
+{
+    $text = str_replace(["\r\n", "\r"], "\n", sort_safe_gpvar('description', 0, 0));
+    if ($previous !== null && $text === sh_book_description_text($previous, true)) {
+        // Do not rewrite an unchanged synopsis when a different field is edited.
+        return null;
+    }
+    if ($text === '' && $content !== '') {
+        $text = mb_substr(sh_book_description_text($content), 0, 150, 'UTF-8');
+    }
+    return sh_book_description_store((string) repjin($text));
 }
 
 class SortController extends Controller
@@ -1966,11 +1980,12 @@ class SortController extends Controller
 		
 		$ucode___=session('ucode');
 		if($id){
-			$x=$dsql->one("select ucode from ay_content where id=$id limit 1",1);
+			$x=$dsql->one("select ucode,mcode,description from ay_content where id=$id limit 1",1);
 			if(!is_array($x) || empty($x)){
 				error('内容不存在或已删除！',-1);
 			}
 			$ucode=$x['ucode'] ?? 0;
+			$previousSynopsis=(int)($x['mcode'] ?? 0)===18 ? (string)($x['description'] ?? '') : null;
 			if($ucode && $ucode!=$ucode___ && !sh_admin_has_full_access()){
 				error('本书属于其它责编！',-1);
 			}
@@ -2062,9 +2077,10 @@ class SortController extends Controller
 	                resize_img(ROOT_PATH . $ico, '', $this->config('ico.max_width'), $this->config('ico.max_height'));
 	            }
 
+	            $newSynopsis=$previousSynopsis===null ? null : sort_novel_description($content,$previousSynopsis);
 	            $content=str_replace('\\','\\\\',$content);
 	            $content=repjin($content);
-	            $description=repjin($description);
+	            $description=$previousSynopsis===null ? repjin($description) : $newSynopsis;
 	            
 	            $arr=array(
 	                'scode'=>$scode,
@@ -2103,6 +2119,7 @@ class SortController extends Controller
 	                'ucode'=>$ucode,
 	                'vip_xxx'=>$vip_xxx
 	            );
+            if($description===null) unset($arr['description']);
             $xxx='';
             foreach($arr as $k => $v){
 	            	$xxx.="$k='$v',";
@@ -2250,6 +2267,9 @@ class SortController extends Controller
 		}else if($id){
 			$scode=$dbarr['scode'];
 			$mcode=$dbarr['mcode'];
+			if((int)$mcode===18){
+				$dbarr['description']=htmlspecialchars(sh_book_description_text($dbarr['description'] ?? '',true),ENT_QUOTES | ENT_SUBSTITUTE,'UTF-8');
+			}
 			$dd=$dsql->all("select scode,name from ay_content_sort where pcode=0 order by id asc",1);
 			foreach($dd as $xx){
 				$scodecur=$xx['scode'];
@@ -2515,9 +2535,10 @@ class SortController extends Controller
 				}
 				$visits=rand(100,500);
 
+				$newSynopsis=(int)$mcode===18 ? sort_novel_description($content) : null;
 				$content=str_replace('\\','\\\\',$content);
 				$content=repjin($content);
-				$description=repjin($description);
+				$description=(int)$mcode===18 ? $newSynopsis : repjin($description);
 				
 	            $arr=array(
 	                'scode'=>$scode,

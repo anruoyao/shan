@@ -1,5 +1,6 @@
 <?php
 require_once(dirname(__DIR__, 2) . '/include/channel-audit.php');
+require_once(dirname(__DIR__, 2) . '/include/book-description.fun.php');
 ChannelAudit::begin('api/hy/getBookInfo.php', '1');
 if(!isset($dsql)){
 	define('IS_INDEX',true);
@@ -32,7 +33,7 @@ if($sign!=$sign_){
 		$id=$x['id'] ?? 0;
 		$title=$x['title'] ?? '';
 		$author=$x['author'] ?? '';
-		$description=(string)($x['description'] ?? '');
+		$description=sh_book_description_distribution($x['description'] ?? '');
 		$subtitle=$x['subtitle'] ?? '';
 
 		$ico=(string)($x['ico'] ?? '');
@@ -56,38 +57,21 @@ if($sign!=$sign_){
 		$sort=$x[0] ?? 0;
 		$group=$x[1] ?? 0;
 		
-		$description=strip_tags($description);
-		$description=str_replace(array(PHP_EOL,"	"," ","　","\t","\n","\r"),"",$description);
-		$description=str_replace('"','\"',$description);
 		$ico=ico($ico,1);
-		if($subtitle!=1){
-			$subtitle='0';
-		}else{
-			$subtitle='1';
-		}
-		$xxx='{
-			"id": '.$id.',
-			"name": "'.$title.'",
-			"author": "'.$author.'",
-			"authorId": '.$id.',
-			"introduce": "'.$description.'",
-			"group": '.$group.',
-			"sort": '.$sort.',
-			"tags": "'.$tags.'",
-			"icon": "'.$ico.'",
-			"ico_base64": "'.$ico_base64.'",
-			"finish": '.$subtitle.',
-			"isbn": "",
-			"finishTime": "'.$update_time.'",
-			"updateTime": "'.$update_time.'"
-		}';
-		$xxx='{"code": 1,"data": '.$xxx.',"msg": "success"}';
+		$xxx=json_encode(['code'=>1,'data'=>[
+			'id'=>(int)$id,'name'=>(string)$title,'author'=>(string)$author,'authorId'=>(int)$id,
+			'introduce'=>$description,'group'=>(int)$group,'sort'=>(int)$sort,'tags'=>(string)$tags,
+			'icon'=>(string)$ico,'ico_base64'=>$ico_base64,'finish'=>$subtitle==1?1:0,'isbn'=>'',
+			'finishTime'=>$update_time,'updateTime'=>$update_time,
+		],'msg'=>'success'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
 		ChannelAudit::returnedItem($id, $id);
 	}
 }
 
 
 
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
 echo $xxx;
 /*
 1 success

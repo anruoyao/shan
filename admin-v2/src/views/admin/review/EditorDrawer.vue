@@ -58,10 +58,17 @@
           <p v-if="!chapter" class="record-note mt-3"
             >App 站内频道：{{ channels[item.app_channel] || '未知' }}</p
           >
-          <p v-if="item.description" class="my-3">{{ item.description }}</p>
-          <div class="manuscript">{{
-            item.body || (chapter ? '当前章节没有可预览的纯文本。' : '暂无简介')
+          <div v-if="chapter" class="manuscript">{{
+            item.body || '当前章节没有可预览的纯文本。'
           }}</div>
+          <template v-else>
+            <h3 class="record-note mt-3">作品简介</h3>
+            <p class="synopsis">{{ item.description || '暂无简介' }}</p>
+            <template v-if="item.body && item.body !== item.description">
+              <h3 class="record-note mt-3">作品附文</h3>
+              <p class="synopsis">{{ item.body }}</p>
+            </template>
+          </template>
           <blockquote v-if="item.author_say" class="record-note"
             >作者的话：{{ item.author_say }}</blockquote
           >
@@ -105,10 +112,10 @@
                   :value="c.scode"
               /></ElSelect>
             </ElFormItem>
-            <ElFormItem label="摘要"
+            <ElFormItem label="作品简介（站点与渠道展示）"
               ><ElInput v-model="draft.description" type="textarea" :rows="3" maxlength="500"
             /></ElFormItem>
-            <ElFormItem v-if="item.plain" label="作品简介"
+            <ElFormItem v-if="item.plain" label="作品附文（选填）"
               ><ElInput v-model="draft.body" type="textarea" :rows="6" maxlength="4000"
             /></ElFormItem>
             <ElFormItem v-if="permits('media.read')" label="作品封面">
@@ -548,6 +555,13 @@
     padding: 16px 0 32px;
     font-size: 17px;
     line-height: 2;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .synopsis {
+    margin: 8px 0 16px;
+    line-height: 1.8;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }

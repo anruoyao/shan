@@ -21,16 +21,27 @@ $commit = static function (array $payload, int $child=0) use ($super,$id,$edit,$
     $result = $edit->submit($super,$id,$child,$payload);
     checkConsole($result['state']==='success' && $ops->status($super,$result['operationId'])['state']==='success', $payload['action']);
 };
+$storedSynopsis = '<p>&ldquo;秋意&#8221;<br>&amp;ldquo;归舟&rdquo;</p>';
+$plainSynopsis = "“秋意”\n“归舟”";
 fixtureRow($legacy, 'ay_content',['id'=>$id,'title'=>'海棠','author'=>'山河','uid'=>701013,'ucode'=>9013,'acode'=>'cn','status'=>2,'mcode'=>18,
+    'description'=>$storedSynopsis,
     'bjlj'=>0,'rdjx'=>0,'hrlz'=>0,'qljz'=>0]);
 try {
     fixtureRow($legacy, 'ay_article',['xid'=>$xid,'id'=>$id,'xtitle'=>'序章','content'=>'<p>一行文字</p>','status'=>2]);
     $before = $request('approve');
+    checkConsole($edit->detail($super,$id,0)['description']===$plainSynopsis,'decode historical synopsis before displaying, with line breaks');
     rejected(422,fn()=>$edit->submit($super,$id,0,$request('edit',0,['subtitle'=>'普通副标题'])));
-    $save = $request('edit', 0, ['title'=>'春山海棠','subtitle'=>'1','sorting'=>18]);
+    $save = $request('edit', 0, ['title'=>'春山海棠','subtitle'=>'1','sorting'=>18,'description'=>$plainSynopsis]);
     $commit($save);
+    checkConsole($legacy->query("SELECT description FROM ay_content WHERE id=$id")->fetchColumn()===$storedSynopsis,'changing other fields must not re-encode or overwrite the original synopsis');
     rejected(409,fn()=>$edit->submit($super,$id,0,$save));
     rejected(409,fn()=>$edit->submit($super,$id,0,$before));
+    $corrected = "“秋意”\n&A <归舟> &ldquo; 📚";
+    $commit($request('edit',0,['description'=>$corrected]));
+    $dbSynopsis=$legacy->query("SELECT description FROM ay_content WHERE id=$id")->fetchColumn();
+    checkConsole($edit->detail($super,$id,0)['description']===$corrected && !str_contains($dbSynopsis,'<')
+        && str_contains($dbSynopsis,'&AMP;ldquo;') && str_contains($dbSynopsis,'&#128218;'),'updated synopsis stores HTML-safe literals and supplementary Unicode compatibly');
+    rejected(422,fn()=>$edit->submit($super,$id,0,$request('edit',0,['description'=>"无效\x01字符"])));
     rejected(422,fn()=>$edit->submit($super,$id,0,$request('edit',0,['ucode'=>10])));
     $promote = $request('promote',0,['hrlz'=>1,'qljz'=>1]);
     $commit($promote);

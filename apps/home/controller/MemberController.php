@@ -1150,7 +1150,7 @@ class MemberController extends Controller
 
     public function yc_edit()
     {
-        global $dsql,$QUERY_STRING_ARR,$page,$id,$title,$scode,$content,$subtitle,$ico,$xid,$xtitle,$tags,$author_say,$bookCharacterEditor,$chapter_status,$scheduled_at,$schedule_editable;
+        global $dsql,$QUERY_STRING_ARR,$page,$id,$title,$scode,$content,$subtitle,$ico,$xid,$xtitle,$tags,$author_say,$bookCharacterEditor,$chapter_status,$scheduled_at,$schedule_editable,$editingNovelDescription;
         $uid=author_object_id(session('pboot_ucode'));
         if (!$uid) {
             $x='未登录！';
@@ -1186,7 +1186,8 @@ class MemberController extends Controller
         $scheduled_at=(string)($chapter['scheduled_at'] ?? '');
         $schedule_editable=$chapter && sh_chapter_appointment_editable($chapter_status,$scheduled_at);
         $xtitle=$chapter['xtitle'] ?? '';
-        $content=$chapter?($chapter['content'] ?? ''):($book['mcode']==18?$book['description']:$book['content']);
+        $editingNovelDescription=!$chapter && (int)$book['mcode']===18;
+        $content=$chapter?($chapter['content'] ?? ''):($editingNovelDescription?$book['description']:$book['content']);
         $author_say=$chapter['author_say'] ?? '';
         $bookCharacterEditor=null;
         if(!$chapter && (int)$book['mcode']===18){

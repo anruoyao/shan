@@ -369,6 +369,21 @@ function author_post_text($name){
 	return is_string($value)?$value:'';
 }
 
+function author_novel_description(string $submitted, ?string $previous = null): string
+{
+    // Old tabs without the format field still submit CKEditor HTML.
+    $plain = author_post_text('ycdescription_format') === 'text'
+        ? trim(str_replace(["\r\n", "\r"], "\n", $submitted))
+        : sh_book_description_text($submitted, true);
+    if ($plain === '' || !mb_check_encoding($plain, 'UTF-8') || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $plain)) {
+        global $dsql;
+        $dsql->query('ROLLBACK');
+        sh_site_notice_error('小说简介不能为空或包含无效字符。', -1, 3);
+    }
+    return $previous !== null && sh_book_description_text($previous, true) === $plain
+        ? $previous : sh_book_description_store($plain);
+}
+
 // 编辑时兼容历史 HTML 和按行保存的章节正文。
 function author_chapter_editor_html($content){
 	$html=str_replace(array("\r\n","\r"),"\n",(string)$content);
@@ -3064,7 +3079,8 @@ function yc_add_fun($uid,$book){
     $draftDeleteSnapshot=null;
     $draftDeleted=false;
     $title=trim(strip_tags(author_post_text('yctitle')));
-    $content=str_replace(array('script','iframe','href','src'),'',author_post_text('yccontent'));
+    $submittedContent=author_post_text('yccontent');
+    $content=str_replace(array('script','iframe','href','src'),'',$submittedContent);
     $coverFile=$_FILES['ycico'] ?? null;
     $coverSubmitted=is_array($coverFile) && (int)($coverFile['error'] ?? UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE;
     if($coverSubmitted && sh_upload_image_info($coverFile)===false){
@@ -3073,7 +3089,8 @@ function yc_add_fun($uid,$book){
     }
     $scode=author_object_id($_POST['ycscode'] ?? null);
     $bookId=(int)($book['id'] ?? 0);
-    if(!$title || !$content || !$scode || ($bookId && author_object_id($_POST['ycid'] ?? null)!==$bookId)){
+    if(!$title || ($bookId ? !$content : trim($submittedContent)==='') || !$scode
+        || ($bookId && author_object_id($_POST['ycid'] ?? null)!==$bookId)){
         $dsql->query('ROLLBACK');
         sh_site_notice_error('数据有误！',-1,3);
     }
@@ -3161,8 +3178,17 @@ function yc_add_fun($uid,$book){
         $scode=(int)($category['scode'] ?? $scode);
         $category=$dsql->one("select mcode from ay_content_sort where scode=$scode limit 1",1);
         $mcode=(int)($category['mcode'] ?? 0);
-        $description=str_replace(array('<div id="bodybox">','</div>','<p>'),'',content4ting($content));
-        $sqlDescription=author_sql_text(trim(str_replace('</p>',PHP_EOL,$description)));
+        if($mcode===18){
+            $description=author_novel_description($submittedContent);
+        }else{
+            if(!$content){
+                $dsql->query('ROLLBACK');
+                sh_site_notice_error('数据有误！',-1,3);
+            }
+            $description=str_replace(array('<div id="bodybox">','</div>','<p>'),'',content4ting($content));
+            $description=trim(str_replace('</p>',PHP_EOL,$description));
+        }
+        $sqlDescription=author_sql_text($description);
         $sqlContent=author_sql_text($mcode===18?'':$content);
         $sqlSubtitle=author_sql_text(author_post_text('ycsubtitle'));
         $tags=trim(strip_tags(author_post_text('tags')));
@@ -3252,7 +3278,9 @@ function yc_edit_fun($uid,$book,$chapter){
     $auditEvent=null;
     $bookId=(int)$book['id'];
     $title=trim(strip_tags(author_post_text('yctitle')));
-    $content=str_replace(array('script','iframe','href','src'),'',author_post_text('yccontent'));
+    $submittedContent=author_post_text('yccontent');
+    $content=str_replace(array('script','iframe','href','src'),'',$submittedContent);
+    $novelDescription=!$chapter && (int)$book['mcode']===18;
     $scode=author_object_id($_POST['ycscode'] ?? null);
     $coverFile=$_FILES['ycico'] ?? null;
     $coverSubmitted=is_array($coverFile) && (int)($coverFile['error'] ?? UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_NO_FILE;
@@ -3260,7 +3288,7 @@ function yc_edit_fun($uid,$book,$chapter){
         $dsql->query('ROLLBACK');
         sh_site_notice_error('封面上传失败，请上传 JPG、PNG、GIF 或 WebP 图片后重试！',-1,3);
     }
-    if(!$title || !$content || !$scode){
+    if(!$title || ($novelDescription ? trim($submittedContent)==='' : !$content) || !$scode){
         $dsql->query('ROLLBACK');
         sh_site_notice_error('数据有误！',-1,3);
     }
@@ -3371,8 +3399,13 @@ function yc_edit_fun($uid,$book,$chapter){
     }else{
         $category=$dsql->one("select scode from ay_content_sort where pcode=$scode order by sorting asc limit 1",1);
         $scode=(int)($category['scode'] ?? $scode);
-        $description=str_replace(array('<div id="bodybox">','</div>','<p>'),'',content4ting($content));
-        $sqlDescription=author_sql_text(trim(str_replace('</p>',PHP_EOL,$description)));
+        if($novelDescription){
+            $description=author_novel_description($submittedContent,(string)($book['description'] ?? ''));
+        }else{
+            $description=str_replace(array('<div id="bodybox">','</div>','<p>'),'',content4ting($content));
+            $description=trim(str_replace('</p>',PHP_EOL,$description));
+        }
+        $sqlDescription=author_sql_text($description);
         $sqlContent=author_sql_text($book['mcode']==18?'':$content);
         $sqlSubtitle=author_sql_text(author_post_text('ycsubtitle'));
         $tags=trim(strip_tags(author_post_text('tags')));

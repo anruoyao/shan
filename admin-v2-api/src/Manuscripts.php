@@ -7,6 +7,7 @@ use PDO;
 use Shan\AdminV2\ConsoleOperation as Op;
 
 require_once dirname(__DIR__,2).'/include/chapter-publish.fun.php';
+require_once dirname(__DIR__,2).'/include/book-description.fun.php';
 
 /** New entries enter the review queue. No direct public posting, transfer of royalties or ownership. */
 final class Manuscripts
@@ -130,7 +131,7 @@ final class Manuscripts
                     Op::query($pdo,"INSERT INTO ay_content(acode,scode,subscode,title,titlecolor,subtitle,filename,author,source,outlink,`date`,ico,
                         pics,picstitle,content,tags,enclosure,keywords,description,status,create_user,update_user,create_time,update_time,
                         gid,mcode,zt,num_zs_month,ucode) VALUES (?,?,'0',?,'','',?,?,'','',NOW(),?,'','',?,'','','',?,2,?,?,NOW(),NOW(),'',18,'','',?)",
-                        [$option[$category]['acode'],$category,$title,$slug,$author,$cover,$html,mb_substr($body,0,150),$editor,$editor,$row['editor']]);
+                        [$option[$category]['acode'],$category,$title,$slug,$author,$cover,$html,sh_book_description_store(mb_substr($body,0,150)),$editor,$editor,$row['editor']]);
                     $id=(int)$pdo->lastInsertId();
                 }
                 $pdo->commit();

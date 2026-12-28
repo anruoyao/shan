@@ -4,6 +4,7 @@ declare(strict_types=1);
 defined('IS_INDEX') || exit('Forbidden');
 
 require_once dirname(__DIR__, 3) . '/wap/include/reader-ui.fun.php';
+require_once dirname(__DIR__, 3) . '/include/book-description.fun.php';
 
 /** Anonymous, read-only counterpart to the WAP public user profile. */
 function sh_app_user_public_profile(): void
@@ -84,7 +85,7 @@ function sh_app_public_profile_payload(array $profile): array
                 'id' => (int) $row['id'],
                 'title' => sh_reader_text($row['title']),
                 'cover' => sh_app_public_profile_image($row['ico']),
-                'description' => sh_reader_text($row['description']),
+                'description' => sh_book_description_text($row['description']),
                 'category' => sh_reader_text($row['category'] ?? ''),
                 'words' => max(0, (int) $row['subscode']),
                 'finished' => (int) $row['subtitle'] === 1,
