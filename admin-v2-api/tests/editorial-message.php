@@ -45,7 +45,12 @@ try {
     }
     fixtureRow($legacy,'ay_user_role',['ucode'=>'10021','rcode'=>'R101']);
     $seed=file_get_contents(dirname(__DIR__,2).'/upgrade/sql/20261228_editorial_message_grants.sql');
-    checkConsole($legacy->exec($seed)===3 && $legacy->exec($seed)===0,'only the three intended default role grants, no duplicates');
+    $legacy->exec('LOCK TABLES ay_role READ, ay_role_level WRITE, ay_role_level AS prior_grant WRITE');
+    try {
+        checkConsole($legacy->exec($seed)===3 && $legacy->exec($seed)===0,'only the three intended default role grants, no duplicates, under release locks');
+    } finally {
+        $legacy->exec('UNLOCK TABLES');
+    }
     $inventory=file_get_contents(dirname(__DIR__,2).'/upgrade/sql/20261228_editorial_message_grants_rollback.sql');
     $seedRows=$legacy->query($inventory)->fetchAll();
     checkConsole(count($seedRows)===3 && $legacy->query($inventory)->fetchAll()===$seedRows,'rollback inventory is read-only and captures the exact seed rows');
