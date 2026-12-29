@@ -37,6 +37,20 @@ function sh_zhangyue_config(): array
     $map = $read('CATEGORY_MAP');
     $clientId = $read('CLIENT_ID');
     $clientSecret = $read('CLIENT_SECRET');
+    $dsn = $read('READ_DSN');
+    $user = $read('READ_USER');
+    $password = $read('READ_PASSWORD');
+    $encodedReadConfig = $read('READ_CONFIG_BASE64');
+    if ($encodedReadConfig !== '') {
+        $decodedReadConfig = base64_decode($encodedReadConfig, true);
+        $readConfig = $decodedReadConfig === false ? null : json_decode($decodedReadConfig, true);
+        if (is_array($readConfig)) {
+            $asString = static fn(mixed $value): string => is_string($value) ? $value : '';
+            $dsn = $dsn ?: $asString($readConfig['dsn'] ?? null);
+            $user = $user ?: $asString($readConfig['user'] ?? null);
+            $password = $password ?: $asString($readConfig['password'] ?? null);
+        }
+    }
     $credentialFile = $read('CREDENTIALS_FILE');
     if ($credentialFile !== '' && $clientId === '' && $clientSecret === '') {
         $credentialPath = realpath($credentialFile);
@@ -56,9 +70,9 @@ function sh_zhangyue_config(): array
         'enabled' => $read('ENABLED') === '1',
         'client_id' => $clientId,
         'client_secret' => $clientSecret,
-        'dsn' => $read('READ_DSN'),
-        'user' => $read('READ_USER'),
-        'password' => $read('READ_PASSWORD'),
+        'dsn' => $dsn,
+        'user' => $user,
+        'password' => $password,
         'origin' => $read('PUBLIC_ORIGIN') ?: 'https://www.shbook.top',
         'storage_root' => $read('STORAGE_ROOT') ?: dirname(__DIR__),
         'free_chapters' => $free === '' ? 20 : filter_var($free, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 9998]]),

@@ -246,6 +246,15 @@ PHP;
     putenv('SH_ZHANGYUE_CREDENTIALS_FILE');
     unlink($credentialFile);
 
+    $readerConfig = ['dsn' => 'mysql:host=fixture;dbname=fixture;charset=utf8mb4', 'user' => 'fixture-reader',
+        'password' => "fixture;$ with \\\"quotes\\\" and \\\\slash\nline"];
+    $encodedReaderConfig = base64_encode(json_encode($readerConfig, JSON_THROW_ON_ERROR));
+    putenv('SH_ZHANGYUE_READ_CONFIG_BASE64=' . $encodedReaderConfig);
+    $reader = sh_zhangyue_config();
+    zyCheck($reader['dsn'] === $readerConfig['dsn'] && $reader['user'] === $readerConfig['user']
+        && $reader['password'] === $readerConfig['password'], 'base64 JSON DB settings preserve Nginx-special characters');
+    putenv('SH_ZHANGYUE_READ_CONFIG_BASE64');
+
     $settings = [
         'SH_ZHANGYUE_ENABLED' => '1',
         'SH_ZHANGYUE_CLIENT_ID' => $client->config['client_id'],
