@@ -35,10 +35,27 @@ function sh_zhangyue_config(): array
     $read = static fn(string $name): string => (string) getenv('SH_ZHANGYUE_' . $name);
     $free = $read('FREE_CHAPTERS');
     $map = $read('CATEGORY_MAP');
+    $clientId = $read('CLIENT_ID');
+    $clientSecret = $read('CLIENT_SECRET');
+    $credentialFile = $read('CREDENTIALS_FILE');
+    if ($credentialFile !== '' && $clientId === '' && $clientSecret === '') {
+        $credentialPath = realpath($credentialFile);
+        if ($credentialPath !== false && is_file($credentialPath) && is_readable($credentialPath)) {
+            try {
+                [$clientId, $clientSecret] = (static function (string $path): array {
+                    require $path;
+                    return [(string) ($client_id_ ?? ''), (string) ($secret_ ?? '')];
+                })($credentialPath);
+            } catch (Throwable) {
+                $clientId = '';
+                $clientSecret = '';
+            }
+        }
+    }
     return [
         'enabled' => $read('ENABLED') === '1',
-        'client_id' => $read('CLIENT_ID'),
-        'client_secret' => $read('CLIENT_SECRET'),
+        'client_id' => $clientId,
+        'client_secret' => $clientSecret,
         'dsn' => $read('READ_DSN'),
         'user' => $read('READ_USER'),
         'password' => $read('READ_PASSWORD'),
@@ -159,7 +176,7 @@ function sh_zhangyue_data(PDO $db, int $operation, array $ids, bool $legacy, arr
     }
 
     $bookId = $ids[0];
-    $book = sh_zhangyue_query($db, 'SELECT id,title,author,description,tags,keywords,subtitle,ico,scode,gid,vip_xxx,update_time,status,sq_6 FROM ay_content WHERE id=? AND mcode=18 LIMIT 1', [$bookId])->fetch();
+    $book = sh_zhangyue_query($db, 'SELECT id,title,author,description,tags,keywords,subtitle,ico,scode,gid,update_time,status,sq_6 FROM ay_content WHERE id=? AND mcode=18 LIMIT 1', [$bookId])->fetch();
     if (!$book || (int) $book['status'] !== 1) {
         throw new ShZhangyueError(2003, 404, 'book_unavailable', '查无此书');
     }
@@ -170,10 +187,9 @@ function sh_zhangyue_data(PDO $db, int $operation, array $ids, bool $legacy, arr
     $visibleChapter = ' FROM ay_article a INNER JOIN ay_content b ON b.id=a.id AND b.status=1 AND b.sq_6=1 AND b.mcode=18 WHERE a.id=? AND a.status=1';
     if ($operation === 1) {
         [$categoryId, $category] = sh_zhangyue_category($db, (string) $book['scode'], $config['category_map']);
-        $override = filter_var($book['vip_xxx'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 9999]]);
-        $start = $override ?: $config['free_chapters'] + 1;
+        $start = $config['free_chapters'] + 1;
         $charge = 0;
-        if ($override || (int) $book['gid'] > 0) {
+        if ((int) $book['gid'] > 0) {
             $offset = $start - 1;
             $charge = sh_zhangyue_query($db, 'SELECT a.xid' . $visibleChapter . " ORDER BY a.xid ASC LIMIT 1 OFFSET $offset", [$bookId])->fetchColumn() ? $start : 0;
         }

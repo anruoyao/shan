@@ -36,7 +36,7 @@ final class ZyFixture extends PDO
                 'id' => (string) $id, 'title' => '作品' . $id, 'author' => '虚构作者',
                 'description' => '第一行 &amp; 第二行', 'tags' => '标签甲,标签乙', 'keywords' => '关键词',
                 'subtitle' => '1', 'ico' => '/uploads/fixture.jpg', 'scode' => '8', 'gid' => '1',
-                'vip_xxx' => '0', 'update_time' => '2025-04-02 03:04:05',
+                'update_time' => '2025-04-02 03:04:05',
                 'mcode' => $id === 35 ? '19' : '18',
                 'status' => $id === 33 ? '0' : '1', 'sq_6' => $id === 34 ? '0' : '1',
             ];
@@ -227,6 +227,25 @@ final class ZyClient
 
 function zyCheckConfig(ZyClient $client): void
 {
+    $credentialFile = tempnam(sys_get_temp_dir(), 'zy-credential-fixture-');
+    zyCheck($credentialFile !== false, 'Missing credential fixture file');
+    chmod($credentialFile, 0600);
+    $credentialSource = <<<'PHP'
+<?php
+$client_id_ = 'fixture-issued-id';
+$secret_ = 'fixture-issued-secret';
+PHP;
+    zyCheck(file_put_contents($credentialFile, $credentialSource) !== false,
+        'Cannot create synthetic issued-credential fixture');
+    putenv('SH_ZHANGYUE_ENABLED=1');
+    putenv('SH_ZHANGYUE_CREDENTIALS_FILE=' . $credentialFile);
+    $credentials = sh_zhangyue_config();
+    zyCheck($credentials['client_id'] === 'fixture-issued-id' && $credentials['client_secret'] === 'fixture-issued-secret',
+        'The existing channel credential file must be reusable without copying its secret');
+    putenv('SH_ZHANGYUE_ENABLED');
+    putenv('SH_ZHANGYUE_CREDENTIALS_FILE');
+    unlink($credentialFile);
+
     $settings = [
         'SH_ZHANGYUE_ENABLED' => '1',
         'SH_ZHANGYUE_CLIENT_ID' => $client->config['client_id'],
@@ -402,13 +421,12 @@ function zyRun(): void
         && $empty['start_charge_chapter'] === 0, 'missing cover, non-complete state and no published chapters');
     $mapped = $client->request('/books/31', $book, overrides: ['category_map' => ['8' => ['id' => '42', 'name' => '映射分类']]]);
     zyCheck($mapped['category_id'] === '42' && $mapped['category'] === '映射分类', 'category mapping');
-    foreach ([[0, 0, 1, 0], [1, 0, 0, 1], [1, 0, 3, 0], [0, 3, 1, 3], [1, 4, 1, 0], [1, -1, 1, 2]] as [$gid, $vip, $free, $expected]) {
+    foreach ([[0, 1, 0], [1, 0, 1], [1, 2, 3], [1, 3, 0], [1, 4, 0], [-1, 1, 0]] as [$gid, $free, $expected]) {
         $db->books[31]['gid'] = (string) $gid;
-        $db->books[31]['vip_xxx'] = (string) $vip;
         $price = $client->request('/books/31', $book, overrides: ['free_chapters' => $free]);
-        zyCheck($price['start_charge_chapter'] === $expected, 'free chapters, publication boundary and VIP override');
+        zyCheck($price['start_charge_chapter'] === $expected, 'free chapter count and published charge boundary');
     }
-    $db->books[31]['vip_xxx'] = '0';
+    $db->books[31]['gid'] = '1';
     $directory = $client->request('/books/31/chapters', $book);
     zyCheck($directory === [
         ['id' => 3, 'name' => '章节3', 'create_time' => '2024-02-03 04:05:06'],
