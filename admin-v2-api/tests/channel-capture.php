@@ -237,6 +237,42 @@ $testRows[] = channelCaptureVerifyEvent(
     null, [], '', 'channel'
 );
 
+// Synthetic captures must participate in the same archive and digest checks as legacy events.
+$zyChapter = 'api/zy/books/:book_id/chapters/:chapter_id';
+foreach ([
+    ['api/hy/getBookList.php', '{"code":1,"data":{"books":[]}}', '1', true, '1', 'empty', 'object', 'empty_catalog'],
+    ['api/hy/getChapterList.php', '{"code":1,"data":{"volumes":[]}}', '1', true, '1', 'empty', 'object', 'empty_chapters'],
+    ['api/zy/books', '[]', '6', true, '', 'empty', 'array', 'empty_catalog'],
+    ['api/zy/books/:book_id/chapters', '[]', '6', true, '', 'empty', 'array', 'empty_chapters'],
+    [$zyChapter, '{"id":7101,"content":"raw-response-secret-marker"}', '6', true, '', 'success', 'object', ''],
+    [$zyChapter, '{"error_code":1002,"error":"raw-response-secret-marker"}', '6', false, '1002', 'error', 'object', 'authentication_failed'],
+    ['api/zy/books/:id', '{"data":"","errno":2003,"errmsg":"raw-response-secret-marker"}', '6', true, '2003', 'error', 'empty', 'book_unavailable'],
+] as [$route, $body, $channel, $verified, $appCode, $kind, $shape, $reason]) {
+    $peer = '192.0.2.' . (string) random_int(1, 254);
+    $program = channelCaptureChildPreamble($helper, $route, $peer, 200,
+        ['uid' => '5', 'sign' => 'synthetic-signature-secret', 'unused' => 'query-secret-value'], [], $channel);
+    if ($verified) {
+        $program .= 'ChannelAudit::resolvedChannel(' . var_export($channel, true) . ');';
+    }
+    if ($kind === 'success') {
+        $program .= 'ChannelAudit::returnedItem(7101, 7001);';
+    }
+    $program .= 'ChannelAudit::reason(' . var_export($reason ?: 'query-secret-value', true) . ');';
+    $program .= 'echo ' . var_export($body, true) . ';';
+    $before = channelCaptureMaxId($db);
+    $run = channelCaptureRunChild($program, $writerEnvironment);
+    channelCaptureIntegrationCheck($run['exit_code'] === 0 && $run['output'] === $body, 'Partner output must be byte-transparent: ' . $route);
+    $row = channelCaptureVerifyEvent(
+        channelCaptureEvent($db, $before, $route, $peer), $route, $peer, $body, 'sha256', hash('sha256', $body),
+        $appCode, $kind, $shape, $kind === 'error' ? 'failed' : 'success', $channel, $verified,
+        match ($kind) { 'empty' => 0, 'success' => 1, default => null },
+        $kind === 'success' ? ['7101'] : [], $kind === 'success' ? '7001' : '', $verified ? 'channel' : 'channel_claim'
+    );
+    $detail = json_decode($row['detail_json'], true, 64, JSON_THROW_ON_ERROR);
+    channelCaptureIntegrationCheck(($detail['reason'] ?? '') === $reason, 'Captured reasons must remain allowlisted: ' . $route);
+    $testRows[] = $row;
+}
+
 // Audit credentials may fail without changing the legacy response or leaking secrets.
 $failurePeer = '198.51.100.' . (string) random_int(1, 254);
 $failureResponse = '{"code": 200,"content": "","msg": "synthetic success"}';

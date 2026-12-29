@@ -2,8 +2,8 @@
   <div class="page-wrap shan-admin">
     <ElPageHeader content="渠道接口审计" @back="$router.back()" />
     <p class="intro"
-      >展示八个合作方接口的来源
-      IP、响应状态、作品和章节编号及摘要哈希。在线记录可查询最近三个月。</p
+      >展示十二个合作方接口的来源
+      IP、响应状态和原因、返回对象编号及摘要哈希。可查询最近三个月的在线记录。</p
     >
     <ElAlert v-if="loadError" type="error" :closable="false" :title="loadError" class="mb-4" />
     <ElRow :gutter="8" class="summary-row">
@@ -132,6 +132,7 @@
             >渠道 {{ row.channel_id || '未知' }} ·
             {{ row.channel_verified ? '已鉴权' : '未验证' }} · {{ row.item_count ?? '—' }} 条</div
           >
+          <div>响应原因：{{ reasonLabel(row.reason) }}</div>
           <div class="record-note">{{ localTime(row.occurred_at) }} · {{ row.duration_ms }} ms</div>
           <details
             ><summary>响应详情</summary>
@@ -197,6 +198,9 @@
             }}</ElTag></template
           ></ElTableColumn
         >
+        <ElTableColumn label="响应原因" min-width="145"
+          ><template #default="{ row }">{{ reasonLabel(row.reason) }}</template></ElTableColumn
+        >
         <ElTableColumn label="字节数" width="100"
           ><template #default="{ row }">{{ row.bytes.toLocaleString() }}</template></ElTableColumn
         >
@@ -221,6 +225,7 @@
   import {
     fetchV2ChannelAudit,
     type V2ChannelAuditEvent,
+    type V2ChannelAuditReason,
     type V2ChannelAuditSummary
   } from '@/api/admin-v2'
   import { useConsoleLayout } from '../useConsoleLayout'
@@ -236,8 +241,24 @@
     'api/hy/getBookList.php',
     'api/hy/getBookInfo.php',
     'api/hy/getChapterList.php',
-    'api/hy/getChapterInfo.php'
+    'api/hy/getChapterInfo.php',
+    'api/zy/books',
+    'api/zy/books/:id',
+    'api/zy/books/:book_id/chapters',
+    'api/zy/books/:book_id/chapters/:chapter_id'
   ]
+  const reasonLabels: Record<V2ChannelAuditReason, string> = {
+    book_unavailable: '作品不可用',
+    chapter_unavailable: '章节不可用',
+    authentication_failed: '认证失败',
+    invalid_request: '请求参数无效',
+    empty_catalog: '书单为空',
+    empty_chapters: '章节列表为空',
+    not_configured: '渠道未配置',
+    internal_error: '内部错误',
+    method_not_allowed: '请求方法不支持'
+  }
+  const reasonLabel = (value?: V2ChannelAuditReason | '') => (value && reasonLabels[value]) || '—'
   const loading = ref(false)
   const loadError = ref('')
   const rows = ref<V2ChannelAuditEvent[]>([])

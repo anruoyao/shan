@@ -1,5 +1,6 @@
 <?php
 require_once(dirname(__DIR__) . '/include/channel-audit.php');
+require_once(dirname(__DIR__) . '/include/channel-distribution.fun.php');
 ChannelAudit::begin('api/chapter.php');
 if(!isset($dsql)){
 	define('IS_INDEX',true);
@@ -7,52 +8,69 @@ if(!isset($dsql)){
 	define('PB_FILE',$_SERVER['SCRIPT_FILENAME']);
 	require_once('../core/start.php');
 }
+sh_channel_distribution_headers();
 require_once(dirname(__FILE__).'/base.inc.php');
 
-$sign=isset($_POST['sign'])
-    ? (is_scalar($_POST['sign']) ? gpvar('sign') : '')
-    : (isset($_GET['sign']) && is_scalar($_GET['sign']) ? gpvar('sign') : '');
-$bookId=isset($_POST['bookId'])
+$bookId = isset($_POST['bookId'])
     ? (is_scalar($_POST['bookId']) ? gpvar('bookId') : '')
     : (isset($_GET['bookId']) && is_scalar($_GET['bookId']) ? gpvar('bookId') : '');
-$xxx='';
-$ii=0;
-
-if(!$bookId || !is_numeric($bookId)){
-	$xxx='{"code": 302,"content": "","msg": "参数格式错误"}';
-}else if($sign!=$secret_){
-	$xxx='{"code": 303,"content": "","msg": "签名错误"}';
-}else{
-	ChannelAudit::resolvedChannel($qudao);
-	$x=$dsql->one("select update_time from ay_content where id=$bookId limit 1",1);
-	$update_time=is_array($x) ? ($x['update_time'] ?? '') : '';
-	$dd=$dsql->all("select xid from ay_article force index(669977_net_six) where status=1 and id=$bookId order by xid asc",1);
-	foreach((array)$dd as $xx){
-		$xid=is_array($xx) ? ($xx['xid'] ?? 0) : 0;
-		if(!$xid){
-			continue;
-		}
-		$ii++;
-		$xx=$dsql->one("select xtitle from ay_article where xid=$xid limit 1",1);
-		$xtitle=is_array($xx) ? ($xx['xtitle'] ?? '') : '';
-		$url=$pcbaseall.'api/article.php?bookId='.$bookId.'&chapterId='.$xid.'&uid='.$uid.'&sign='.$sign;
-		$xxx.='{"bookId": '.$bookId.',"chapterId": '.$xid.',"chapterIndex": '.$ii.',"chapterName": "'.$xtitle.'","updateDate": "'.$update_time.'","articleUrl": "'.$url.'"},';
-		ChannelAudit::returnedItem($xid, $bookId);
-	}
-	if(!$xxx){
-		$xxx='{"code": 200,"content": "","msg": "内容为空"}';
-	}else{
-		$xxx=trim($xxx,',');
-		$xxx='{"code": 200,"content": [{"bookId": '.$bookId.',"chapterList": ['.$xxx.']}],"msg": "success"}';
-	}
+$bookId = sh_channel_distribution_positive_int($bookId);
+if (!$bookId) {
+    ChannelAudit::reason('invalid_request');
+    sh_channel_distribution_json(['code' => 302, 'content' => '', 'msg' => '参数格式错误']);
+    return;
 }
 
+$sign = isset($_POST['sign'])
+    ? (is_scalar($_POST['sign']) ? gpvar('sign') : '')
+    : (isset($_GET['sign']) && is_scalar($_GET['sign']) ? gpvar('sign') : '');
+if ($sign != $secret_) {
+    ChannelAudit::reason('authentication_failed');
+    sh_channel_distribution_json(['code' => 303, 'content' => '', 'msg' => '签名错误']);
+    return;
+}
 
+ChannelAudit::resolvedChannel($qudao);
+$sq = 'sq_' . $qudao;
+$book = $dsql->one("select update_time from ay_content where id=$bookId and status=1 and $sq=1 limit 1", 1);
+if (!$book) {
+    ChannelAudit::reason('book_unavailable');
+    sh_channel_distribution_json(['code' => 200, 'content' => '', 'msg' => '内容为空']);
+    return;
+}
 
-echo $xxx;
-/*
-200 成功
-302 参数格式错误
-303 签名错误
-*/
-?>
+// Missing book yields no rows; an available book without chapters yields a NULL xid.
+$rows = $dsql->all("select a.xid,a.xtitle from ay_content b
+    left join ay_article a force index(669977_net_six) on a.id=b.id and a.status=1
+    where b.id=$bookId and b.status=1 and b.$sq=1 order by a.xid asc", 1);
+if (!$rows) {
+    ChannelAudit::reason('book_unavailable');
+    sh_channel_distribution_json(['code' => 200, 'content' => '', 'msg' => '内容为空']);
+    return;
+}
+
+$chapters = [];
+foreach ((array) $rows as $chapter) {
+    $xid = (int) ($chapter['xid'] ?? 0);
+    if (!$xid) {
+        continue;
+    }
+    $chapters[] = [
+        'bookId' => $bookId,
+        'chapterId' => $xid,
+        'chapterIndex' => count($chapters) + 1,
+        'chapterName' => (string) ($chapter['xtitle'] ?? ''),
+        'updateDate' => (string) ($book['update_time'] ?? ''),
+        'articleUrl' => $pcbaseall . 'api/article.php?bookId=' . $bookId . '&chapterId=' . $xid . '&uid=' . $uid . '&sign=' . $sign,
+    ];
+    ChannelAudit::returnedItem($xid, $bookId);
+}
+
+if (!$chapters) {
+    ChannelAudit::reason('empty_chapters');
+}
+sh_channel_distribution_json([
+    'code' => 200,
+    'content' => $chapters ? [['bookId' => $bookId, 'chapterList' => $chapters]] : '',
+    'msg' => $chapters ? 'success' : '内容为空',
+]);

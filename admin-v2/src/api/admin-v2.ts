@@ -332,6 +332,17 @@ export function fetchV2Archives(signal?: AbortSignal) {
   return request.get<V2AuditArchive[]>({ url: `${root}/archives`, signal, showErrorMessage: false })
 }
 
+export type V2ChannelAuditReason =
+  | 'book_unavailable'
+  | 'chapter_unavailable'
+  | 'authentication_failed'
+  | 'invalid_request'
+  | 'empty_catalog'
+  | 'empty_chapters'
+  | 'not_configured'
+  | 'internal_error'
+  | 'method_not_allowed'
+
 export interface V2ChannelAuditEvent {
   id: number
   event_id: string
@@ -348,6 +359,7 @@ export interface V2ChannelAuditEvent {
   app_code: string
   response_kind: string
   response_shape: string
+  reason?: V2ChannelAuditReason | ''
   bytes: number
   digest: string
   digest_algorithm: string

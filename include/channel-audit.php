@@ -2,21 +2,28 @@
 declare(strict_types=1);
 
 /**
- * Transparent capture for the eight partner APIs. Only envelope metadata and
+ * Transparent capture for partner APIs. Only envelope metadata and
  * numeric identifiers supplied by the existing response builders are retained.
  */
 final class ChannelAudit
 {
     private const PREFIX_LIMIT = 128;
     private const ID_LIMIT = 50;
-    private const ROUTES = [
+    public const ROUTES = [
         'api/list.php', 'api/book.php', 'api/chapter.php', 'api/article.php',
         'api/hy/getBookList.php', 'api/hy/getBookInfo.php',
         'api/hy/getChapterList.php', 'api/hy/getChapterInfo.php',
+        'api/zy/books', 'api/zy/books/:id',
+        'api/zy/books/:book_id/chapters', 'api/zy/books/:book_id/chapters/:chapter_id',
+    ];
+    public const REASONS = [
+        'book_unavailable', 'chapter_unavailable', 'authentication_failed', 'invalid_request',
+        'empty_catalog', 'empty_chapters', 'not_configured', 'internal_error', 'method_not_allowed',
     ];
 
     private static bool $active = false;
     private static string $route = '';
+    private static string $reason = '';
     private static string $channel = '';
     private static bool $channelResolved = false;
     private static float $startedAt = 0.0;
@@ -35,7 +42,8 @@ final class ChannelAudit
         }
         try {
             self::$route = $route;
-            self::$channel = self::channelClaim($fixedChannel);
+            // A fixed endpoint identifies the intended partner, not the caller.
+            self::$channel = self::isZy() ? '6' : self::channelClaim($fixedChannel);
             self::$startedAt = microtime(true);
             $key = getenv('CHANNEL_AUDIT_HMAC_KEY');
             if (is_string($key) && $key !== '') {
@@ -53,16 +61,24 @@ final class ChannelAudit
     /** Called only from the existing authenticated response branch. */
     public static function resolvedChannel($channel): void
     {
-        if (self::$active && ($id = self::numericId($channel)) !== '' && strlen($id) <= 3) {
+        if (self::$active && ($id = self::numericId($channel)) !== '' && strlen($id) <= 3
+            && (!self::isZy() || $id === '6')) {
             self::$channel = $id;
             self::$channelResolved = true;
         }
     }
 
-    /** Add one item only where the legacy endpoint assembles it for the response. */
+    public static function reason(string $code): void
+    {
+        if (self::$active && in_array($code, self::REASONS, true)) {
+            self::$reason = $code;
+        }
+    }
+
+    /** Add one item only where the endpoint assembles it for the response. */
     public static function returnedItem($id, $bookId = null): void
     {
-        if (!self::$active) {
+        if (!self::$active || (!self::$channelResolved && self::isZy())) {
             return;
         }
         ++self::$returnedCount;
@@ -105,13 +121,19 @@ final class ChannelAudit
 
     private static function finish(HashContext $hash): void
     {
+        $summary = self::eventSummary($hash);
+        self::$hash = null;
+        self::$prefix = '';
+        self::append($summary);
+    }
+
+    private static function eventSummary(HashContext $hash): array
+    {
         $status = (int) (http_response_code() ?: 200);
         $response = self::responseSummary(self::$prefix);
         $success = $status >= 200 && $status < 300 && in_array($response['kind'], ['success', 'empty'], true);
         $hasItems = $success && $response['kind'] === 'success';
-        self::$hash = null;
-        self::$prefix = '';
-        self::append([
+        return [
             'channel_id' => self::$channel,
             'channel_verified' => self::$channelResolved,
             'result' => $success ? 'success' : 'failed',
@@ -126,8 +148,9 @@ final class ChannelAudit
             'app_code' => $response['code'],
             'response_kind' => $response['kind'],
             'response_shape' => $response['shape'],
+            'reason' => self::$reason,
             'duration_ms' => (int) max(0, round((microtime(true) - self::$startedAt) * 1000)),
-        ]);
+        ];
     }
 
     private static function channelClaim(string $fixedChannel): string
@@ -161,14 +184,46 @@ final class ChannelAudit
         return '';
     }
 
+    private static function isZy(): bool
+    {
+        return str_starts_with(self::$route, 'api/zy/');
+    }
+
     private static function responseSummary(string $prefix): array
     {
+        if (self::isZy()) {
+            return self::zySummary($prefix);
+        }
         $isHy = strpos(self::$route, 'api/hy/') === 0;
         $envelope = $isHy ? 'data' : 'content';
-        if (preg_match('/\A\s*\{\s*"code"\s*:\s*([0-9]{1,3})\s*,\s*"' . $envelope . '"\s*:\s*(\[|\{|""|\S)/', $prefix, $match)) {
-            $shape = ['[' => 'array', '{' => 'object', '""' => 'empty'][$match[2]] ?? 'scalar';
-            $kind = $match[1] === ($isHy ? '1' : '200') ? ($shape === 'empty' ? 'empty' : 'success') : 'error';
+        if (preg_match('/\A\s*\{\s*"code"\s*:\s*([0-9]{1,3})\s*,\s*"' . $envelope . '"\s*:\s*(\S.*)/s', $prefix, $match)) {
+            $shape = match ($match[2][0]) {
+                '[' => 'array',
+                '{' => 'object',
+                default => str_starts_with($match[2], '""') ? 'empty' : 'scalar',
+            };
+            $empty = $shape === 'empty' || ($isHy && preg_match('/\A\{\s*"(?:books|volumes)"\s*:\s*\[\s*\]/', $match[2]));
+            $kind = $match[1] === ($isHy ? '1' : '200') ? ($empty ? 'empty' : 'success') : 'error';
             return ['code' => $match[1], 'kind' => $kind, 'shape' => $shape];
+        }
+        return ['code' => '', 'kind' => trim($prefix) === '' ? 'unknown' : 'non_json', 'shape' => 'unknown'];
+    }
+
+    private static function zySummary(string $prefix): array
+    {
+        // Match the endpoint's fixed leading fields only, never arbitrary nested keys.
+        if (preg_match('/\A\s*\{\s*"error_code"\s*:\s*([0-9]{4})\s*[,}]/', $prefix, $match)) {
+            return ['code' => $match[1], 'kind' => 'error', 'shape' => 'object'];
+        }
+        if (preg_match('/\A\s*\{\s*"data"\s*:\s*""\s*,\s*"errno"\s*:\s*([0-9]{4})\s*[,}]/', $prefix, $match)) {
+            return ['code' => $match[1], 'kind' => 'error', 'shape' => 'empty'];
+        }
+        $list = in_array(self::$route, ['api/zy/books', 'api/zy/books/:book_id/chapters'], true);
+        if ($list && preg_match('/\A\s*\[\s*(\]|\{)/', $prefix, $match)) {
+            return ['code' => '', 'kind' => $match[1] === ']' ? 'empty' : 'success', 'shape' => 'array'];
+        }
+        if (!$list && preg_match('/\A\s*\{\s*"id"\s*:/', $prefix)) {
+            return ['code' => '', 'kind' => 'success', 'shape' => 'object'];
         }
         return ['code' => '', 'kind' => trim($prefix) === '' ? 'unknown' : 'non_json', 'shape' => 'unknown'];
     }

@@ -769,6 +769,7 @@ final class App
         if (!$this->rbac->isSuperAdmin((int) $this->user['id'])) {
             throw new HttpException(403, '渠道接口审计只允许超级管理员查看。');
         }
+        require_once dirname(__DIR__, 2) . '/include/channel-audit.php';
         $filters = [];
         foreach (['endpoint' => 80, 'channel' => 3, 'ip' => 45, 'book' => 19, 'result' => 8, 'kind' => 10, 'q' => 100, 'from' => 64, 'to' => 64] as $key => $length) {
             $value = $_GET[$key] ?? '';
@@ -794,14 +795,9 @@ final class App
             'from_at' => $from->format('Y-m-d H:i:s.u'),
             'to_at' => $to->format('Y-m-d H:i:s.u'),
         ];
-        $routes = [
-            'api/list.php', 'api/book.php', 'api/chapter.php', 'api/article.php',
-            'api/hy/getBookList.php', 'api/hy/getBookInfo.php',
-            'api/hy/getChapterList.php', 'api/hy/getChapterInfo.php',
-        ];
         $endpoint = $filters['endpoint'];
         if ($endpoint !== '') {
-            if (!in_array($endpoint, $routes, true)) {
+            if (!in_array($endpoint, \ChannelAudit::ROUTES, true)) {
                 throw new HttpException(422, '渠道接口筛选值无效。');
             }
             $conditions[] = 'object_id = :endpoint';
@@ -880,7 +876,7 @@ final class App
                 $summary['failed'] += (int) $row['failed'];
                 $summary['daily'][] = ['day' => (string) $row['day'], 'count' => (int) $row['total']];
             }
-            $sql = "SELECT id, event_id, occurred_at, actor_id, object_id, book_id, result, detail_json, ip_address, request_id
+            $sql = "SELECT id, event_id, occurred_at, actor_type, actor_id, object_id, book_id, result, detail_json, ip_address, request_id
                     FROM ay_v2_audit_events WHERE $where
                     ORDER BY occurred_at DESC, id DESC LIMIT :limit OFFSET :offset";
             $query = $this->db->prepare($sql);
@@ -901,7 +897,7 @@ final class App
                     'event_id' => (string) $record['event_id'],
                     'occurred_at' => $this->isoTime((string) $record['occurred_at']),
                     'channel_id' => (string) ($detail['channel_id'] ?? $record['actor_id']),
-                    'channel_verified' => !empty($detail['channel_verified']),
+                    'channel_verified' => $record['actor_type'] === 'channel' && ($detail['channel_verified'] ?? false) === true,
                     'endpoint' => (string) $record['object_id'],
                     'book_id' => (string) $record['book_id'],
                     'item_count' => isset($detail['item_count']) ? max(0, (int) $detail['item_count']) : null,
@@ -915,6 +911,7 @@ final class App
                     'app_code' => (string) ($detail['app_code'] ?? ''),
                     'response_kind' => (string) ($detail['response_kind'] ?? 'unknown'),
                     'response_shape' => (string) ($detail['response_shape'] ?? 'unknown'),
+                    'reason' => in_array($detail['reason'] ?? null, \ChannelAudit::REASONS, true) ? $detail['reason'] : '',
                     'bytes' => max(0, (int) ($detail['bytes'] ?? 0)),
                     'digest' => preg_replace('/[^a-f0-9]/i', '', (string) ($detail['digest'] ?? '')),
                     'digest_algorithm' => (string) ($detail['digest_algorithm'] ?? ''),

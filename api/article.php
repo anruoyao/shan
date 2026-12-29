@@ -1,5 +1,6 @@
 <?php
 require_once(dirname(__DIR__) . '/include/channel-audit.php');
+require_once(dirname(__DIR__) . '/include/channel-distribution.fun.php');
 ChannelAudit::begin('api/article.php');
 if(!isset($dsql)){
 	define('IS_INDEX',true);
@@ -7,52 +8,60 @@ if(!isset($dsql)){
 	define('PB_FILE',$_SERVER['SCRIPT_FILENAME']);
 	require_once('../core/start.php');
 }
+sh_channel_distribution_headers();
 require_once(dirname(__FILE__).'/base.inc.php');
 
-$sign=isset($_POST['sign'])
-    ? (is_scalar($_POST['sign']) ? gpvar('sign') : '')
-    : (isset($_GET['sign']) && is_scalar($_GET['sign']) ? gpvar('sign') : '');
-$bookId=isset($_POST['bookId'])
+$bookId = isset($_POST['bookId'])
     ? (is_scalar($_POST['bookId']) ? gpvar('bookId') : '')
     : (isset($_GET['bookId']) && is_scalar($_GET['bookId']) ? gpvar('bookId') : '');
-$chapterId=isset($_POST['chapterId'])
+$chapterId = isset($_POST['chapterId'])
     ? (is_scalar($_POST['chapterId']) ? gpvar('chapterId') : '')
     : (isset($_GET['chapterId']) && is_scalar($_GET['chapterId']) ? gpvar('chapterId') : '');
-$xxx='';
-
-if(!$bookId || !is_numeric($bookId) || !$chapterId || !is_numeric($chapterId)){
-	$xxx='{"code": 302,"content": "","msg": "参数格式错误"}';
-}else if($sign!=$secret_){
-	$xxx='{"code": 303,"content": "","msg": "签名错误"}';
-}else{
-	ChannelAudit::resolvedChannel($qudao);
-	$x=$dsql->one("select update_time from ay_content where status=1 and id=$bookId limit 1",1);
-	$update_time=is_array($x) ? ($x['update_time'] ?? '') : '';
-	if(!$update_time){
-		$xxx='{"code": 200,"content": "","msg": "内容为空"}';
-	}else{
-		$x=$dsql->one("select xtitle,content from ay_article where status=1 and xid=$chapterId limit 1",1);
-		$xtitle=is_array($x) ? ($x['xtitle'] ?? '') : '';
-		$content=is_array($x) ? ($x['content'] ?? '') : '';
-		if(!$xtitle){
-			$xxx='{"code": 200,"content": "","msg": "内容为空"}';
-		}else{
-			$content=sbyouNet_Body($chapterId,$content);
-			$content=str_replace(array('<div id="bodybox">','</div>','<p>'),'',$content);
-			$content=str_replace('</p>','\r\n',$content);
-			$content=str_replace('"','\"',$content);
-			$xxx='{"code": 200,"content": {"chapterName": "'.$xtitle.'","chapterContent": "'.$content.'","updateDate": "'.$update_time.'"},"msg": "success"}';
-			ChannelAudit::returnedItem($chapterId);
-		}
-	}
+$bookId = sh_channel_distribution_positive_int($bookId);
+$chapterId = sh_channel_distribution_positive_int($chapterId);
+if (!$bookId || !$chapterId) {
+    ChannelAudit::reason('invalid_request');
+    sh_channel_distribution_json(['code' => 302, 'content' => '', 'msg' => '参数格式错误']);
+    return;
 }
 
+$sign = isset($_POST['sign'])
+    ? (is_scalar($_POST['sign']) ? gpvar('sign') : '')
+    : (isset($_GET['sign']) && is_scalar($_GET['sign']) ? gpvar('sign') : '');
+if ($sign != $secret_) {
+    ChannelAudit::reason('authentication_failed');
+    sh_channel_distribution_json(['code' => 303, 'content' => '', 'msg' => '签名错误']);
+    return;
+}
 
+ChannelAudit::resolvedChannel($qudao);
+$sq = 'sq_' . $qudao;
+$book = $dsql->one("select update_time from ay_content where id=$bookId and status=1 and $sq=1 limit 1", 1);
+if (empty($book['update_time'])) {
+    ChannelAudit::reason('book_unavailable');
+    sh_channel_distribution_json(['code' => 200, 'content' => '', 'msg' => '内容为空']);
+    return;
+}
 
-echo $xxx;
-/*
-200 成功
-302 参数格式错误
-303 签名错误
-*/
-?>
+$chapter = $dsql->one("select a.xtitle,a.content from ay_content b
+    left join ay_article a on a.id=b.id and a.status=1 and a.xid=$chapterId
+    where b.id=$bookId and b.status=1 and b.$sq=1 limit 1", 1);
+if (!$chapter) {
+    ChannelAudit::reason('book_unavailable');
+    sh_channel_distribution_json(['code' => 200, 'content' => '', 'msg' => '内容为空']);
+    return;
+}
+if (empty($chapter['xtitle'])) {
+    ChannelAudit::reason('chapter_unavailable');
+    sh_channel_distribution_json(['code' => 200, 'content' => '', 'msg' => '内容为空']);
+    return;
+}
+
+$body = (string) sbyouNet_Body($chapterId, $chapter['content'] ?? '');
+$body = str_replace(['<div id="bodybox">', '</div>', '<p>', '</p>'], ['', '', '', "\r\n"], $body);
+ChannelAudit::returnedItem($chapterId);
+sh_channel_distribution_json(['code' => 200, 'content' => [
+    'chapterName' => (string) $chapter['xtitle'],
+    'chapterContent' => $body,
+    'updateDate' => (string) $book['update_time'],
+], 'msg' => 'success']);

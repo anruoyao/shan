@@ -8,74 +8,82 @@ function channelApiCompatCheck(bool $condition, string $message): void
     }
 }
 
-function channelApiCompatGitHead(string $repoRoot, string $route): string
-{
-    $pipes = [];
-    $process = proc_open(
-        ['git', 'show', 'HEAD:' . $route],
-        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-        $pipes,
-        $repoRoot
-    );
-    if (!is_resource($process)) {
-        throw new RuntimeException('Cannot read HEAD route source: ' . $route);
-    }
-    fclose($pipes[0]);
-    $source = stream_get_contents($pipes[1]);
-    $errors = stream_get_contents($pipes[2]);
-    fclose($pipes[1]);
-    fclose($pipes[2]);
-    $exitCode = proc_close($process);
-    if ($exitCode !== 0 || !is_string($source)) {
-        throw new RuntimeException(
-            'Cannot load HEAD route source: ' . $route . ' stderr_sha256=' . hash('sha256', (string) $errors)
-        );
-    }
-    return $source;
-}
-
 function channelApiCompatWrite(string $path, string $contents): void
 {
-    if (file_put_contents($path, $contents, LOCK_EX) !== strlen($contents)) {
-        throw new RuntimeException('Cannot write synthetic route fixture.');
+    channelApiCompatCheck(file_put_contents($path, $contents, LOCK_EX) === strlen($contents),
+        'Cannot write synthetic route fixture.');
+}
+
+function channelApiCompatExpect(mixed $actual, mixed $expected, string $path): void
+{
+    if (!is_array($expected)) {
+        channelApiCompatCheck($actual === $expected, $path . ': unexpected value or scalar type');
+        return;
+    }
+
+    if (array_is_list($expected)) {
+        channelApiCompatCheck(is_array($actual), $path . ': expected a JSON array');
+    } else {
+        channelApiCompatCheck($actual instanceof stdClass, $path . ': expected a JSON object');
+        $actual = get_object_vars($actual);
+    }
+    channelApiCompatCheck(count($actual) === count($expected), $path . ': unexpected number of fields or items');
+    foreach ($expected as $key => $value) {
+        $field = $path . '.' . $key;
+        channelApiCompatCheck(array_key_exists($key, $actual), $field . ': missing');
+        channelApiCompatExpect($actual[$key], $value, $field);
     }
 }
 
-function channelApiCompatRun(string $fixtureRoot, string $route, array $get, array $post, string $mode): array
+function channelApiCompatRun(string $root, string $route, string $case, array $get, array $post, string $mode): mixed
 {
-    $routePath = $fixtureRoot . DIRECTORY_SEPARATOR . $route;
-    $bootstrapPath = $fixtureRoot . DIRECTORY_SEPARATOR . 'bootstrap.php';
-    $code = 'if (getenv("ADMIN_V2_DSN") !== false || getenv("ADMIN_V2_DB_USER") !== false || getenv("ADMIN_V2_DB_PASSWORD") !== false || getenv("ADMIN_V2_LEGACY_DSN") !== false) { fwrite(STDERR, "unexpected DB environment"); exit(91); }';
+    $label = $route . ' / ' . $case;
+    $code = <<<'PHP'
+foreach (['ADMIN_V2_DSN', 'ADMIN_V2_LEGACY_DSN', 'ADMIN_V2_DB_USER', 'ADMIN_V2_DB_PASSWORD', 'ADMIN_V2_AUDIT_DSN',
+    'ADMIN_V2_AUDIT_DB_USER', 'ADMIN_V2_AUDIT_DB_PASSWORD', 'CHANNEL_AUDIT_HMAC_KEY'] as $name) {
+    if (getenv($name) !== false) {
+        fwrite(STDERR, 'Unexpected credential environment in compatibility fixture.');
+        exit(91);
+    }
+}
+PHP;
     $code .= '$_GET = ' . var_export($get, true) . ';';
     $code .= '$_POST = ' . var_export($post, true) . ';';
-    $code .= '$GLOBALS["channelApiCompatMode"] = ' . var_export($mode, true) . ';';
+    $code .= '$fixtureMode = ' . var_export($mode, true) . ';';
     $code .= '$_SERVER["REMOTE_ADDR"] = "198.51.100.77";';
-    $code .= '$_SERVER["HTTP_USER_AGENT"] = "synthetic-compatibility-test";';
-    $code .= 'require ' . var_export($bootstrapPath, true) . ';';
-    $code .= 'require ' . var_export($routePath, true) . ';';
+    $code .= 'require ' . var_export($root . '/bootstrap.php', true) . ';';
+    $code .= 'try { require ' . var_export($root . '/' . $route, true) . '; }';
+    $code .= 'catch (ChannelApiCompatQueryException $error) { fwrite(STDERR, "Fixture query: " . $error->getMessage() . "\n"); exit(92); }';
 
-    $pipes = [];
+    // Only the copied entrypoint/helpers and generated fixture files are readable; do not inherit PHP ini or DB env.
     $process = proc_open(
-        [PHP_BINARY, '-r', $code],
+        [PHP_BINARY, '-n', '-d', 'open_basedir=' . $root, '-d', 'allow_url_fopen=0',
+            '-d', 'display_errors=stderr', '-d', 'zend.exception_ignore_args=1', '-r', $code],
         [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
         $pipes,
-        $fixtureRoot,
-        ['ADMIN_V2_AUDIT_DSN' => '']
+        $root,
+        ['CHANNEL_API_COMPAT_FIXTURE' => '1']
     );
-    if (!is_resource($process)) {
-        throw new RuntimeException('Cannot launch synthetic route process: ' . $route);
-    }
+    channelApiCompatCheck(is_resource($process), $label . ': cannot launch synthetic route');
     fclose($pipes[0]);
     $output = stream_get_contents($pipes[1]);
     $errors = stream_get_contents($pipes[2]);
     fclose($pipes[1]);
     fclose($pipes[2]);
     $exitCode = proc_close($process);
-    return [
-        'exit_code' => $exitCode,
-        'stdout' => is_string($output) ? $output : '',
-        'stderr' => is_string($errors) ? $errors : '',
-    ];
+    channelApiCompatCheck(is_string($output) && is_string($errors), $label . ': cannot read route process output');
+    $diagnostics = array_values(array_filter(explode("\n", trim($errors)),
+        static fn (string $line): bool => !in_array($line, ['', '渠道审计失败：RuntimeException (0)'], true)));
+    if ($exitCode === 92 && count($diagnostics) === 1 && str_starts_with($diagnostics[0], 'Fixture query: ')) {
+        throw new RuntimeException($label . ': ' . $diagnostics[0]);
+    }
+    channelApiCompatCheck($exitCode === 0 && !$diagnostics,
+        $label . ': unexpected process exit or diagnostic; exit=' . $exitCode . ' stderr_sha256=' . hash('sha256', $errors));
+    try {
+        return json_decode($output, false, 16, JSON_THROW_ON_ERROR);
+    } catch (JsonException $error) {
+        throw new RuntimeException($label . ': invalid JSON response', 0, $error);
+    }
 }
 
 function channelApiCompatRemoveTree(string $root): void
@@ -98,298 +106,424 @@ function channelApiCompatRemoveTree(string $root): void
     foreach ($iterator as $entry) {
         $path = $entry->getPathname();
         if ($entry->isLink() || $entry->isFile()) {
-            if (!unlink($path)) {
-                throw new RuntimeException('Cannot remove a compatibility fixture file.');
-            }
-        } elseif ($entry->isDir() && !rmdir($path)) {
-            throw new RuntimeException('Cannot remove a compatibility fixture directory.');
+            channelApiCompatCheck(unlink($path), 'Cannot remove a compatibility fixture file.');
+        } elseif ($entry->isDir()) {
+            channelApiCompatCheck(rmdir($path), 'Cannot remove a compatibility fixture directory.');
         }
     }
-    if (!rmdir($realRoot)) {
-        throw new RuntimeException('Cannot remove the verified compatibility fixture root.');
-    }
+    channelApiCompatCheck(rmdir($realRoot), 'Cannot remove the verified compatibility fixture root.');
 }
 
-$routes = [
-    'api/list.php',
-    'api/book.php',
-    'api/chapter.php',
-    'api/article.php',
-    'api/hy/getBookList.php',
-    'api/hy/getBookInfo.php',
-    'api/hy/getChapterList.php',
-    'api/hy/getChapterInfo.php',
-];
-$repoRoot = dirname(__DIR__);
-$headSources = [];
-$currentSources = [];
-foreach ($routes as $route) {
-    $headSources[$route] = channelApiCompatGitHead($repoRoot, $route);
-    $current = file_get_contents($repoRoot . DIRECTORY_SEPARATOR . $route);
-    channelApiCompatCheck(is_string($current), 'Cannot read current route source: ' . $route);
-    $currentSources[$route] = $current;
-}
-
-$fakeBootstrap = <<<'PHP'
+$fixtureBootstrap = <<<'PHP'
 <?php
 declare(strict_types=1);
 
-if (!defined('ROOT_PATH')) {
-    define('ROOT_PATH', __DIR__);
-}
+define('ROOT_PATH', __DIR__);
 date_default_timezone_set('Asia/Shanghai');
+
+final class ChannelApiCompatQueryException extends RuntimeException
+{
+}
 
 final class ChannelApiCompatDsql
 {
-    public function __construct(private string $mode)
+    private ?int $authorizedBook = null;
+    private int $channel = 0;
+
+    public function __construct(private array $tables, private string $mode)
     {
+    }
+
+    public function setChannel(int $channel): void
+    {
+        $this->channel = $channel;
     }
 
     public function one(string $sql, int $kind = 1): array
     {
-        $query = strtolower($sql);
-        if (str_contains($query, 'count(*)')) {
-            return ['count(*)' => $this->mode === 'empty' ? 0 : 2];
-        }
-        if (str_contains($query, 'select * from ay_content')) {
-            return $this->mode === 'empty' ? [] : [
-                'id' => 31,
-                'status' => 1,
-                'title' => 'Synthetic "Book" title',
-                'author' => 'Synthetic author',
-                'description' => '<p>&ldquo;旧稿&#8221;&nbsp;A &amp; B</p><div>&amp;ldquo;双层&rdquo;<br>&quot;引号&quot;&bsol;&LT;示例&GT;</div>',
-                'subtitle' => 1,
-                'ico' => 'https://synthetic.invalid/cover.png',
-                'scode' => 8,
-                'tags' => 'synthetic-tag',
-                'update_time' => '2024-03-04 05:06:07',
-                'subscode' => 321,
-            ];
-        }
-        if (str_contains($query, 'select status from ay_content')) {
-            return ['status' => 1];
-        }
-        if (str_contains($query, 'select update_time from ay_content')) {
-            return ['update_time' => '2024-03-04 05:06:07'];
-        }
-        if (str_contains($query, 'select title,update_time from ay_content')) {
-            return ['title' => 'Synthetic "Book" title', 'update_time' => '2024-03-04 05:06:07'];
-        }
-        if (str_contains($query, 'ay_content_sort')) {
-            return ['name' => 'Synthetic "Category"'];
-        }
-        if (str_contains($query, 'select xid,xtitle from ay_article')) {
-            return ['xid' => 91, 'xtitle' => 'Synthetic "Chapter"'];
-        }
-        if (str_contains($query, 'select xid from ay_article')) {
-            return $this->mode === 'empty' ? [] : ['xid' => 91];
-        }
-        if (str_contains($query, 'select xtitle,content from ay_article')) {
-            return $this->mode === 'empty' ? [] : [
-                'xtitle' => 'Synthetic "Chapter"',
-                'content' => 'Synthetic chapter body with "quotes".',
-            ];
-        }
-        if (str_contains($query, 'select xtitle from ay_article')) {
-            return ['xtitle' => 'Synthetic "Chapter"'];
-        }
-        return [];
+        return $this->select($sql, $kind, true)[0] ?? [];
     }
 
     public function all(string $sql, int $kind = 1): array
     {
-        if ($this->mode === 'empty') {
+        return $this->select($sql, $kind, false);
+    }
+
+    /** Recognize only the read-only query subset used by these routes, then apply its actual predicates. */
+    private function select(string $sql, int $kind, bool $one): array
+    {
+        if ($this->mode === 'no-query') {
+            throw new ChannelApiCompatQueryException('rejected requests must not query the book or chapter tables');
+        }
+        $sql = strtolower(trim(preg_replace('/\s+/', ' ', $sql) ?? ''));
+        if ($kind !== 1) {
+            throw new ChannelApiCompatQueryException('expected a read-only row query');
+        }
+        if (str_contains($sql, ' from ay_content b left join ay_article a')) {
+            return $this->selectAuthorizedChapters($sql, $one);
+        }
+        $pattern = '~\Aselect (?<columns>[*a-z_,]+) from (?<table>ay_content|ay_content_sort)'
+            . '(?: force index\([a-z0-9_]+\))? where (?<where>[a-z0-9_= ]+?)'
+            . '(?: order by (?<order>id|update_time) (?<direction>asc|desc))?'
+            . '(?: limit (?<start>[0-9]+)(?:,(?<count>[0-9]+))?)?\z~';
+        if (!preg_match($pattern, $sql, $parts, PREG_UNMATCHED_AS_NULL)) {
+            throw new ChannelApiCompatQueryException('unexpected SQL or chapter query without a parent authorization join');
+        }
+        $filters = [];
+        foreach (explode(' and ', $parts['where']) as $clause) {
+            if (!preg_match('/\A(id|status|sq_[12]|scode)=([0-9]+)\z/', $clause, $predicate)
+                || array_key_exists($predicate[1], $filters)) {
+                throw new ChannelApiCompatQueryException('unexpected SQL predicate');
+            }
+            $filters[$predicate[1]] = (int) $predicate[2];
+        }
+
+        $table = $parts['table'];
+        if ($table === 'ay_content' && (($filters['status'] ?? null) !== 1
+            || ($filters['sq_' . $this->channel] ?? null) !== 1 || isset($filters['id']) !== $one)) {
+            throw new ChannelApiCompatQueryException('book query must scope public books to the authenticated channel');
+        }
+        $columns = explode(',', $parts['columns']);
+        $rows = array_values(array_filter($this->tables[$table], static function (array $row) use ($filters): bool {
+            foreach ($filters as $column => $value) {
+                if (($row[$column] ?? null) !== $value) {
+                    return false;
+                }
+            }
+            return true;
+        }));
+        if ($table === 'ay_content' && $this->mode === 'empty-catalog') {
+            $rows = [];
+        }
+        if ($parts['order'] !== null) {
+            $column = $parts['order'];
+            $direction = $parts['direction'] === 'asc' ? 1 : -1;
+            usort($rows, static fn (array $a, array $b): int => $direction * ($a[$column] <=> $b[$column]));
+        }
+        if ($parts['start'] !== null) {
+            $offset = $parts['count'] === null ? 0 : (int) $parts['start'];
+            $rows = array_slice($rows, $offset, (int) ($parts['count'] ?? $parts['start']));
+        }
+        if ($table === 'ay_content' && $one) {
+            $this->authorizedBook = $rows[0]['id'] ?? null;
+            if ($this->mode === 'revoke-after-book-check' && $this->authorizedBook !== null) {
+                // Return the result of the first read, but revoke the grant in the live fixture before the next read.
+                foreach ($this->tables['ay_content'] as $key => $book) {
+                    if ($book['id'] === $this->authorizedBook) {
+                        $this->tables['ay_content'][$key]['sq_' . $this->channel] = 0;
+                        break;
+                    }
+                }
+            }
+        }
+        return $columns === ['*'] ? $rows : array_map(
+            static fn (array $row): array => array_intersect_key($row, array_flip($columns)),
+            $rows
+        );
+    }
+
+    /** A fresh parent grant in the same SELECT is required for every chapter read. */
+    private function selectAuthorizedChapters(string $sql, bool $one): array
+    {
+        $pattern = '~\Aselect (?<columns>a\.xid(?:,\s*a\.xtitle)?|a\.xtitle,\s*a\.content|a\.\*,\s*'
+            . '\(select p\.xid from ay_article p where p\.id\s*=\s*a\.id and p\.status\s*=\s*1 '
+            . 'order by p\.xid asc limit (?<offset>[0-9]+),\s*1\) as first_paid_xid)'
+            . ' from ay_content b left join ay_article a(?: force index\([a-z0-9_]+\))?'
+            . ' on a\.id\s*=\s*b\.id and a\.status\s*=\s*1(?: and a\.xid\s*=\s*(?<chapter>[0-9]+))?'
+            . ' where b\.id\s*=\s*(?<book>[0-9]+) and b\.status\s*=\s*1 and b\.sq_(?<channel>[12])\s*=\s*1'
+            . '(?: order by a\.xid (?<order>asc|desc))?(?<limit> limit 1)?\z~';
+        if (!preg_match($pattern, $sql, $parts, PREG_UNMATCHED_AS_NULL)) {
+            throw new ChannelApiCompatQueryException('chapter SELECT must scope published chapters and recheck the parent grant');
+        }
+
+        $bookId = (int) $parts['book'];
+        $chapterId = $parts['chapter'] === null ? null : (int) $parts['chapter'];
+        $withPriceThreshold = $parts['offset'] !== null;
+        $columns = $withPriceThreshold ? ['*'] : explode(',', str_replace(['a.', ' '], '', $parts['columns']));
+        $readsBody = $withPriceThreshold || in_array('content', $columns, true);
+        if ($this->authorizedBook !== $bookId || $this->channel !== (int) $parts['channel']
+            || ($parts['limit'] !== null) !== $one || ($chapterId !== null) !== $readsBody
+            || ($readsBody ? (!$one || $parts['order'] !== null) : $parts['order'] !== ($one ? 'desc' : 'asc'))) {
+            throw new ChannelApiCompatQueryException('chapter SELECT does not match the authorized book, channel or read scope');
+        }
+
+        $currentGrant = false;
+        foreach ($this->tables['ay_content'] as $book) {
+            if ($book['id'] === $bookId && $book['status'] === 1 && $book['sq_' . $this->channel] === 1) {
+                $currentGrant = true;
+                break;
+            }
+        }
+        if (!$currentGrant) {
             return [];
         }
-        $query = strtolower($sql);
-        if (str_contains($query, 'ay_article')) {
-            return [['xid' => 91], ['xid' => 92]];
+
+        $published = array_values(array_filter($this->tables['ay_article'],
+            static fn (array $row): bool => $row['id'] === $bookId && $row['status'] === 1));
+        usort($published, static fn (array $a, array $b): int => $a['xid'] <=> $b['xid']);
+        if ($chapterId !== null) {
+            $rows = array_values(array_filter($published, static fn (array $row): bool => $row['xid'] === $chapterId));
+        } else {
+            $rows = $parts['order'] === 'desc' ? array_reverse($published) : $published;
         }
-        if (str_contains($query, 'ay_content')) {
-            return [['id' => 31], ['id' => 32]];
+        // The left join retains a NULL chapter tuple when the authorized parent exists but no chapter matches.
+        $rows = $rows ?: [['xid' => null, 'xtitle' => null, 'content' => null]];
+        if ($withPriceThreshold) {
+            $rows[0]['first_paid_xid'] = $rows[0]['xid'] === null ? null : ($published[(int) $parts['offset']]['xid'] ?? null);
+            return $rows;
         }
-        return [];
+        return array_map(static fn (array $row): array => array_intersect_key($row, array_flip($columns)), $rows);
     }
 }
 
-$dsql = new ChannelApiCompatDsql((string) ($GLOBALS['channelApiCompatMode'] ?? 'success'));
+$dsql = new ChannelApiCompatDsql(require __DIR__ . '/tables.php', $fixtureMode);
 
 function gpvar(string $name): string
 {
-    $value = isset($_POST[$name]) ? $_POST[$name] : ($_GET[$name] ?? '');
+    $value = $_POST[$name] ?? $_GET[$name] ?? '';
     return is_scalar($value) ? (string) $value : '';
 }
 
-function ico($path, $size = 1): string
+function ico(string $path, int $size = 1): string
 {
-    return (string) $path;
+    return $path;
 }
 
-function sbyouNet_Body($chapterId, $content): string
+function sbyouNet_Body(int $chapterId, string $content): string
 {
-    return (string) $content;
+    return $content;
 }
 PHP;
 
-$fakeBase = <<<'PHP'
+$fixtureBase = <<<'PHP'
 <?php
 $secret_ = 'synthetic-classic-sign';
 $sign_ = 'synthetic-hy-sign';
-$qudao = 2;
+$qudao = __DIR__ === ROOT_PATH . '/api/hy' ? 1 : 2;
+$dsql->setChannel($qudao);
 $uid = 42;
 $pcbaseall = 'https://synthetic.invalid/';
-$onepagenum = 10;
+$onepagenum = 2;
 $free_chapter = 1;
 $catarr = [8 => '4,7'];
 PHP;
 
+$routes = [
+    'api/list.php' => 'catalog',
+    'api/book.php' => 'book',
+    'api/chapter.php' => 'chapter-list',
+    'api/article.php' => 'chapter',
+    'api/hy/getBookList.php' => 'catalog',
+    'api/hy/getBookInfo.php' => 'book',
+    'api/hy/getChapterList.php' => 'chapter-list',
+    'api/hy/getChapterInfo.php' => 'chapter',
+];
+$updateDate = '2024-03-04 05:06:07';
+$otherUpdateDate = '2024-03-01 10:11:12';
+$bookCreateDate = '2024-02-01 12:00:00';
+$chapterPublishDate = '2024-02-03 04:05:06';
+$paidChapterCreateDate = '2024-02-04 06:07:08';
+$bookTitle = "合成的 \"作品\"\\路\n续行";
+$author = "合成 \"作者\"\\笔\n名";
+$category = '合成 "分类"';
+$tag = '合成\题材';
+$coverImage = 'https://synthetic.invalid/cover.png';
+$chapterTitle = "首章 \"标题\"\\路\n下行";
+$paidChapterTitle = '第二章 "付费"';
+$chapterHtml = "<div id=\"bodybox\"><p>合成 \"正文\"\\路\n下行<br>甲 &amp; 乙</p><p>末行</p></div>";
+$description = '<p>&ldquo;旧稿&#8221;&nbsp;A &amp; B</p><div>&amp;ldquo;双层&rdquo;<br>&quot;引号&quot;&bsol;&LT;示例&GT;</div>';
+$bookDefaults = ['status' => 1, 'sq_1' => 1, 'sq_2' => 1, 'author' => $author, 'description' => $description,
+    'subtitle' => 0, 'ico' => $coverImage, 'scode' => 8, 'tags' => $tag, 'subscode' => 321];
+$chapterDefaults = ['status' => 1, 'content' => '<p>合成的一行。</p>'];
+$tables = [
+    'ay_content' => [
+        ['id' => 35, 'title' => '合成空目录', 'update_time' => '0000-00-00 00:00:00', 'create_time' => $bookCreateDate] + $bookDefaults,
+        ['id' => 31, 'title' => $bookTitle, 'update_time' => $updateDate, 'subtitle' => 1] + $bookDefaults,
+        ['id' => 34, 'title' => '合成非公开', 'update_time' => $updateDate, 'status' => 0] + $bookDefaults,
+        ['id' => 32, 'title' => '合成第二本', 'update_time' => $otherUpdateDate] + $bookDefaults,
+        ['id' => 33, 'title' => '合成撤销授权', 'update_time' => $updateDate, 'sq_1' => 0, 'sq_2' => 0] + $bookDefaults,
+    ],
+    'ay_content_sort' => [['scode' => 8, 'name' => $category]],
+    'ay_article' => [
+        ['xid' => 97, 'id' => 31, 'xtitle' => '合成未发布尾章', 'status' => 0] + $chapterDefaults,
+        ['xid' => 92, 'id' => 31, 'xtitle' => $paidChapterTitle, 'create_time' => $paidChapterCreateDate,
+            'first_published_at' => '0000-00-00 00:00:00'] + $chapterDefaults,
+        ['xid' => 89, 'id' => 31, 'xtitle' => '合成未发布首章', 'status' => 0] + $chapterDefaults,
+        ['xid' => 93, 'id' => 32, 'xtitle' => '合成他书章'] + $chapterDefaults,
+        ['xid' => 91, 'id' => 31, 'xtitle' => $chapterTitle, 'content' => $chapterHtml,
+            'first_published_at' => $chapterPublishDate . '.123456'] + $chapterDefaults,
+        ['xid' => 94, 'id' => 33, 'xtitle' => '合成未授权书章'] + $chapterDefaults,
+        ['xid' => 95, 'id' => 34, 'xtitle' => '合成非公开书章'] + $chapterDefaults,
+        ['xid' => 96, 'id' => 35, 'xtitle' => '合成空目录草稿', 'status' => 0] + $chapterDefaults,
+    ],
+];
+
+$intro = '“旧稿”A&B“双层”"引号"\\<示例>';
+$millis = static fn (string $date): int => (new DateTimeImmutable($date, new DateTimeZone('Asia/Shanghai')))->getTimestamp() * 1000;
+$classicUrl = static fn (string $target, string $ids): string =>
+    'https://synthetic.invalid/api/' . $target . '.php?' . $ids . '&uid=42&sign=synthetic-classic-sign';
+$classicBooks = [
+    ['bookId' => 31, 'bookName' => $bookTitle, 'bookUrl' => $classicUrl('book', 'bookId=31')],
+    ['bookId' => 32, 'bookName' => '合成第二本', 'bookUrl' => $classicUrl('book', 'bookId=32')],
+    ['bookId' => 35, 'bookName' => '合成空目录', 'bookUrl' => $classicUrl('book', 'bookId=35')],
+];
+$classicChapters = [
+    ['bookId' => 31, 'chapterId' => 91, 'chapterIndex' => 1, 'chapterName' => $chapterTitle,
+        'updateDate' => $updateDate, 'articleUrl' => $classicUrl('article', 'bookId=31&chapterId=91')],
+    ['bookId' => 31, 'chapterId' => 92, 'chapterIndex' => 2, 'chapterName' => $paidChapterTitle,
+        'updateDate' => $updateDate, 'articleUrl' => $classicUrl('article', 'bookId=31&chapterId=92')],
+];
+$hyBook = [
+    'id' => 31, 'name' => $bookTitle, 'author' => $author, 'authorId' => 31, 'introduce' => $intro,
+    'group' => 7, 'sort' => 4, 'tags' => $tag, 'icon' => $coverImage, 'ico_base64' => '',
+    'finish' => 1, 'isbn' => '', 'finishTime' => $millis($updateDate), 'updateTime' => $millis($updateDate),
+];
+
+// Retain the legacy parsed fields, scalar types, URLs, and messages except for the agreed contract changes:
+// HY empty collections now succeed, use integer chapter numbers and true epoch milliseconds, and deliver plain chapter text.
+// Classic chapter content keeps its legacy paragraph CRLF conversion, now serialized correctly along with all other text.
+$successPayloads = [
+    'api/list.php' => $classicBooks,
+    'api/book.php' => [
+        'authorPename' => $author, 'bookId' => 31, 'bookName' => $bookTitle, 'bookStatus' => 1,
+        'categoryId' => 8, 'categoryName' => $category, 'coverImageUrl' => $coverImage, 'coverImageBase64' => '',
+        'introduction' => $intro, 'keyWord' => $tag, 'lastUpdateChapterName' => $paidChapterTitle,
+        'lastUpdateChapterDate' => $updateDate, 'wordCount' => 321, 'chapterUrl' => $classicUrl('chapter', 'bookId=31'),
+    ],
+    'api/chapter.php' => [['bookId' => 31, 'chapterList' => $classicChapters]],
+    'api/article.php' => [
+        'chapterName' => $chapterTitle, 'chapterContent' => "合成 \"正文\"\\路\n下行<br>甲 &amp; 乙\r\n末行\r\n", 'updateDate' => $updateDate,
+    ],
+    'api/hy/getBookList.php' => ['books' => [['id' => 35], ['id' => 32], ['id' => 31]]],
+    'api/hy/getBookInfo.php' => $hyBook,
+    'api/hy/getChapterList.php' => ['volumes' => [[
+        'volumeId' => 31, 'volumeTitle' => '正文', 'volumeNumber' => 1,
+        'chapters' => [['chapterId' => 91, 'chapterNumber' => 1], ['chapterId' => 92, 'chapterNumber' => 2]],
+    ]]],
+    'api/hy/getChapterInfo.php' => [
+        'id' => 91, 'name' => $chapterTitle, 'content' => "合成 \"正文\"\\路\n下行\n甲 & 乙\n末行",
+        'publishTime' => $millis($chapterPublishDate) + 123, 'free' => 1,
+    ],
+];
+
+$repoRoot = dirname(__DIR__);
 $tempParent = realpath(sys_get_temp_dir());
 channelApiCompatCheck(is_string($tempParent), 'Cannot resolve the system temporary directory.');
 $tempRoot = $tempParent . DIRECTORY_SEPARATOR . 'channel-api-compat-' . bin2hex(random_bytes(8));
 channelApiCompatCheck(!file_exists($tempRoot) && !is_link($tempRoot), 'Compatibility fixture path already exists.');
 channelApiCompatCheck(mkdir($tempRoot, 0700), 'Cannot create a private compatibility fixture root.');
 $verifiedTempRoot = realpath($tempRoot);
-channelApiCompatCheck(is_string($verifiedTempRoot) && $verifiedTempRoot === $tempRoot, 'Compatibility fixture root did not resolve as expected.');
+channelApiCompatCheck(is_string($verifiedTempRoot) && $verifiedTempRoot === $tempRoot, 'Fixture root did not resolve as expected.');
 
 try {
-    $fixtureRoots = [
-        'head' => $tempRoot . DIRECTORY_SEPARATOR . 'head',
-        'current' => $tempRoot . DIRECTORY_SEPARATOR . 'current',
-    ];
-    foreach ($fixtureRoots as $label => $fixtureRoot) {
-        foreach (['api', 'api/hy'] as $directory) {
-            $path = $fixtureRoot . DIRECTORY_SEPARATOR . $directory;
-            channelApiCompatCheck(mkdir($path, 0700, true), 'Cannot create synthetic API fixture directory.');
-            channelApiCompatWrite($path . DIRECTORY_SEPARATOR . 'base.inc.php', $fakeBase);
-        }
-        channelApiCompatWrite($fixtureRoot . DIRECTORY_SEPARATOR . 'bootstrap.php', $fakeBootstrap);
-        foreach ($routes as $route) {
-            $source = $label === 'head' ? $headSources[$route] : $currentSources[$route];
-            channelApiCompatWrite($fixtureRoot . DIRECTORY_SEPARATOR . $route, $source);
-        }
-        channelApiCompatCheck(mkdir($fixtureRoot . '/include', 0700), 'Cannot create synthetic include directory.');
-        foreach (['channel-audit.php', 'book-description.fun.php'] as $name) {
-            $helper = realpath($repoRoot . '/include/' . $name);
-            channelApiCompatCheck(is_string($helper) && symlink($helper, $fixtureRoot . '/include/' . $name),
-                'Cannot link required read-only helper: ' . $name);
-        }
+    foreach (['api', 'api/hy', 'include'] as $directory) {
+        channelApiCompatCheck(mkdir($tempRoot . '/' . $directory, 0700), 'Cannot create synthetic fixture directory.');
+    }
+    foreach (['api/base.inc.php', 'api/hy/base.inc.php'] as $base) {
+        channelApiCompatWrite($tempRoot . '/' . $base, $fixtureBase);
+    }
+    channelApiCompatWrite($tempRoot . '/bootstrap.php', $fixtureBootstrap);
+    channelApiCompatWrite($tempRoot . '/tables.php', '<?php return ' . var_export($tables, true) . ';');
+    $fixtureSources = [...array_keys($routes), 'include/channel-audit.php', 'include/book-description.fun.php',
+        'include/channel-distribution.fun.php'];
+    foreach ($fixtureSources as $path) {
+        channelApiCompatCheck(copy($repoRoot . '/' . $path, $tempRoot . '/' . $path), 'Cannot copy fixture source: ' . $path);
     }
 
-    $specs = [
-        'api/list.php' => ['secret' => 'classic', 'params' => [], 'missing' => null],
-        'api/book.php' => ['secret' => 'classic', 'params' => ['bookId' => '31'], 'missing' => 'bookId'],
-        'api/chapter.php' => ['secret' => 'classic', 'params' => ['bookId' => '31'], 'missing' => 'bookId'],
-        'api/article.php' => ['secret' => 'classic', 'params' => ['bookId' => '31', 'chapterId' => '91'], 'missing' => 'chapterId'],
-        'api/hy/getBookList.php' => ['secret' => 'hy', 'params' => [], 'missing' => null],
-        'api/hy/getBookInfo.php' => ['secret' => 'hy', 'params' => ['bookid' => '31'], 'missing' => 'bookid'],
-        'api/hy/getChapterList.php' => ['secret' => 'hy', 'params' => ['bookid' => '31'], 'missing' => 'bookid'],
-        'api/hy/getChapterInfo.php' => ['secret' => 'hy', 'params' => ['bookid' => '31', 'chapterid' => '91'], 'missing' => 'chapterid'],
-    ];
-    $successMarkers = [
-        'api/list.php' => '"content": [',
-        'api/chapter.php' => '"content": [{"bookId":',
-        'api/article.php' => '"content": {"chapterName":',
-        'api/hy/getBookList.php' => '"data": {"books":[',
-        'api/hy/getChapterList.php' => '"data": {"volumes": [',
-        'api/hy/getChapterInfo.php' => '"data": {',
-    ];
     $caseCount = 0;
-    foreach ($routes as $route) {
-        $spec = $specs[$route];
-        $signField = 'sign';
-        $isHy = $spec['secret'] === 'hy';
-        $correctSign = $spec['secret'] === 'hy' ? 'synthetic-hy-sign' : 'synthetic-classic-sign';
-        $successCode = $isHy ? 1 : 200;
-        $authFailureCode = $isHy ? 500 : 303;
-        $missingCode = $spec['missing'] === null ? $authFailureCode : ($isHy ? 500 : 302);
-        $valid = [$signField => $correctSign] + $spec['params'];
-        $badSign = $valid;
-        $badSign[$signField] = 'synthetic-invalid-sign';
-        $missing = $valid;
-        if ($spec['missing'] === null) {
-            unset($missing[$signField]);
-            $missingName = 'missing-sign';
-        } else {
-            unset($missing[$spec['missing']]);
-            $missingName = 'missing-' . $spec['missing'];
+    foreach ($routes as $route => $scope) {
+        $isHy = str_starts_with($route, 'api/hy/');
+        $bookId = $isHy ? 'bookid' : 'bookId';
+        $chapterId = $isHy ? 'chapterid' : 'chapterId';
+        $sign = $isHy ? 'synthetic-hy-sign' : 'synthetic-classic-sign';
+        $envelope = static fn (int $code, array|string $payload, string $msg): array =>
+            ['code' => $code, ($isHy ? 'data' : 'content') => $payload, 'msg' => $msg];
+        $success = static fn (array $payload): array => $envelope($isHy ? 1 : 200, $payload, 'success');
+        $authError = $envelope($isHy ? 500 : 303, '', $isHy ? '身份验证错误' : '签名错误');
+        $paramError = $envelope($isHy ? 500 : 302, '', $isHy ? '请求参数错误' : '参数格式错误');
+        $unavailable = $envelope($isHy ? 500 : 200, '', $isHy ? '请求数据不存在' : '内容为空');
+        $valid = ['sign' => $sign];
+        if ($scope !== 'catalog') {
+            $valid[$bookId] = '31';
         }
-        $cases = [
-            ['name' => 'success', 'mode' => 'success', 'get' => $valid, 'post' => [], 'code' => $successCode],
-            ['name' => 'empty', 'mode' => 'empty', 'get' => $valid, 'post' => [], 'code' => $isHy ? 500 : 200],
-            ['name' => 'signature-failure', 'mode' => 'success', 'get' => $badSign, 'post' => [], 'code' => $authFailureCode],
-            ['name' => $missingName, 'mode' => 'success', 'get' => $missing, 'post' => [], 'code' => $missingCode],
-            ['name' => 'post-sign-precedence', 'mode' => 'success', 'get' => $valid, 'post' => ['sign' => 'synthetic-invalid-sign'], 'code' => $authFailureCode],
-        ];
+        if ($scope === 'chapter') {
+            $valid[$chapterId] = '91';
+        }
+        $check = static function (string $case, array $expected, array $get, array $post = [], string $mode = 'normal')
+            use ($tempRoot, $route, &$caseCount): void {
+            $actual = channelApiCompatRun($tempRoot, $route, $case, $get, $post, $mode);
+            channelApiCompatExpect($actual, $expected, $route . ' / ' . $case);
+            ++$caseCount;
+        };
 
-        foreach ($cases as $case) {
-            $head = channelApiCompatRun($fixtureRoots['head'], $route, $case['get'], $case['post'], $case['mode']);
-            $current = channelApiCompatRun($fixtureRoots['current'], $route, $case['get'], $case['post'], $case['mode']);
-            if ($head['exit_code'] !== 0 || $current['exit_code'] !== 0) {
-                throw new RuntimeException(
-                    'Route process failed route=' . $route . ' case=' . $case['name']
-                    . ' head_stderr_sha256=' . hash('sha256', $head['stderr'])
-                    . ' current_stderr_sha256=' . hash('sha256', $current['stderr'])
-                );
+        $expectedSuccess = $success($successPayloads[$route]);
+        $check('success', $expectedSuccess, $valid);
+        $badSign = ['sign' => 'synthetic-invalid-sign'] + $valid;
+        $noSign = array_diff_key($valid, ['sign' => true]);
+        $check('invalid-sign', $authError, $badSign, [], 'no-query');
+        $check('missing-sign', $authError, $noSign, [], 'no-query');
+        $check('POST-sign-takes-precedence', $authError, $valid, ['sign' => $badSign['sign']], 'no-query');
+        $check('non-scalar-POST-sign', $authError, $valid, ['sign' => [$sign]], 'no-query');
+        $check('valid-POST-overrides-GET-sign', $expectedSuccess, $badSign, ['sign' => $sign]);
+
+        if ($scope === 'catalog') {
+            $check('empty-catalog', $isHy ? $success(['books' => []]) : $unavailable, $valid, [], 'empty-catalog');
+            if (!$isHy) {
+                $check('second-page', $success([$classicBooks[2]]), $valid + ['page' => '2']);
+                $check('empty-page', $unavailable, $valid + ['page' => '3']);
             }
-            $bookDetails = in_array($route, ['api/book.php', 'api/hy/getBookInfo.php'], true);
-            if ($bookDetails && $case['name'] === 'success') {
-                // Audit is intentionally offline. A missing isolated audit DSN is the only expected diagnostic.
-                channelApiCompatCheck(in_array(trim($current['stderr']), ['', '渠道审计失败：RuntimeException (0)'], true),
-                    'Unexpected diagnostic in synthetic route: ' . $route . ' ' . $current['stderr']);
-                $actual = json_decode($current['stdout'], true, 16, JSON_THROW_ON_ERROR);
-                $intro = '“旧稿”A&B“双层”"引号"\\<示例>';
-                $date = '2024-03-04 05:06:07';
-                $epoch = (string) (new DateTimeImmutable($date, new DateTimeZone('Asia/Shanghai')))->getTimestamp();
-                $update = $isHy ? $epoch . substr($epoch, -3) : $date;
-                $expected = $isHy ? [
-                    'id'=>31,'name'=>'Synthetic "Book" title','author'=>'Synthetic author','authorId'=>31,
-                    'introduce'=>$intro,'group'=>7,'sort'=>4,'tags'=>'synthetic-tag',
-                    'icon'=>'https://synthetic.invalid/cover.png','ico_base64'=>'','finish'=>1,'isbn'=>'',
-                    'finishTime'=>$update,'updateTime'=>$update,
-                ] : [
-                    'authorPename'=>'Synthetic author','bookId'=>31,'bookName'=>'Synthetic "Book" title','bookStatus'=>1,
-                    'categoryId'=>8,'categoryName'=>'Synthetic "Category"','coverImageUrl'=>'https://synthetic.invalid/cover.png',
-                    'coverImageBase64'=>'','introduction'=>$intro,'keyWord'=>'synthetic-tag','lastUpdateChapterName'=>'Synthetic "Chapter"',
-                    'lastUpdateChapterDate'=>$update,'wordCount'=>321,
-                    'chapterUrl'=>'https://synthetic.invalid/api/chapter.php?bookId=31&uid=42&sign=synthetic-classic-sign',
-                ];
-                channelApiCompatCheck($actual === ['code'=>$successCode,($isHy?'data':'content')=>$expected,'msg'=>'success'],
-                    'Changed field names, field types, timestamps or text content: ' . $route);
-                ++$caseCount;
-                continue;
+            continue;
+        }
+
+        $check('missing-book-id', $paramError, array_diff_key($valid, [$bookId => true]), [], 'no-query');
+        $check('invalid-book-id', $paramError, [$bookId => '31.5'] + $valid, [], 'no-query');
+        $check('out-of-range-book-id', $paramError, [$bookId => str_repeat('9', 24)] + $valid, [], 'no-query');
+        $check('non-scalar-POST-book-id', $paramError, $valid, [$bookId => ['31']], 'no-query');
+        $check('zero-padded-book-id', $expectedSuccess, [$bookId => '00031'] + $valid);
+
+        // Both denied books really exist and have published chapters. Deny at the book gate, before chapter SQL.
+        $revoked = [$bookId => '33'] + ($scope === 'chapter' ? [$chapterId => '94'] : []);
+        $hidden = [$bookId => '34'] + ($scope === 'chapter' ? [$chapterId => '95'] : []);
+        $check('authorization-revoked', $unavailable, $revoked + $valid);
+        $check('non-public-book', $unavailable, $hidden + $valid);
+        $check('unknown-book', $unavailable, [$bookId => '300'] + $valid);
+
+        if ($scope === 'book' && $isHy) {
+            $serial = ['id' => 35, 'name' => '合成空目录', 'authorId' => 35, 'finish' => 0,
+                'finishTime' => 0, 'updateTime' => $millis($bookCreateDate)] + $hyBook;
+            $check('serial-book-time-fallback', $success($serial), [$bookId => '35'] + $valid);
+        }
+        if ($scope === 'chapter-list') {
+            $check('authorized-book-with-no-published-chapters', $isHy ? $success(['volumes' => []]) : $unavailable,
+                [$bookId => '35'] + $valid);
+            if ($isHy) {
+                // A revoked grant is not a successful empty volume list.
+                $check('authorization-revoked-after-book-check', $unavailable, $valid, [], 'revoke-after-book-check');
             }
-            if ($head['stdout'] !== $current['stdout']) {
-                throw new RuntimeException(
-                    'Response bytes differ route=' . $route . ' case=' . $case['name']
-                    . ' head_sha256=' . hash('sha256', $head['stdout'])
-                    . ' current_sha256=' . hash('sha256', $current['stdout'])
-                );
+        }
+        if ($scope === 'chapter') {
+            $check('missing-chapter-id', $paramError, array_diff_key($valid, [$chapterId => true]), [], 'no-query');
+            $check('invalid-chapter-id', $paramError, [$chapterId => '0'] + $valid, [], 'no-query');
+            $check('cross-book-chapter', $unavailable, [$chapterId => '93'] + $valid);
+            $check('unpublished-chapter', $unavailable, [$chapterId => '89'] + $valid);
+            $check('unknown-chapter', $unavailable, [$chapterId => '999'] + $valid);
+            if (!$isHy) {
+                $check('authorization-revoked-after-book-check', $unavailable, $valid, [], 'revoke-after-book-check');
             }
-            $expectedPrefix = '{"code": ' . $case['code'] . ',';
-            if (!str_starts_with($head['stdout'], $expectedPrefix)) {
-                throw new RuntimeException(
-                    'Synthetic case did not reach its expected envelope route=' . $route . ' case=' . $case['name']
-                    . ' stdout_sha256=' . hash('sha256', $head['stdout'])
-                );
+            if ($isHy) {
+                $check('paid-chapter-time-fallback', $success([
+                    'id' => 92, 'name' => $paidChapterTitle, 'content' => '合成的一行。',
+                    'publishTime' => $millis($paidChapterCreateDate), 'free' => 0,
+                ]), [$chapterId => '92'] + $valid);
+                $check('older-chapter-time-fallback', $success([
+                    'id' => 93, 'name' => '合成他书章', 'content' => '合成的一行。',
+                    'publishTime' => $millis($otherUpdateDate), 'free' => 1,
+                ]), [$bookId => '32', $chapterId => '93'] + $valid);
             }
-            if ($case['name'] === 'success' && !str_contains($head['stdout'], $successMarkers[$route])) {
-                throw new RuntimeException(
-                    'Synthetic success fixture did not return an item route=' . $route . ' case=' . $case['name']
-                    . ' stdout_sha256=' . hash('sha256', $head['stdout'])
-                );
-            }
-            $emptyMarker = $isHy ? '"data": ""' : '"content": ""';
-            if ($case['name'] === 'empty' && !str_contains($head['stdout'], $emptyMarker)) {
-                throw new RuntimeException(
-                    'Synthetic empty fixture did not return the empty envelope route=' . $route . ' case=' . $case['name']
-                    . ' stdout_sha256=' . hash('sha256', $head['stdout'])
-                );
-            }
-            $caseCount++;
         }
     }
 
-    fwrite(STDOUT, 'PASS channel API contracts and synopsis JSON: ' . count($routes) . ' routes, ' . $caseCount . " cases\n");
+    fwrite(STDOUT, 'PASS channel API parsed contracts: ' . count($routes) . ' routes, ' . $caseCount . " cases\n");
 } finally {
     channelApiCompatRemoveTree($verifiedTempRoot);
 }
