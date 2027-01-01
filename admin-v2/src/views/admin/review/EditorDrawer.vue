@@ -59,7 +59,7 @@
             >App 站内频道：{{ channels[item.app_channel] || '未知' }}</p
           >
           <div v-if="chapter" class="manuscript">{{
-            item.body || '当前章节没有可预览的纯文本。'
+            chapterPreview || '当前章节没有可预览的纯文本。'
           }}</div>
           <template v-else>
             <h3 class="record-note mt-3">作品简介</h3>
@@ -310,6 +310,7 @@
   import MediaPicker from '../media/MediaPicker.vue'
   import { useConsoleLayout } from '../useConsoleLayout'
   import OperationResult from '../OperationResult.vue'
+  import { chapterPreviewText } from './chapterPreview'
   import ReviewMessagePanel from './ReviewMessagePanel.vue'
   const { compact } = useConsoleLayout()
   const emit = defineEmits<{ saved: [] }>()
@@ -361,6 +362,7 @@
     canPromote: boolean
   } & Record<keyof typeof zones, number>
   const { result: item, load, clear, loading, failure } = useConsoleQuery<Manuscript>()
+  const chapterPreview = computed(() => chapterPreviewText(item.value?.body ?? ''))
   const visible = ref(false),
     busy = ref(false),
     chapter = ref(false)
@@ -554,7 +556,7 @@
   .manuscript {
     padding: 16px 0 32px;
     font-size: 17px;
-    line-height: 2;
+    line-height: 1.8;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
   }
